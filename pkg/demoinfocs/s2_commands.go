@@ -399,6 +399,18 @@ func (p *parser) decodeDemoPacket(pack *msgs2.CDemoPacket, isFullPacket bool) er
 			// Full packets are seek/checkpoint snapshots. Their embedded
 			// usercmds are not transports delivered to the command handler;
 			// replaying them would duplicate the following packet stream.
+			// They only seed the decoder of players that have no command yet, see handleFullPacketUserCommands().
+			if p.userCmdParsingMode != UserCmdParsingDisabled {
+				commands := new(msgs2.CSVCMsg_UserCommands)
+
+				err := proto.Unmarshal(m.buf, commands)
+				if err != nil {
+					return fmt.Errorf("failed to unmarshal net-message of type %d: %w", m.t, err)
+				}
+
+				p.queueNetMessage(fullPacketUserCommands(commands.Commands), isFullPacket)
+			}
+
 			continue
 		}
 
@@ -483,6 +495,69 @@ func getGameEventListBinForProtocol(networkProtocol int) ([]byte, error) {
 	}
 }
 
+// fullPacketUserCommands are the user commands of a DEM_FullPacket, see handleFullPacketUserCommands().
+type fullPacketUserCommands []*msgs2.CMsgServerUserCmd
+
+// handleFullPacketUserCommands seeds the user command decoder of each player that has no command yet
+// with the player's full command from a DEM_FullPacket.
+//
+// Live user commands are mostly delta-encoded, and a delta can only be decoded against the player's previous command.
+// Without a seed, a player's commands can't be decoded until the live stream sends one of them in full,
+// which can take minutes after the start of the demo.
+//
+// A full packet's command is commonly ahead of the live commands that follow it,
+// so it never replaces a command the decoder already has. No events are dispatched for it,
+// the live stream still dispatches every command.
+// If a live command can't be decoded against the seed, the seed is dropped, see dropSeed().
+func (p *parser) handleFullPacketUserCommands(commands fullPacketUserCommands) {
+	for _, cmd := range commands {
+		if cmd == nil || cmd.CmdNumber == nil || cmd.GetPlayerSlot() < 0 || len(cmd.GetData()) == 0 {
+			continue
+		}
+
+		if p.userCmdParsingMode == UserCmdParsingButtonsOnly {
+			p.seedUserCmdButtons(cmd)
+		} else {
+			p.seedUserCmd(cmd)
+		}
+	}
+}
+
+// seedUserCmd seeds the decoder of cmd's player with cmd, see handleFullPacketUserCommands().
+// A command that can't be decoded is skipped, the live stream reports its own decoding failures.
+func (p *parser) seedUserCmd(cmd *msgs2.CMsgServerUserCmd) {
+	slot := cmd.GetPlayerSlot()
+
+	state := p.userCmdStates[slot]
+	if state != nil && state.hasCurrentCommand {
+		return
+	}
+
+	command := new(msgs2.CSGOUserCmdPB)
+
+	err := proto.Unmarshal(cmd.GetData(), command)
+	if err != nil {
+		return
+	}
+
+	if deltaData := cmd.GetDeltaData(); len(deltaData) > 0 {
+		err = applyUserCmdDelta(command, deltaData)
+		if err != nil {
+			return
+		}
+	}
+
+	if state == nil {
+		state = &userCmdPlayerState{}
+		p.userCmdStates[slot] = state
+	}
+
+	state.ring.insert(cmd.GetCmdNumber(), command)
+	state.currentCommandNumber = cmd.GetCmdNumber()
+	state.hasCurrentCommand = true
+	state.seeded = true
+}
+
 //nolint:gocognit,nestif,funlen
 func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 	if p.userCmdParsingMode == UserCmdParsingDisabled {
@@ -525,6 +600,8 @@ func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 					Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
 				})
 
+				state.dropSeed()
+
 				continue
 			}
 		} else if len(cmd.GetDeltaData()) > 0 {
@@ -547,6 +624,8 @@ func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 					Type:    events.WarnTypeUserCommandBaselineMismatch,
 				})
 
+				state.dropSeed()
+
 				continue
 			}
 
@@ -556,6 +635,8 @@ func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 					Message: fmt.Sprintf("user command %d has a baseline ring mismatch for player slot %d (requested %d)", cmd.GetCmdNumber(), slot, requestedBaseline),
 					Type:    events.WarnTypeUserCommandBaselineMismatch,
 				})
+
+				state.dropSeed()
 
 				continue
 			}
@@ -574,6 +655,8 @@ func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 					Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
 				})
 
+				state.dropSeed()
+
 				continue
 			}
 		}
@@ -582,6 +665,7 @@ func (p *parser) handleUserCommands(m *msgs2.CSVCMsg_UserCommands) {
 		state.ring.insert(commandNumber, next)
 		state.currentCommandNumber = commandNumber
 		state.hasCurrentCommand = true
+		state.seeded = state.seeded && len(cmd.GetData()) == 0
 
 		// Player slots map to controller entities: slot N is entity N+1
 		// (getOrCreatePlayerFromControllerEntity relies on the same convention).
