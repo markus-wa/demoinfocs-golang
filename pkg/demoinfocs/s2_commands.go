@@ -431,18 +431,21 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 	})
 
 	for _, m := range p.pendingMessagesCache {
+		if m.t == int32(msg.SVC_Messages_svc_UserCmds) && p.config.UserCmdParsing == UserCmdParsingDisabled {
+			// About 10 per tick, and nothing would use them: skip the unmarshal and the dispatch.
+			continue
+		}
+
 		if isFullPacket && m.t == int32(msg.SVC_Messages_svc_UserCmds) {
 			// Full packets are seek/checkpoint snapshots. Their embedded
 			// usercmds are not transports delivered to the command handler;
 			// replaying them would duplicate the following packet stream.
 			// They only seed the decoder of players that have no command yet, see handleFullPacketUserCommands().
 			// The seed is optional: if the message can't be decoded, the live stream re-establishes the baseline.
-			if p.config.UserCmdParsing != UserCmdParsingDisabled {
-				commands := new(msg.CSVCMsg_UserCommands)
+			commands := new(msg.CSVCMsg_UserCommands)
 
-				if proto.Unmarshal(m.buf, commands) == nil {
-					p.pendingMsgs = append(p.pendingMsgs, fullPacketUserCommands{commands})
-				}
+			if proto.Unmarshal(m.buf, commands) == nil {
+				p.pendingMsgs = append(p.pendingMsgs, fullPacketUserCommands{commands})
 			}
 
 			continue

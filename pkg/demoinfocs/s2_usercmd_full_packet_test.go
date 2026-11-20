@@ -211,6 +211,36 @@ func TestFullPacketUserCmd_Disabled(t *testing.T) {
 	assert.Empty(t, res.buttonUpdates)
 }
 
+// With user-command parsing disabled, live svc_UserCmds are skipped before they are unmarshalled:
+// net-message handlers don't receive them, and a corrupt one doesn't fail the parse.
+func TestUserCmd_DisabledSkipsLiveMessages(t *testing.T) {
+	corrupt := nestedMessage{t: int32(msg.SVC_Messages_svc_UserCmds), data: []byte{0xff}}
+	demo := handmadeDemo(
+		fileHeaderFrame(t),
+		packetFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
+		packetFrame(t, 2, netTick(t, 2), corrupt),
+		stopFrame(),
+	)
+
+	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(UserCmdParsingDisabled))
+	t.Cleanup(func() { assert.NoError(t, p.Close()) })
+
+	var userCmdMsgs, ticks int
+
+	p.OnNetMessage(func(m proto.Message) {
+		switch m.(type) {
+		case *msg.CSVCMsg_UserCommands:
+			userCmdMsgs++
+		case *msg.CNETMsg_Tick:
+			ticks++
+		}
+	})
+
+	require.NoError(t, p.ParseToEnd(t.Context()))
+	assert.Zero(t, userCmdMsgs)
+	assert.Equal(t, 2, ticks, "the other net-messages of the packets are still dispatched")
+}
+
 // A full packet whose user commands can't be decoded doesn't seed the decoder, the rest of the full packet is still used.
 func TestFullPacketUserCmd_Undecodable(t *testing.T) {
 	corruptCmd := &msg.CMsgServerUserCmd{CmdNumber: proto32(100), PlayerSlot: proto32(userCmdTestSlot), Data: []byte{0xff}}

@@ -126,3 +126,4 @@ One line per breaking change, old → new, in two groups:
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn` and XUID 0.
 - `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
+- (v6 pre-releases) `UserCmdParsingDisabled`: `svc_UserCmds` in demo packets were still unmarshalled and passed to `OnNetMessage` handlers for `*msg.CSVCMsg_UserCommands` and `proto.Message` → skipped before the unmarshal; those handlers no longer receive them, and a malformed payload no longer fails the parse with `ErrDecodeFailed`.

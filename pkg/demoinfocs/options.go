@@ -75,6 +75,7 @@ const (
 	// UserCmdParsingFull reconstructs and dispatches complete UserCmd events.
 	UserCmdParsingFull
 	// UserCmdParsingDisabled skips user-command parsing and preserves legacy properties.
+	// svc_UserCmds in demo packets are skipped before they are decoded, so OnNetMessage handlers don't receive them.
 	UserCmdParsingDisabled
 )
 
