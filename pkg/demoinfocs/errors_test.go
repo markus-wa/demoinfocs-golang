@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -400,6 +401,35 @@ func TestPrecedence_CancelCauseOverDecodeError(t *testing.T) {
 	err := p.ParseToEnd(ctx)
 	assert.ErrorIs(t, err, errStop)
 	assert.NotErrorIs(t, err, demoinfocs.ErrDecodeFailed)
+}
+
+//go:noinline
+func libraryPanicEventHandler(p *demoinfocs.Parser) {
+	for _, e := range p.GameState().Entities() {
+		if v, ok := e.PropertyValue("m_iHealth"); ok {
+			v.UInt64() // m_iHealth is an int32: the type assertion in the library panics
+		}
+	}
+}
+
+// A handler panic is a *PanicError also when the panicking frame is library code the handler called (#782).
+func TestHandlerPanic_InLibraryCode(t *testing.T) {
+	t.Parallel()
+	skipWithoutDemos(t)
+
+	p := newS2Parser(t)
+	p.RegisterEventHandler(func(events.RoundStart) {
+		libraryPanicEventHandler(p)
+	})
+
+	pe := recoverPanicError(t, func() { _ = p.ParseToEnd(t.Context()) })
+
+	var tae *runtime.TypeAssertionError
+	assert.ErrorAs(t, pe, &tae)
+	assert.NotErrorIs(t, pe, demoinfocs.ErrDecodeFailed)
+	assert.Contains(t, string(pe.Stack), "libraryPanicEventHandler")
+	assert.Contains(t, string(pe.Stack), "sendtables.PropertyValue.UInt64")
+	assert.NoError(t, p.Close())
 }
 
 // lookUpMissingProperty calls PropertyValueMust() for a property that doesn't exist.
