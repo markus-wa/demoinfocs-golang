@@ -11,8 +11,8 @@ import (
 	"github.com/markus-wa/go-unassert"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -1175,7 +1175,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		p.gameEventHandler.addThrownGrenade(proj.Thrower, proj.WeaponInstance)
 
 		if proj.WeaponInstance.Type == common.EqFlash {
-			p.gameState.flyingFlashbangs = append(p.gameState.flyingFlashbangs, &FlyingFlashbang{
+			p.gameState.flyingFlashbangs = append(p.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
 			})
 		}

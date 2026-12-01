@@ -86,7 +86,7 @@ func (g *GrenadeProjectile) UniqueID() UniqueID {
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
 //
-// Intended for internal use only.
+// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewGrenadeProjectile(id UniqueID) *GrenadeProjectile {
 	return &GrenadeProjectile{uniqueID: id}
 }
@@ -200,6 +200,8 @@ func (ts *TeamState) MoneySpentTotal() (value int) {
 }
 
 // NewTeamState creates a new TeamState with the given Team and members callback function.
+//
+// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider) TeamState {
 	return TeamState{
 		team:             team,
