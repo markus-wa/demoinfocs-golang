@@ -134,14 +134,6 @@ func (r *refReader) varUint32() (uint32, bool) {
 	return x, true
 }
 
-func didPanic(f func()) (panicked bool) {
-	defer func() { panicked = recover() != nil }()
-
-	f()
-
-	return false
-}
-
 // TestReader_MatchesReference runs random op sequences on random buffers against refReader,
 // covering refills near the end of the buffer, mixed alignments and end-of-buffer panics.
 func TestReader_MatchesReference(t *testing.T) {
@@ -163,16 +155,15 @@ func TestReader_MatchesReference(t *testing.T) {
 
 			op, want, ok, got := refStep(rng, r, ref)
 
-			var res any
-
-			panicked := didPanic(func() { res = got() })
-
-			require.Equal(t, !ok, panicked, "seed %d step %d: %s panic", seed, step, op)
-
 			if !ok {
+				require.Panics(t, func() { got() }, "seed %d step %d: %s", seed, step, op)
+
 				break
 			}
 
+			var res any
+
+			require.NotPanics(t, func() { res = got() }, "seed %d step %d: %s", seed, step, op)
 			require.Equal(t, want, res, "seed %d step %d: %s", seed, step, op)
 		}
 	}

@@ -1235,11 +1235,6 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 		}
 	}
 
-	if r.remBytes() > 1 { //nolint:revive,staticcheck
-		//nolint:godox
-		// FIXME: maybe we should panic("didn't consume all data")
-	}
-
 	return nil
 }
 

@@ -141,15 +141,8 @@ func (r *reader) refillWord() {
 
 // readBits returns the uint32 value for the given number of sequential bits
 func (r *reader) readBits(n uint32) uint32 {
-	if n > r.bitCount {
-		if r.size-r.pos >= 8 {
-			r.refillWord()
-		} else {
-			for n > r.bitCount {
-				r.bitVal |= uint64(r.nextByte()) << r.bitCount
-				r.bitCount += 8
-			}
-		}
+	for n > r.bitCount {
+		r.refill()
 	}
 
 	x := (r.bitVal & ((1 << n) - 1))
@@ -201,11 +194,6 @@ func (r *reader) skipBits(n uint32) {
 
 // readByte reads a single byte
 func (r *reader) readByte() byte {
-	// Fast path if we're byte aligned
-	if r.bitCount == 0 {
-		return r.nextByte()
-	}
-
 	return byte(r.readBits(8))
 }
 
@@ -214,7 +202,7 @@ func (r *reader) readByte() byte {
 // bitstream and an unbounded make() could allocate GBs on a corrupt demo.
 func (r *reader) readBytes(n uint32) []byte {
 	if n > r.remBytes() {
-		_panicf("readBytes: insufficient buffer (%d of %d)", uint64(r.pos)+uint64(n), r.size)
+		_panicf("readBytes: insufficient buffer (%d of %d)", uint64(r.size-r.remBytes())+uint64(n), r.size)
 	}
 
 	// Fast path if we're byte aligned: hand back buffered whole bytes to buf and slice it
@@ -237,11 +225,6 @@ func (r *reader) readBytes(n uint32) []byte {
 
 // readLeUint32 reads an little-endian uint32
 func (r *reader) readLeUint32() uint32 {
-	// Fast path if we're byte aligned
-	if r.bitCount == 0 {
-		return binary.LittleEndian.Uint32(r.readBytes(4))
-	}
-
 	return r.readBits(32)
 }
 
@@ -258,8 +241,18 @@ func (r *reader) readVarUint32() uint32 {
 		r.refillWord()
 	}
 
-	if r.bitCount < 40 {
-		return r.readVarUint32Slow()
+	if r.bitCount < 40 { // tail of the buffer: byte by byte
+		var x, s uint32
+
+		for {
+			b := uint32(r.readByte())
+			x |= (b & 0x7F) << s
+
+			s += 7
+			if ((b & 0x80) == 0) || (s == 35) {
+				return x
+			}
+		}
 	}
 
 	x := r.bitVal
@@ -270,23 +263,6 @@ func (r *reader) readVarUint32() uint32 {
 	x &= 1<<n - 1
 
 	return uint32(x&0x7f | x>>1&0x3f80 | x>>2&0x1f_c000 | x>>3&0xfe0_0000 | x>>4&0x7_f000_0000)
-}
-
-// readVarUint32Slow reads a varint byte by byte, for the tail of the buffer.
-func (r *reader) readVarUint32Slow() uint32 {
-	var x, s uint32
-
-	for {
-		b := uint32(r.readByte())
-		x |= (b & 0x7F) << s
-
-		s += 7
-		if ((b & 0x80) == 0) || (s == 35) {
-			break
-		}
-	}
-
-	return x
 }
 
 // readVarInt64 reads a signed 32-bit varint
@@ -336,6 +312,9 @@ func (r *reader) readBoolean() bool {
 	return b
 }
 
+// refill buffers more bits: a 64-bit word while 8 bytes remain, else one byte
+// for the tail of the buffer. It panics when the buffer is exhausted.
+//
 //go:noinline
 func (r *reader) refill() {
 	if r.size-r.pos >= 8 {
@@ -344,13 +323,8 @@ func (r *reader) refill() {
 		return
 	}
 
-	if r.pos >= r.size {
-		r.nextBytePanic()
-	}
-
-	r.bitVal = uint64(r.buf[r.pos])
-	r.pos++
-	r.bitCount = 8
+	r.bitVal |= uint64(r.nextByte()) << r.bitCount
+	r.bitCount += 8
 }
 
 // readUBitVar reads a variable length uint32 with encoding in last to bits of 6 bit group
