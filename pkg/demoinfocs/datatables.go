@@ -227,7 +227,7 @@ func (p *Parser) bindBomb() {
 				return
 			}
 
-			p.gameEventHandler.frameToBombExploded[p.currentFrame] = true
+			p.gameEventHandler.frameToBombExploded[p.CurrentFrame()] = true
 			p.eventDispatcher.Dispatch(events.BombExplode{
 				BombEvent: events.BombEvent{
 					Player: planter,
@@ -1225,7 +1225,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 			// airborne shifts victim attribution by one for the rest of the round.
 			for _, flashbang := range p.gameState.flyingFlashbangs {
 				if flashbang.projectile == proj {
-					flashbang.explodedFrame = p.currentFrame
+					flashbang.explodedFrame = p.CurrentFrame()
 					flashbang.position = proj.Position()
 
 					break
@@ -1355,7 +1355,7 @@ func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
 	if isInferno && !replaced {
 		if ownerVal := proj.Entity.PropertyValueMust("m_hOwnerEntity"); ownerVal.Any != nil {
 			p.linkInfernoProjectile(pendingInfernoLink{
-				frame:       p.currentFrame,
+				frame:       p.CurrentFrame(),
 				ownerHandle: ownerVal.Handle(),
 				projectile:  proj,
 			})
@@ -1624,7 +1624,7 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 	p.gameState.infernos[entity.ID()] = inf
 
 	p.linkInfernoProjectile(pendingInfernoLink{
-		frame:           p.currentFrame,
+		frame:           p.CurrentFrame(),
 		ownerHandle:     throwerHandle,
 		infernoEntityID: entity.ID(),
 	})

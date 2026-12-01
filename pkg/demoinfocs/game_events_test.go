@@ -400,7 +400,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 
 		p.gameState.infernos[infernoID] = common.NewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, common.UniqueID(100))
 		p.gameState.pendingInfernoLinks = []pendingInfernoLink{{
-			frame:           p.currentFrame,
+			frame:           p.CurrentFrame(),
 			ownerHandle:     ownerHandle,
 			infernoEntityID: infernoID,
 		}}
@@ -485,7 +485,7 @@ func TestGetEquipmentInstance_Grenade_Thrown(t *testing.T) {
 
 func TestAttackerWeaponType_UnknownStaysUnknownWithoutContext(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 24
+	p.currentFrame.Store(int64(24))
 
 	wepType := p.gameEventHandler.attackerWeaponType(common.EqUnknown, 123)
 
@@ -494,8 +494,8 @@ func TestAttackerWeaponType_UnknownStaysUnknownWithoutContext(t *testing.T) {
 
 func TestAttackerWeaponType_FallDamageWins(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 36
-	p.gameEventHandler.userIDToFallDamageFrame[123] = p.currentFrame
+	p.currentFrame.Store(int64(36))
+	p.gameEventHandler.userIDToFallDamageFrame[123] = p.CurrentFrame()
 
 	wepType := p.gameEventHandler.attackerWeaponType(common.EqUnknown, 123)
 
@@ -504,8 +504,8 @@ func TestAttackerWeaponType_FallDamageWins(t *testing.T) {
 
 func TestAttackerWeaponType_RoundEndReasonTargetBombedWins(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 48
-	p.gameEventHandler.frameToRoundEndReason[p.currentFrame] = events.RoundEndReasonTargetBombed
+	p.currentFrame.Store(int64(48))
+	p.gameEventHandler.frameToRoundEndReason[p.CurrentFrame()] = events.RoundEndReasonTargetBombed
 
 	wepType := p.gameEventHandler.attackerWeaponType(common.EqUnknown, 123)
 
@@ -514,7 +514,7 @@ func TestAttackerWeaponType_RoundEndReasonTargetBombedWins(t *testing.T) {
 
 func TestPlayerHurt_UnknownWeaponDefaultsToWorld(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 60
+	p.currentFrame.Store(int64(60))
 
 	var got []events.PlayerHurt
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
@@ -530,8 +530,8 @@ func TestPlayerHurt_UnknownWeaponDefaultsToWorld(t *testing.T) {
 
 func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 72
-	p.gameEventHandler.frameToBombExploded[p.currentFrame] = true
+	p.currentFrame.Store(int64(72))
+	p.gameEventHandler.frameToBombExploded[p.CurrentFrame()] = true
 
 	var got []events.PlayerHurt
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
@@ -547,7 +547,7 @@ func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T)
 
 func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 84
+	p.currentFrame.Store(int64(84))
 
 	var got []events.PlayerHurt
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
@@ -662,7 +662,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 
 func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 	p := NewParser(rand.Reader)
-	p.currentFrame = 100
+	p.currentFrame.Store(int64(100))
 	p.gameState.ingameTick = 5000
 
 	victim := newPlayerWithPawnHealth(p, 42, 50)

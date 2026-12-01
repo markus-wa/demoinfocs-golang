@@ -158,7 +158,7 @@ func (p *Parser) parseStringTable(
 			return
 		}
 
-		err := newDecodeError(failure, p.currentFrame)
+		err := newDecodeError(failure, p.CurrentFrame())
 
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Type:    events.WarnTypeStringTableParsingFailure,

@@ -395,7 +395,12 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 	}
 
 	r := bitread.NewSmallBitReader(bytes.NewReader(b))
-	defer p.poolBitReader(r)
+
+	defer func() {
+		if poolErr := r.Pool(); poolErr != nil {
+			p.msgQueue <- queuedParserWarn{Message: poolErr.Error()}
+		}
+	}()
 
 	totalBits := uint64(len(b)) << 3
 
@@ -447,8 +452,7 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 
 		if msgCreator == nil {
 			// Queued in order with the net-messages, so it's only dispatched if the packet can be decoded completely.
-			// It's dispatched by the net-message dispatcher (like before it was queued), on the message-handling goroutine.
-			p.pendingMsgs = append(p.pendingMsgs, events.ParserWarn{
+			p.pendingMsgs = append(p.pendingMsgs, queuedParserWarn{
 				Message: fmt.Sprintf("unknown message type: %d", m.t),
 				Type:    events.WarnTypeUnknownProtobufMessage,
 			})
@@ -491,7 +495,7 @@ func (p *Parser) handleFileInfo(msg *msg.CDemoFileInfo) {
 	}
 
 	p.header.PlaybackTicks = int(msg.GetPlaybackTicks())
-	p.header.PlaybackFrames = int(msg.GetPlaybackFrames())
+	p.playbackFrames.Store(int64(msg.GetPlaybackFrames()))
 	p.header.PlaybackTime = time.Duration(msg.GetPlaybackTime()) * time.Second
 }
 

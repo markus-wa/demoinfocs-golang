@@ -33,30 +33,6 @@ type header struct {
 	GameDirectory   string        // Usually 'csgo'
 	PlaybackTime    time.Duration // Demo duration in seconds (= PlaybackTicks / Server's tickrate)
 	PlaybackTicks   int           // Game duration in ticks (= PlaybackTime * Server's tickrate)
-	PlaybackFrames  int           // Amount of 'frames' aka demo-ticks recorded (= PlaybackTime * Demo's recording rate)
-}
-
-// FrameRate returns the frame rate of the demo (frames / demo-ticks per second).
-// Not necessarily the tick-rate the server ran on during the game.
-//
-// Returns 0 if PlaybackTime or PlaybackFrames are 0 (corrupt demo headers).
-func (h *header) FrameRate() float64 {
-	if h.PlaybackTime == 0 {
-		return 0
-	}
-
-	return float64(h.PlaybackFrames) / h.PlaybackTime.Seconds()
-}
-
-// FrameTime returns the time a frame / demo-tick takes in seconds.
-//
-// Returns 0 if PlaybackTime or PlaybackFrames are 0 (corrupt demo headers).
-func (h *header) FrameTime() time.Duration {
-	if h.PlaybackFrames == 0 {
-		return 0
-	}
-
-	return time.Duration(h.PlaybackTime.Nanoseconds() / int64(h.PlaybackFrames))
 }
 
 /*
@@ -84,6 +60,11 @@ Errors of the parser itself (e.g. truncated or corrupt demos) are returned by Pa
 Panics of handlers are re-panicked on the calling goroutine as *PanicError, see ParseToEnd().
 To stop parsing from a handler, cancel the context passed to ParseToEnd() - don't panic.
 
+Concurrency: all handlers (event, net-message and entity handlers) run sequentially on one goroutine,
+so they can share state without synchronization. GameState() and the objects it returns are only safe to read
+inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
+e.g. to show the progress in a UI.
+
 Code that depends on a Parser can be unit-tested by declaring a small interface with just the
 methods it uses (e.g. RegisterEventHandler and ParseToEnd) and passing a fake in tests,
 see examples/mocking.
@@ -102,10 +83,11 @@ type Parser struct {
 	gameEventHandler                gameEventHandler
 	stateBinder                     stateBinder
 	eventDispatcher                 *dp.Dispatcher
-	currentFrame                    int     // Demo-frame, not ingame-tick
-	readerFrame                     int     // Like currentFrame, but counted on the parsing goroutine, see queueFrameParsed()
-	tickInterval                    float32 // Duration between ticks in seconds
-	header                          *header // Pointer so we can check for nil
+	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
+	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo), see FrameCount()
+	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrameParsed()
+	tickInterval                    float32      // Duration between ticks in seconds
+	header                          *header      // Pointer so we can check for nil
 	gameState                       *GameState
 	demoInfoProvider                demoInfoProvider // Provides demo infos to other packages that the core package depends on
 	abort                           abortState       // Why parsing stops (errors, cancellation, handler panics), see aborted()
@@ -190,9 +172,10 @@ func (p *Parser) GameState() *GameState {
 }
 
 // CurrentFrame return the number of the current frame, aka. 'demo-tick' (Since demos often have a different tick-rate than the game).
-// Starts with frame 0, should go up to header.PlaybackFrames but might not be the case (usually it's just close to it).
+// Starts with frame 0, should go up to FrameCount() but might not be the case (usually it's just close to it).
+// Safe to call from any goroutine, also while parsing.
 func (p *Parser) CurrentFrame() int {
-	return p.currentFrame
+	return int(p.currentFrame.Load())
 }
 
 // CurrentTime returns the time elapsed since the start of the demo
@@ -253,12 +236,15 @@ func legayTickTime(h header) time.Duration {
 //
 // Might not be 100% correct since it's just based on the reported tick count of the header.
 // May always return 0 if the demo header is corrupt.
+//
+// Safe to call from any goroutine, also while parsing.
 func (p *Parser) Progress() float32 {
-	if p.header == nil || p.header.PlaybackFrames == 0 {
+	frames := p.playbackFrames.Load()
+	if frames == 0 {
 		return 0
 	}
 
-	return float32(p.currentFrame) / float32(p.header.PlaybackFrames)
+	return float32(p.currentFrame.Load()) / float32(frames)
 }
 
 // FrameCount returns the total number of frames in the demo, or -1 if it is not yet known.
@@ -267,12 +253,14 @@ func (p *Parser) Progress() float32 {
 // been parsed - typically at the very end of ParseToEnd - and is absent from the pre-parse header,
 // so this returns -1 throughout parsing for those demos. Use it to branch cleanly rather than
 // relying on Progress() (which returns 0 while the total is unknown).
+// Safe to call from any goroutine, also while parsing.
 func (p *Parser) FrameCount() int {
-	if p.header == nil || p.header.PlaybackFrames <= 0 {
+	frames := p.playbackFrames.Load()
+	if frames <= 0 {
 		return -1
 	}
 
-	return p.header.PlaybackFrames
+	return int(frames)
 }
 
 /*
@@ -396,7 +384,7 @@ func (p *Parser) handlePanic(r any) {
 		return
 	}
 
-	p.abort.setError(newDecodeError(panics.NewFailure(r), p.currentFrame))
+	p.abort.setError(newDecodeError(panics.NewFailure(r), p.CurrentFrame()))
 }
 
 func (p *Parser) unregisterAllHandlers() {
@@ -539,6 +527,7 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	registerInternal(&p, p.handleStringTables)
 	registerInternal(&p, p.handleFrameParsed)
 	registerInternal(&p, p.handleBrokenFullPacket)
+	registerInternal(&p, p.handleQueuedParserWarn)
 	registerInternal(&p, p.gameState.handleIngameTickNumber)
 	registerInternal(&p, p.handleUserCommands)
 	registerInternal(&p, p.handleFullPacketUserCommands)

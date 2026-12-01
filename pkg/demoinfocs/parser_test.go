@@ -17,7 +17,10 @@ import (
 )
 
 func TestParser_CurrentFrame(t *testing.T) {
-	assert.Equal(t, 1, (&Parser{currentFrame: 1}).CurrentFrame())
+	var p Parser
+	p.currentFrame.Store(1)
+
+	assert.Equal(t, 1, p.CurrentFrame())
 }
 
 func TestParser_ServerClasses_BeforeParsing(t *testing.T) {

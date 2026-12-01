@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
 
@@ -452,9 +453,9 @@ type parseRecord struct {
 	ticks           []int // ingame tick at each FrameDone
 	warns           []events.ParserWarn
 	warnFrames      []int               // CurrentFrame() when the warnings were dispatched
-	netWarns        []events.ParserWarn // warnings dispatched to net-message handlers (e.g. WarnTypeUnknownProtobufMessage)
-	netWarnsSameGo  bool                // whether netWarns were dispatched on the goroutine of the FrameDone handlers
+	netWarns        []events.ParserWarn // warnings dispatched to net-message handlers, there should be none
 	sameGoroutine   bool                // whether the warnings were dispatched on the goroutine of the FrameDone handlers
+	goroutines      int                 // number of goroutines that ran event handlers
 	fullPacketsSeen int
 }
 
@@ -465,9 +466,18 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 	defer p.Close()
 
 	var (
-		rec       = parseRecord{sameGoroutine: true, netWarnsSameGo: true}
+		rec       = parseRecord{sameGoroutine: true}
 		handlerID uint64
+
+		mu         sync.Mutex // only needed if handlers run on several goroutines, which is what's tested
+		goroutines = map[uint64]struct{}{}
 	)
+
+	p.RegisterEventHandler(func(any) {
+		mu.Lock()
+		goroutines[goroutineID()] = struct{}{}
+		mu.Unlock()
+	})
 
 	p.RegisterEventHandler(func(events.FrameDone) {
 		handlerID = goroutineID()
@@ -489,21 +499,13 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 		rec.fullPacketsSeen++
 	})
 
-	var netWarnGoroutines []uint64
-
 	p.RegisterNetMessageHandler(func(w events.ParserWarn) {
-		netWarnGoroutines = append(netWarnGoroutines, goroutineID())
 		rec.netWarns = append(rec.netWarns, w)
 	})
 
 	rec.err = p.ParseToEnd(t.Context())
 	rec.currentFrame = p.CurrentFrame()
-
-	for _, id := range netWarnGoroutines {
-		if id != handlerID {
-			rec.netWarnsSameGo = false
-		}
-	}
+	rec.goroutines = len(goroutines)
 
 	return rec
 }
@@ -586,14 +588,76 @@ func TestUnknownNetMessage(t *testing.T) {
 
 			got := parseRecorded(t, handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1)), pkt, stopFrame()))
 			require.NoError(t, got.err)
-			assert.Empty(t, got.warns)
+			assert.Empty(t, got.netWarns, "ParserWarn isn't a net-message")
 
-			require.Len(t, got.netWarns, 1)
-			assert.EqualValues(t, events.WarnTypeUnknownProtobufMessage, got.netWarns[0].Type)
-			assert.Equal(t, fmt.Sprint("unknown message type: ", typ), got.netWarns[0].Message)
-			assert.True(t, got.netWarnsSameGo, "the warning must be dispatched on the message-handling goroutine")
+			require.Len(t, got.warns, 1)
+			assert.EqualValues(t, events.WarnTypeUnknownProtobufMessage, got.warns[0].Type)
+			assert.Equal(t, fmt.Sprint("unknown message type: ", typ), got.warns[0].Message)
+			assert.Equal(t, 1, got.goroutines, "all handlers must run on one goroutine")
 		})
 	}
+}
+
+// The warning of an unknown demo command reaches event handlers in order with the other events, on their goroutine.
+func TestUnknownDemoCommand(t *testing.T) {
+	t.Parallel()
+
+	const unknownCmd = msg.EDemoCommands(50)
+
+	got := parseRecorded(t, handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1)), frame(unknownCmd, 2, nil),
+		packetFrame(t, 3, netTick(t, 3)), stopFrame()))
+	require.NoError(t, got.err)
+	assert.Empty(t, got.netWarns, "ParserWarn isn't a net-message")
+
+	require.Len(t, got.warns, 1)
+	assert.EqualValues(t, events.WarnTypeUnknownDemoCommandMessageType, got.warns[0].Type)
+	assert.Equal(t, []int{2}, got.warnFrames, "dispatched after the events of the frames before it")
+	assert.Equal(t, 1, got.goroutines, "all handlers must run on one goroutine")
+}
+
+// Progress(), CurrentFrame() and FrameCount() are safe to poll from another goroutine while parsing (run with -race).
+func TestProgress_PolledWhileParsing(t *testing.T) {
+	t.Parallel()
+
+	const frames = 200
+
+	demo := [][]byte{fileHeaderFrame(t)}
+	for i := uint32(1); i < frames; i++ {
+		demo = append(demo, packetFrame(t, i, netTick(t, i)))
+	}
+
+	demo = append(demo, protoFrame(t, msg.EDemoCommands_DEM_FileInfo, frames, &msg.CDemoFileInfo{
+		PlaybackTicks:  proto.Int32(frames),
+		PlaybackFrames: proto.Int32(frames),
+	}), stopFrame())
+
+	p := NewParser(bytes.NewReader(handmadeDemo(demo...)))
+	defer p.Close()
+
+	stop := make(chan struct{})
+	polled := make(chan struct{})
+
+	go func() {
+		defer close(polled)
+
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_, _, _ = p.Progress(), p.CurrentFrame(), p.FrameCount()
+			}
+		}
+	}()
+
+	err := p.ParseToEnd(t.Context())
+
+	close(stop)
+	<-polled
+
+	require.NoError(t, err)
+	assert.Equal(t, frames, p.FrameCount())
+	assert.Positive(t, p.Progress())
 }
 
 // The handlers of the warning and of other events can share state without synchronization (run with -race).

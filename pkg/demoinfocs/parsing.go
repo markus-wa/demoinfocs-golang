@@ -522,6 +522,18 @@ func skipBitsInSteps(size uint32, skipBits func(bits int)) {
 	}
 }
 
+// queuedParserWarn is a ParserWarn of the parsing goroutine. It's queued like the net-messages, so it reaches
+// the event handlers on the message-handling goroutine like every other event, in order with the frames.
+type queuedParserWarn events.ParserWarn
+
+func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
+	if p.aborted() {
+		return
+	}
+
+	p.eventDispatcher.Dispatch(events.ParserWarn(w))
+}
+
 // brokenFullPacket is queued instead of a DEM_FullPacket frame that couldn't be decoded, see parseFrame().
 // The ParserWarn is dispatched when it's handled (on the message-handling goroutine), in order with the other events.
 type brokenFullPacket struct {
@@ -602,10 +614,11 @@ func (p *Parser) parseFrame() (bool, error) {
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
-		p.eventDispatcher.Dispatch(events.ParserWarn{
+		p.msgQueue <- queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
-		})
+		}
+
 		p.skipPayload(size)
 
 		return true, nil
@@ -702,7 +715,7 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	err := p.stParser.OnPacketEntities(m)
 	if err != nil {
-		de := newDecodeError(err, p.currentFrame)
+		de := newDecodeError(err, p.CurrentFrame())
 
 		if !p.ignorePacketEntitiesPanic {
 			p.processingSnapshot = false
@@ -745,7 +758,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 		p.gameState.updateLastKnownGrenadeWeapons(pl)
 	}
 
-	p.currentFrame++
+	p.currentFrame.Add(1)
 	p.eventDispatcher.Dispatch(events.FrameDone{})
 
 	// Record positions after FrameDone so that handlers see the velocity relative to the previous frame.
@@ -762,7 +775,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 func (p *Parser) ensurePlaybackValuesAreSet() {
 	if p.header.PlaybackTicks == 0 {
 		p.header.PlaybackTicks = p.gameState.ingameTick
-		p.header.PlaybackFrames = p.currentFrame
+		p.playbackFrames.Store(p.currentFrame.Load())
 		p.header.PlaybackTime = time.Duration(float32(p.header.PlaybackTicks)*float32(p.tickInterval)) * time.Second
 	}
 }
