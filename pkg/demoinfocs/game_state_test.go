@@ -359,7 +359,7 @@ func TestGameState_Hostages(t *testing.T) {
 func newSpottablePlayer(p *Parser, entityID int, steamID uint64, spottedByMask uint64) *common.Player {
 	pawnID := entityID + 100
 
-	p.gameState.entities[pawnID] = stfake.NewEntity(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask))
+	p.gameState.entities[pawnID] = stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask))
 
 	pl := common.NewPlayer(demoInfoProvider{parser: p})
 	pl.EntityID = entityID

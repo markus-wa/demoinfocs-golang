@@ -132,6 +132,11 @@ func NewEntity(id int, props ...Prop) *st.Entity {
 	return New(Spec{ID: id, Props: props})
 }
 
+// NewPawn returns a new synthetic CCSPlayerPawn entity with the given ID and properties, without parser.
+func NewPawn(id int, props ...Prop) *st.Entity {
+	return New(Spec{Class: "CCSPlayerPawn", ID: id, Props: props})
+}
+
 // Create fires what an entity packet that creates the entity fires, in the same order:
 // the server-class's created-handlers, OnCreateFinished delegates, the parser's entity handlers
 // (Created|Entered), all update handlers with the current values (in registration order)

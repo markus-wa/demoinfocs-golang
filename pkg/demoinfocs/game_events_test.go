@@ -570,7 +570,7 @@ func newPlayerWithPawnHealth(p *Parser, userID int, health int) *common.Player {
 		stfake.P("m_hPlayerPawn", uint64(pawnHandle)),
 	)
 
-	p.gameState.entities[pawnHandle] = stfake.NewEntity(pawnHandle, stfake.P("m_iHealth", int32(health)))
+	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
 
 	victim := common.NewPlayer(demoInfoProvider{parser: p})
 	victim.Entity = controller
@@ -637,7 +637,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 	victim := newPlayerWithPawnHealth(p, 42, 0) // the victim's own (dead) pawn
 
 	const hitPawnHandle = 9
-	p.gameState.entities[hitPawnHandle] = stfake.NewEntity(hitPawnHandle, stfake.P("m_iHealth", int32(30)))
+	p.gameState.entities[hitPawnHandle] = stfake.NewPawn(hitPawnHandle, stfake.P("m_iHealth", int32(30)))
 
 	var got []events.PlayerHurt
 	p.RegisterEventHandler(func(e events.PlayerHurt) {

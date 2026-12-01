@@ -272,6 +272,15 @@ func entityWithProperty(propName string, value st.PropertyValue) *st.Entity {
 
 // entityWithProperties returns an entity that has the given properties, except for the ones marked isNil.
 func entityWithProperties(properties []fakeProp) *st.Entity {
+	return stfake.NewEntity(1, stfakeProps(properties)...)
+}
+
+// pawnWithProperties is like entityWithProperties, but returns a CCSPlayerPawn.
+func pawnWithProperties(properties []fakeProp) *st.Entity {
+	return stfake.NewPawn(1, stfakeProps(properties)...)
+}
+
+func stfakeProps(properties []fakeProp) []stfake.Prop {
 	props := make([]stfake.Prop, 0, len(properties))
 
 	for _, prop := range properties {
@@ -282,7 +291,7 @@ func entityWithProperties(properties []fakeProp) *st.Entity {
 		props = append(props, stfake.P(prop.propName, prop.value))
 	}
 
-	return stfake.NewEntity(1, props...)
+	return props
 }
 
 // entityWithoutProperty returns an entity that doesn't have the given property (nor any other).

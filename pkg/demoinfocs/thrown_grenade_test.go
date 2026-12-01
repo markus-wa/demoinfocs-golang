@@ -78,7 +78,7 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 		props = append(props, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, i), nil))
 	}
 
-	pawn := stfake.NewEntity(id, props...)
+	pawn := stfake.NewPawn(id, props...)
 	p.gameState.entities[id] = pawn
 
 	return pawn
@@ -636,7 +636,7 @@ func TestGetPlayerWeapon_Deterministic(t *testing.T) {
 func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	p := newParser()
 
-	pawn := stfake.NewEntity(testThrowerPawnID)
+	pawn := stfake.NewPawn(testThrowerPawnID)
 	p.gameState.entities[testThrowerPawnID] = pawn
 
 	pl := common.NewPlayer(p.demoInfoProvider)
