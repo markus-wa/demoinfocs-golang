@@ -174,6 +174,23 @@ func (gt *thrownGrenadeTest) throwFrom(t *testing.T, projectileID, pawnID int, i
 	return wep
 }
 
+// Thrower() keeps the last player m_hThrower resolved to once it doesn't resolve anymore.
+func TestGrenadeProjectile_Thrower_LastResolved(t *testing.T) {
+	gt := newThrownGrenadeTest(t)
+
+	proj := stfake.NewEntity(testProjectileID,
+		stfake.P("m_hOwnerEntity", uint64(constants.InvalidEntityHandleSource2)),
+		stfake.P("CBodyComponent.m_hModel", testItemFlash),
+		stfake.P("m_hThrower", uint64(testThrowerPawnID)),
+	)
+	gt.p.bindGrenadeProjectiles(proj)
+	stfake.Create(proj)
+
+	stfake.Update(proj, stfake.P("m_hThrower", uint64(testThrowerPawnID+100)))
+
+	assert.Same(t, gt.pl, gt.p.gameState.grenadeProjectiles[testProjectileID].Thrower())
+}
+
 // Throws of flashbang A (in slot 3), with the inventory update on the tick the projectile is created.
 func TestThrownGrenadeWeapon_Flashbang(t *testing.T) {
 	cases := []struct {
@@ -645,8 +662,8 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 		stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)),
 	)
 
-	a := common.NewEquipment(common.EqFlash, 1)
-	b := common.NewEquipment(common.EqFlash, 2)
+	a := common.NewEquipment(nil, nil, common.EqFlash, 1)
+	b := common.NewEquipment(nil, nil, common.EqFlash, 2)
 	p.gameState.inventories[pl] = map[int]*common.Equipment{testFlashA: a, testFlashB: b}
 
 	assert.Same(t, a, p.gameState.getPlayerWeapon(pl, common.EqFlash, "", 0))

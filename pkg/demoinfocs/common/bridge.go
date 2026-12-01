@@ -2,6 +2,7 @@ package common
 
 import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 // Write access to the parser state of common types for package demoinfocs, see commonbridge.
@@ -18,7 +19,7 @@ func init() {
 	commonbridge.Bomb = func(b any) *commonbridge.BombState {
 		return &b.(*Bomb).state
 	}
-	commonbridge.TeamState = func(ts any) *commonbridge.TeamStateState {
-		return &ts.(*TeamState).state
+	commonbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
+		ts.(*TeamState).entity = entity
 	}
 }

@@ -25,7 +25,7 @@ func grenadeEventData(entityID int32) map[string]*msg.CMsgSource1LegacyGameEvent
 
 // newTestProjectile returns a projectile with an entity with the id and props, and wep (may be nil) as WeaponInstance().
 func newTestProjectile(id int, thrower *common.Player, wep *common.Equipment, props ...stfake.Prop) *common.GrenadeProjectile {
-	proj := common.NewGrenadeProjectile(nil, stfake.NewEntity(id, props...), thrower, common.UniqueID(id))
+	proj := common.NewGrenadeProjectile(demoInfoProvider{}, stfake.NewEntity(id, props...), thrower, common.UniqueID(id))
 
 	if wep != nil {
 		commonbridge.GrenadeProjectile(proj).WeaponInstance = wep
@@ -40,8 +40,8 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := namedPlayer("thrower")
 
-	smoke1 := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
-	smoke2 := common.NewEquipment(common.EqSmoke, common.UniqueID(2))
+	smoke1 := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
+	smoke2 := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(2))
 	p.gameEventHandler.addThrownGrenade(pl, smoke1)
 	p.gameEventHandler.addThrownGrenade(pl, smoke2)
 
@@ -83,7 +83,7 @@ func TestNadeEvent_UnknownProjectile_FallsBackToThrownGrenade(t *testing.T) {
 func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 	p.gameEventHandler.addThrownGrenade(pl, he)
 
 	proj := newTestProjectile(10, pl, nil)
@@ -158,8 +158,8 @@ func TestLinkInfernoProjectile(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := NewParser(rand.Reader)
-			proj := newTestProjectile(1, nil, common.NewEquipment(common.EqMolotov, common.UniqueID(1)))
-			other := newTestProjectile(2, nil, common.NewEquipment(common.EqMolotov, common.UniqueID(2)))
+			proj := newTestProjectile(1, nil, common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(1)))
+			other := newTestProjectile(2, nil, common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(2)))
 
 			for _, link := range tc.links(proj, other) {
 				p.currentFrame.Store(int64(link.frame))
@@ -178,14 +178,14 @@ func TestLinkInfernoProjectile(t *testing.T) {
 func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(1))
+	molotov := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(1))
 	proj := newTestProjectile(1, pl, molotov)
 
 	const infernoID = 77
 
 	p.gameState.infernoProjectiles[infernoID] = proj
 	// a projectile entity with the inferno's entity-ID must not be used for fire events
-	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, common.NewEquipment(common.EqSmoke, common.UniqueID(2)))
+	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(2)))
 
 	var got []events.GrenadeEventIf
 	p.On(func(e events.GrenadeEventIf) {
@@ -214,7 +214,7 @@ func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 func TestNadeEvent_ProjectileOfDifferentType_Ignored(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	p.gameState.grenadeProjectiles[42] = newTestProjectile(1, pl, common.NewEquipment(common.EqSmoke, common.UniqueID(1)))
+	p.gameState.grenadeProjectiles[42] = newTestProjectile(1, pl, common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1)))
 
 	var got []events.HeExplode
 	p.On(func(e events.HeExplode) {

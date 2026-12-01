@@ -336,12 +336,15 @@ func (p *Parser) removeBombEntity(entity *st.Entity) {
 	bomb := &p.gameState.bomb
 	state := commonbridge.Bomb(bomb)
 
-	switch entity {
-	case state.C4:
-		state.LastPosition = bomb.Position()
+	if entity != state.C4 && entity != state.PlantedC4 {
+		return
+	}
+
+	state.LastPosition = bomb.Position()
+
+	if entity == state.C4 {
 		state.C4 = nil
-	case state.PlantedC4:
-		state.LastPosition = bomb.Position()
+	} else {
 		state.PlantedC4 = nil
 	}
 }
@@ -368,7 +371,7 @@ func (p *Parser) bindTeamStates() {
 		}
 
 		if s != nil {
-			commonbridge.TeamState(s).Entity = entity
+			commonbridge.SetTeamStateEntity(s, entity)
 
 			// Register updates
 			var (
@@ -586,6 +589,10 @@ func (p *Parser) takeOverInPlace(previous, player *common.Player, controllerEnti
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
 	p.gameState.inventories[player] = p.gameState.inventories[previous]
 	delete(p.gameState.inventories, previous)
+
+	for _, wep := range p.gameState.inventories[player] {
+		commonbridge.Equipment(wep).Owner = player
+	}
 
 	p.gameState.updateLastKnownGrenadeWeapons(player)
 
@@ -941,7 +948,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = common.NewEquipment(common.EqUnknown, p.nextUniqueID())
+			wep = common.NewEquipment(p.demoInfoProvider, nil, common.EqUnknown, p.nextUniqueID())
 			p.gameState.weapons[int(entityID)] = wep
 		}
 
@@ -982,7 +989,8 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 				return
 			}
 
-			getWep(val)
+			_, wep := getWep(val)
+			commonbridge.Equipment(wep).Owner = currentPlayer()
 
 			if i < inventorySize {
 				setPlayerInventory()
@@ -1176,6 +1184,17 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		p.nadeProjectileDestroyed(proj)
 	})
 
+	// the last player m_hThrower resolved to, for Thrower() once it doesn't resolve anymore
+	stOnUpdate(entity.Property("m_hThrower"), func(val st.PropertyValue) {
+		if val.Any == nil {
+			return
+		}
+
+		if thrower := p.demoInfoProvider.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
+			commonbridge.GrenadeProjectile(proj).Thrower = thrower
+		}
+	})
+
 	// Some demos don't have this property as it seems
 	// So we need to check for nil and can't send out bounce events if it's missing
 	if bounceProp := entity.Property("m_nBounces"); bounceProp != nil {
@@ -1362,13 +1381,13 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	}
 
 	equipment, exists := p.gameState.weapons[entityID]
-	if !exists {
-		equipment = common.NewEquipment(wepType, p.nextUniqueID())
+	if exists {
+		state := commonbridge.Equipment(equipment)
+		state.Entity, state.Type = entity, int(wepType)
+	} else {
+		equipment = common.NewEquipment(p.demoInfoProvider, entity, wepType, p.nextUniqueID())
 		p.gameState.weapons[entityID] = equipment
 	}
-
-	state := commonbridge.Equipment(equipment)
-	state.Entity, state.Type, state.Provider = entity, int(wepType), p.demoInfoProvider
 
 	// Used to detect when a player has been refunded for a weapon
 	// This happens when:

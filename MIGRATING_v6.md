@@ -84,10 +84,12 @@ One line per breaking change, old → new.
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
 - `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.
 - Custom demo-info providers passed to `common.NewPlayer`, `NewTeamState`, … → also implement `TeamState(common.Team) *common.TeamState`.
-- `Equipment.Type` / `.Entity` / `.OriginalString` / `.Owner` → `Type()` / `Entity()` / `OriginalString()` / `Owner()`. `Owner()` reads the weapon's `m_hOwnerEntity` (the human player while they control a bot), so it's nil for equipment without entity.
+- `Equipment.Type` / `.Entity` / `.OriginalString` / `.Owner` → `Type()` / `Entity()` / `OriginalString()` / `Owner()`. `Owner()` reads the weapon's `m_hOwnerEntity` (the human player while they control a bot).
+- `eq.Owner` of a destroyed weapon: nil → its last owner (read from the destroyed entity).
 - `GrenadeProjectile.Thrower` / `.Entity` / `.WeaponInstance` / `.Trajectory` → `Thrower()` / `Entity()` / `WeaponInstance()` / `Trajectory()`; `Trajectory()` returns a copy.
 - `GrenadeProjectile.Owner` → `Thrower()` (they never differed).
 - `Bomb.Carrier` → `Carrier()`, nil once the C4 entity is gone (the field kept the last carrier).
 - `Bomb.LastOnGroundPosition` → `Position()`, which reads the planted C4, the carrier or the dropped C4.
 - `TeamState.Entity` / `.Opponent`, `Inferno.Entity`, `Hostage.Entity` → `Entity()` / `Opponent()`.
+- `common.NewEquipment(wep, id)` → `NewEquipment(demoInfoProvider, entity, wep, id)` (`nil, nil` for equipment without entity).
 - `common.NewGrenadeProjectile(id)` → `NewGrenadeProjectile(demoInfoProvider, entity, thrower, id)`; `common.NewTeamState(team, members, demoInfoProvider)` → `NewTeamState(team, members, demoInfoProvider, opponent)`.

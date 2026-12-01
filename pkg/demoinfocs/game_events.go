@@ -1329,7 +1329,7 @@ func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.Equip
 		}
 	}
 
-	wep := common.NewEquipment(wepType, id)
+	wep := common.NewEquipment(gs.demoInfo, nil, wepType, id)
 	commonbridge.Equipment(wep).OriginalString = rawName
 
 	return wep

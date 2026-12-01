@@ -302,8 +302,8 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	require.Equal(t, []events.PlayerConnect{{Player: a}}, evs.connects)
 
 	// the pawn's weapons, bound to A
-	knife := common.NewEquipment(common.EqKnife, common.UniqueID(1))
-	flash := common.NewEquipment(common.EqFlash, common.UniqueID(2))
+	knife := common.NewEquipment(nil, nil, common.EqKnife, common.UniqueID(1))
+	flash := common.NewEquipment(nil, nil, common.EqFlash, common.UniqueID(2))
 	p.gameState.inventories[a] = map[int]*common.Equipment{100: knife, 101: flash}
 
 	// B takes over the slot (on the other team) while A's connection state is re-sent in the same packet

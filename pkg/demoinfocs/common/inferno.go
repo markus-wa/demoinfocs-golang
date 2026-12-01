@@ -54,17 +54,7 @@ func (inf *Inferno) Thrower() *Player {
 		return inf.thrower
 	}
 
-	ownerVal, ok := inf.entity.PropertyValue("m_hOwnerEntity")
-	if !ok {
-		return nil
-	}
-
-	handle, ok := ownerVal.Any.(uint64)
-	if !ok {
-		return nil
-	}
-
-	return inf.demoInfoProvider.FindPlayerByPawnHandle(handle)
+	return playerByHandleProp(inf.entity, "m_hOwnerEntity", inf.demoInfoProvider.FindPlayerByPawnHandle)
 }
 
 // Fires returns all fires (past + present).

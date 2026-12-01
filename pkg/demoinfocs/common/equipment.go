@@ -341,8 +341,9 @@ const (
 // Equipment is a weapon / piece of equipment belonging to a player.
 // This also includes the skin and some additional data.
 type Equipment struct {
-	state    commonbridge.EquipmentState // parser state, set by package demoinfocs
-	uniqueID UniqueID
+	state            commonbridge.EquipmentState // parser state, set by package demoinfocs
+	demoInfoProvider demoInfoProvider
+	uniqueID         UniqueID
 }
 
 // Type returns the type of weapon which the equipment instantiates.
@@ -372,7 +373,7 @@ func (e *Equipment) OriginalString() string {
 // Owner returns the player carrying the equipment, not necessarily the buyer.
 // If the carrier is a bot that a human player has taken over, it's the human player.
 // For the WeaponInstance() of a grenade projectile it's the projectile's Thrower(), if known.
-// Returns nil if nobody carries it or the equipment has no entity.
+// Without entity it's the player whose weapon slot holds the equipment, if any.
 //
 // It's read from the entity (m_hOwnerEntity), so it keeps the last owner while the entity is out of the snapshot
 // (left the PVS without being deleted, see st.Entity.InPVS()) and after the entity was destroyed.
@@ -384,27 +385,21 @@ func (e *Equipment) Owner() *Player {
 	}
 
 	if e.state.Entity == nil {
-		return nil
+		owner, _ := e.state.Owner.(*Player)
+
+		return owner
 	}
 
-	ownerVal, ok := e.state.Entity.PropertyValue("m_hOwnerEntity")
-	if !ok || ownerVal.Any == nil {
-		return nil
-	}
-
-	// the pawn's controller is the human player while they control a bot
-	provider := e.state.Provider.(demoInfoProvider)
-
-	if pawn := provider.FindEntityByHandle(ownerVal.Handle()); pawn != nil {
-		if controllerVal, ok := pawn.PropertyValue("m_hController"); ok && controllerVal.Any != nil {
-			if controller := provider.FindPlayerByHandle(controllerVal.Handle()); controller != nil {
-				return controller
-			}
+	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle uint64) *Player {
+		// the pawn's controller is the human player while they control a bot
+		pawn := e.demoInfoProvider.FindEntityByHandle(pawnHandle)
+		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByHandle); controller != nil {
+			return controller
 		}
-	}
 
-	// the pawn may have lost its controller (e.g. after a disconnect) while the player still references it
-	return provider.FindPlayerByPawnHandle(ownerVal.Handle())
+		// the pawn may have lost its controller (e.g. after a disconnect) while the player still references it
+		return e.demoInfoProvider.FindPlayerByPawnHandle(pawnHandle)
+	})
 }
 
 // String returns a human readable name for the equipment.
@@ -538,14 +533,19 @@ func (e *Equipment) Silenced() bool {
 	return prop.Value().BoolVal()
 }
 
-// NewEquipment creates a new Equipment and sets the UniqueID.
+// NewEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)
+// and sets the UniqueID.
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
 //
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewEquipment(wep EquipmentType, id UniqueID) *Equipment {
-	return &Equipment{state: commonbridge.EquipmentState{Type: int(wep)}, uniqueID: id}
+func NewEquipment(demoInfoProvider demoInfoProvider, entity *st.Entity, wep EquipmentType, id UniqueID) *Equipment {
+	return &Equipment{
+		state:            commonbridge.EquipmentState{Entity: entity, Type: int(wep)},
+		demoInfoProvider: demoInfoProvider,
+		uniqueID:         id,
+	}
 }
 
 var equipmentToAlternative = map[EquipmentType]EquipmentType{

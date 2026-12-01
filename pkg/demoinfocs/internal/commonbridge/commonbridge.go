@@ -34,9 +34,9 @@ type EquipmentState struct {
 	Entity         *st.Entity // nil for equipment that only exists in game events
 	Type           int        // the common.EquipmentType
 	OriginalString string
-	// Provider is the demoInfoProvider of package common that Equipment.Owner() resolves the owner with,
-	// set with Entity.
-	Provider any
+	// Owner is the *common.Player whose pawn has the equipment in a weapon slot, Owner() while Entity is nil
+	// (the weapon entity isn't created yet).
+	Owner any
 	// Projectile is the *common.GrenadeProjectile this is the WeaponInstance() of; Owner() is its Thrower().
 	Projectile any
 }
@@ -48,6 +48,7 @@ var Equipment func(e any) *EquipmentState
 type GrenadeProjectileState struct {
 	WeaponInstance any // the thrown *common.Equipment
 	Trajectory     any // the []common.TrajectoryEntry so far
+	Thrower        any // the *common.Player last resolved from m_hThrower, Thrower() once it doesn't resolve
 }
 
 // GrenadeProjectile returns the parser state of g, a *common.GrenadeProjectile.
@@ -65,10 +66,5 @@ type BombState struct {
 // Bomb returns the parser state of b, a *common.Bomb.
 var Bomb func(b any) *BombState
 
-// TeamStateState is the parser state of a common.TeamState.
-type TeamStateState struct {
-	Entity *st.Entity // CCSTeam, nil until it's created
-}
-
-// TeamState returns the parser state of ts, a *common.TeamState.
-var TeamState func(ts any) *TeamStateState
+// SetTeamStateEntity sets the CCSTeam entity of ts, a *common.TeamState.
+var SetTeamStateEntity func(ts any, entity *st.Entity)

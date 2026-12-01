@@ -17,9 +17,9 @@ import (
 
 func TestPlayerActiveWeapon(t *testing.T) {
 	pl := playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon", st.PropertyValue{Any: uint64(3)})
-	knife := NewEquipment(EqKnife, UniqueID(1))
-	glock := NewEquipment(EqGlock, UniqueID(2))
-	ak47 := NewEquipment(EqAK47, UniqueID(3))
+	knife := NewEquipment(nil, nil, EqKnife, UniqueID(1))
+	glock := NewEquipment(nil, nil, EqGlock, UniqueID(2))
+	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(3))
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
 	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 3: ak47}
 	pl.demoInfoProvider = provider
@@ -54,9 +54,9 @@ func TestPlayerActiveWeapon_NilPropertyValue(t *testing.T) {
 }
 
 func TestPlayerWeapons(t *testing.T) {
-	knife := NewEquipment(EqKnife, UniqueID(1))
-	glock := NewEquipment(EqGlock, UniqueID(2))
-	ak47 := NewEquipment(EqAK47, UniqueID(3))
+	knife := NewEquipment(nil, nil, EqKnife, UniqueID(1))
+	glock := NewEquipment(nil, nil, EqGlock, UniqueID(2))
+	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(3))
 
 	pl := playerWithPawnProperties([]fakeProp{
 		{propName: constants.PlayerWeaponsProp, value: st.PropertyValue{Any: make([]any, 5)}},
@@ -68,7 +68,7 @@ func TestPlayerWeapons(t *testing.T) {
 		{propName: constants.PlayerWeaponsProp + ".0005", value: st.PropertyValue{Any: uint64(5)}}, // beyond the array's length
 	})
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
-	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: NewEquipment(EqAWP, UniqueID(5)), 30: ak47}
+	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: NewEquipment(nil, nil, EqAWP, UniqueID(5)), 30: ak47}
 	pl.demoInfoProvider = provider
 
 	assert.Equal(t, []*Equipment{knife, glock, ak47}, pl.Weapons(), "sorted by entity-ID")

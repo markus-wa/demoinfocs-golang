@@ -75,3 +75,23 @@ func getBoolIfExists(entity *st.Entity, propName string) bool {
 
 	return b
 }
+
+// playerByHandleProp returns the player that find returns for the entity handle in the entity's prop,
+// nil if the entity is nil or the prop is missing or has no value.
+func playerByHandleProp(entity *st.Entity, prop string, find func(handle uint64) *Player) *Player {
+	if entity == nil {
+		return nil
+	}
+
+	val, ok := entity.PropertyValue(prop)
+	if !ok {
+		return nil
+	}
+
+	handle, ok := val.Any.(uint64)
+	if !ok {
+		return nil
+	}
+
+	return find(handle)
+}
