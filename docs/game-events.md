@@ -5,7 +5,7 @@ List of game events that may be triggered during parsing, some events are availa
 You can add a listener on the parser's event `GenericGameEvent` to listen to all events, example:
 
 ```go
-parser.RegisterEventHandler(func(event events.GenericGameEvent) {
+demoinfocs.On(parser, func(event events.GenericGameEvent) {
     fmt.Println(event.Name, event.Data)
 })
 ```

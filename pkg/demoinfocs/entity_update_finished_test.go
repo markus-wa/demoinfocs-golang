@@ -32,7 +32,7 @@ func TestEntityOnUpdateFinished(t *testing.T) {
 		finished                     = make(map[*st.Entity]int)
 	)
 
-	p.RegisterEventHandler(func(events.DataTablesParsed) {
+	demoinfocs.On(p, func(events.DataTablesParsed) {
 		p.ServerClasses().FindByName("CCSPlayerController").OnEntityCreated(func(e *st.Entity) {
 			created++
 
@@ -59,7 +59,7 @@ func TestEntityOnUpdateFinished(t *testing.T) {
 
 	unfinished := 0
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	demoinfocs.On(p, func(events.FrameDone) {
 		unfinished += len(pending)
 	})
 

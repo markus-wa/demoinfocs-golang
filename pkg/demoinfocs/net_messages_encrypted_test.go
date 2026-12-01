@@ -115,8 +115,8 @@ func parseEncrypted(t *testing.T, parserKey []byte, data *msg.CSVCMsg_EncryptedD
 
 	var res encryptedTestResult
 
-	p.RegisterNetMessageHandler(func(m *msg.CUserMessageSayText2) { res.sayText = append(res.sayText, m) })
-	p.RegisterEventHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
+	OnNetMessage(p, func(m *msg.CUserMessageSayText2) { res.sayText = append(res.sayText, m) })
+	On(p, func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 
 	assert.NotPanics(t, func() { p.handleEncryptedData(data) })
 

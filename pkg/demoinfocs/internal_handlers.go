@@ -9,7 +9,7 @@ import (
 )
 
 // This file contains the only places where the parser registers its own handlers.
-// Everything registered through the public methods (RegisterNetMessageHandler, RegisterEventHandler,
+// Everything registered through the public API (On, OnNetMessage,
 // the send-table callbacks) is user code, and its panics are tagged as such (see internal/panics).
 // Parser-internal code must use the helpers below instead (enforced by forbidigo, see .golangci.yml).
 
@@ -33,7 +33,7 @@ func stOnEntityCreated(class *st.ServerClass, h st.EntityCreatedHandler) {
 	stbridge.OnEntityCreated(class, h)
 }
 
-// stBindProperty is entity.BindProperty(prop, variable, t) for the parser's own bindings.
+// stBindProperty binds the entity's property prop to the pointer variable, for the parser's own bindings.
 func stBindProperty(entity *st.Entity, prop string, variable any, t st.PropertyValueType) {
 	stbridge.BindProperty(entity, prop, variable, t)
 }

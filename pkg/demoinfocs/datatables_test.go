@@ -147,7 +147,7 @@ func TestBindBomb_BombExplode(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var explosions int
-		p.RegisterEventHandler(func(events.BombExplode) { explosions++ })
+		On(p, func(events.BombExplode) { explosions++ })
 
 		update := createFakePlantedC4(stParser, "m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused")
 
@@ -163,7 +163,7 @@ func TestBindBomb_BombExplode(t *testing.T) {
 		p.currentFrame.Store(42)
 
 		var explosions int
-		p.RegisterEventHandler(func(events.BombExplode) { explosions++ })
+		On(p, func(events.BombExplode) { explosions++ })
 
 		update := createFakePlantedC4(stParser, "m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused")
 
@@ -180,7 +180,7 @@ func TestBindBomb_BombExplode(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var explosions int
-		p.RegisterEventHandler(func(events.BombExplode) { explosions++ })
+		On(p, func(events.BombExplode) { explosions++ })
 
 		update := createFakePlantedC4(stParser, "m_bBombTicking", "m_hBombDefuser", "m_bBombDefused")
 
@@ -241,7 +241,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 
 		var planted []events.BombPlanted
-		p.RegisterEventHandler(func(e events.BombPlanted) { planted = append(planted, e) })
+		On(p, func(e events.BombPlanted) { planted = append(planted, e) })
 
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 
@@ -253,7 +253,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var planted []events.BombPlanted
-		p.RegisterEventHandler(func(e events.BombPlanted) { planted = append(planted, e) })
+		On(p, func(e events.BombPlanted) { planted = append(planted, e) })
 
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 
@@ -269,7 +269,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var planted []events.BombPlanted
-		p.RegisterEventHandler(func(e events.BombPlanted) { planted = append(planted, e) })
+		On(p, func(e events.BombPlanted) { planted = append(planted, e) })
 
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 		p.processFrameGameEvents()
@@ -286,7 +286,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 
 		var drops []events.BombDropped
-		p.RegisterEventHandler(func(e events.BombDropped) { drops = append(drops, e) })
+		On(p, func(e events.BombDropped) { drops = append(drops, e) })
 
 		setOwner, _ := createFakeC4(stParser, invalid)
 		setOwner(testBombPawnHandle)
@@ -307,8 +307,8 @@ func TestBindBomb_BombDropped(t *testing.T) {
 			drops   []events.BombDropped
 		)
 
-		p.RegisterEventHandler(func(e events.BombPickup) { pickups = append(pickups, e) })
-		p.RegisterEventHandler(func(e events.BombDropped) { drops = append(drops, e) })
+		On(p, func(e events.BombPickup) { pickups = append(pickups, e) })
+		On(p, func(e events.BombDropped) { drops = append(drops, e) })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		assert.Nil(t, p.gameState.bomb.Carrier)
@@ -329,8 +329,8 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var dispatched int
-		p.RegisterEventHandler(func(events.BombPickup) { dispatched++ })
-		p.RegisterEventHandler(func(events.BombDropped) { dispatched++ })
+		On(p, func(events.BombPickup) { dispatched++ })
+		On(p, func(events.BombDropped) { dispatched++ })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		p.processFrameGameEvents()
@@ -344,7 +344,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var drops int
-		p.RegisterEventHandler(func(events.BombDropped) { drops++ })
+		On(p, func(events.BombDropped) { drops++ })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		addFakeBombCarrier(p)
@@ -360,7 +360,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var drops int
-		p.RegisterEventHandler(func(events.BombDropped) { drops++ })
+		On(p, func(events.BombDropped) { drops++ })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		addFakeBombCarrier(p)
@@ -376,7 +376,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 
 		var drops []events.BombDropped
-		p.RegisterEventHandler(func(e events.BombDropped) { drops = append(drops, e) })
+		On(p, func(e events.BombDropped) { drops = append(drops, e) })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		setOwner(invalid)
@@ -407,8 +407,8 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var dispatched int
-		p.RegisterEventHandler(func(events.BombPickup) { dispatched++ })
-		p.RegisterEventHandler(func(events.BombDropped) { dispatched++ })
+		On(p, func(events.BombPickup) { dispatched++ })
+		On(p, func(events.BombDropped) { dispatched++ })
 
 		_, oldBomb := createFakeC4(stParser, testBombPawnHandle)
 		addFakeBombCarrier(p)
@@ -428,7 +428,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p, stParser := newBombTestParser()
 
 		var pickups []events.BombPickup
-		p.RegisterEventHandler(func(e events.BombPickup) { pickups = append(pickups, e) })
+		On(p, func(e events.BombPickup) { pickups = append(pickups, e) })
 
 		createFakeC4(stParser, testBombPawnHandle)
 		createFakeC4(stParser, testBombPawnHandle)
@@ -445,7 +445,7 @@ func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
 	pl := addFakeBombCarrier(p)
 
 	var pickups []events.BombPickup
-	p.RegisterEventHandler(func(e events.BombPickup) { pickups = append(pickups, e) })
+	On(p, func(e events.BombPickup) { pickups = append(pickups, e) })
 
 	setOwner, _ := createFakeC4(stParser, uint64(constants.InvalidEntityHandleSource2))
 	setOwner(testBombPawnHandle)

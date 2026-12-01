@@ -295,23 +295,9 @@ var bindFactoryByType = map[PropertyValueType]bindFactory{
 	},
 }
 
-/*
-Bind binds a property's value to a pointer.
-
-Example:
-
-	var i int
-	property.Bind(&i, ValTypeInt)
-
-This will bind the property's value to i so every time it's updated i is updated as well.
-
-The valueType indicates which field of the PropertyValue to use for the binding.
-*/
-func (p *Property) Bind(variable any, t PropertyValueType) {
-	p.onUpdate(guardUpdateHandler(bindFactoryByType[t](variable)))
-}
-
-// bind is Bind without tagging the binding's panics (e.g. a wrong pointer type) as user-code panics.
+// bind binds the property's value to the pointer variable: every time the property is updated, *variable is too.
+// t indicates which field of the PropertyValue to use.
+// Only for the parser's own bindings, its panics (e.g. a wrong pointer type) aren't tagged as user-code panics.
 func (p *Property) bind(variable any, t PropertyValueType) {
 	p.onUpdate(bindFactoryByType[t](variable))
 }
@@ -362,14 +348,7 @@ func (e *Entity) Property(name string) *Property {
 	return prop
 }
 
-// BindProperty combines Property() & Property.Bind() into one.
-// Essentially binds a property's value to a pointer.
-// See the docs of the two individual functions for more info.
-func (e *Entity) BindProperty(prop string, variable any, t PropertyValueType) {
-	e.Property(prop).Bind(variable, t)
-}
-
-// bindProperty is BindProperty without tagging the binding's panics as user-code panics.
+// bindProperty is Property(prop).bind(variable, t).
 func (e *Entity) bindProperty(prop string, variable any, t PropertyValueType) {
 	e.Property(prop).bind(variable, t)
 }

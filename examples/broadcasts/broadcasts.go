@@ -58,12 +58,12 @@ func main() {
 }
 
 func registerHandlers(p *demoinfocs.Parser) {
-	p.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
+	demoinfocs.OnNetMessage(p, func(m *msg.CDemoFileHeader) {
 		fmt.Println("Map:", m.GetMapName())
 	})
 
 	// Register handler on kill events
-	p.RegisterEventHandler(func(e events.Kill) {
+	demoinfocs.On(p, func(e events.Kill) {
 		var hs string
 		if e.IsHeadshot {
 			hs = " (HS)"
@@ -78,7 +78,7 @@ func registerHandlers(p *demoinfocs.Parser) {
 	})
 
 	// Register handler on round end to figure out who won
-	p.RegisterEventHandler(func(e events.RoundEnd) {
+	demoinfocs.On(p, func(e events.RoundEnd) {
 		gs := p.GameState()
 
 		switch e.Winner { //nolint:exhaustive
@@ -94,11 +94,11 @@ func registerHandlers(p *demoinfocs.Parser) {
 	})
 
 	// Register handler for chat messages to print them
-	p.RegisterEventHandler(func(e events.ChatMessage) {
+	demoinfocs.On(p, func(e events.ChatMessage) {
 		fmt.Printf("Chat - %s says: %s\n", formatPlayer(e.Sender), e.Text)
 	})
 
-	p.RegisterEventHandler(func(e events.RankUpdate) {
+	demoinfocs.On(p, func(e events.RankUpdate) {
 		fmt.Printf("Rank Update: %d went from rank %d to rank %d, change: %f\n", e.SteamID32, e.RankOld, e.RankNew, e.RankChange)
 	})
 }

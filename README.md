@@ -104,7 +104,7 @@ func onKill(kill events.Kill) {
 
 func main() {
 	err := demoinfocs.ParseFile(context.Background(), "/path/to/demo.dem", func(p *demoinfocs.Parser) error {
-		p.RegisterEventHandler(onKill)
+		demoinfocs.On(p, onKill)
 
 		return nil
 	})
@@ -159,7 +159,7 @@ To stop parsing from a handler, cancel the context instead of panicking:
 ctx, cancel := context.WithCancelCause(context.Background())
 defer cancel(nil)
 
-p.RegisterEventHandler(func(e events.RoundEnd) {
+demoinfocs.On(p, func(e events.RoundEnd) {
 	cancel(errEnoughRounds)
 })
 

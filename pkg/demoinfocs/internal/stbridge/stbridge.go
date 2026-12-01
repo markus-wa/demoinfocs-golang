@@ -20,7 +20,7 @@ var (
 	// OnEntityCreated is ServerClass.OnEntityCreated(handler) for class *ServerClass and handler EntityCreatedHandler.
 	OnEntityCreated func(class, handler any)
 
-	// BindProperty is Entity.BindProperty(prop, variable, t) for entity *Entity and t PropertyValueType.
+	// BindProperty is Entity.bindProperty(prop, variable, t) for entity *Entity and t PropertyValueType.
 	BindProperty func(entity any, prop string, variable, t any)
 
 	// OnPositionUpdate is Entity.OnPositionUpdate(handler) for entity *Entity.

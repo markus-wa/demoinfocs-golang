@@ -46,7 +46,7 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 	p.gameState.grenadeProjectiles[43] = newTestProjectile(11, pl, smoke2)
 
 	var got []events.SmokeStart
-	p.RegisterEventHandler(func(e events.SmokeStart) {
+	On(p, func(e events.SmokeStart) {
 		got = append(got, e)
 	})
 
@@ -64,7 +64,7 @@ func TestNadeEvent_UnknownProjectile_FallsBackToThrownGrenade(t *testing.T) {
 	p := NewParser(rand.Reader)
 
 	var got []events.HeExplode
-	p.RegisterEventHandler(func(e events.HeExplode) {
+	On(p, func(e events.HeExplode) {
 		got = append(got, e)
 	})
 
@@ -86,7 +86,7 @@ func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	p.gameState.grenadeProjectiles[42] = proj
 
 	var got []events.HeExplode
-	p.RegisterEventHandler(func(e events.HeExplode) {
+	On(p, func(e events.HeExplode) {
 		got = append(got, e)
 	})
 
@@ -184,7 +184,7 @@ func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, common.NewEquipment(common.EqSmoke, common.UniqueID(2)))
 
 	var got []events.GrenadeEventIf
-	p.RegisterEventHandler(func(e events.GrenadeEventIf) {
+	On(p, func(e events.GrenadeEventIf) {
 		got = append(got, e)
 	})
 
@@ -213,7 +213,7 @@ func TestNadeEvent_ProjectileOfDifferentType_Ignored(t *testing.T) {
 	p.gameState.grenadeProjectiles[42] = newTestProjectile(1, pl, common.NewEquipment(common.EqSmoke, common.UniqueID(1)))
 
 	var got []events.HeExplode
-	p.RegisterEventHandler(func(e events.HeExplode) {
+	On(p, func(e events.HeExplode) {
 		got = append(got, e)
 	})
 

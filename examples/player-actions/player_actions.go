@@ -49,7 +49,7 @@ func main() {
 		{common.ButtonLookAtWeapon, "LookAtWeapon"},
 	}
 
-	p.RegisterEventHandler(func(e events.PlayerButtonsStateUpdate) {
+	demoinfocs.On(p, func(e events.PlayerButtonsStateUpdate) {
 		actions := []string{}
 
 		for _, button := range buttons {

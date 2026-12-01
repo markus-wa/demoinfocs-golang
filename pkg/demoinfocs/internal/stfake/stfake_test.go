@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -169,12 +170,12 @@ func TestBind(t *testing.T) {
 		vec r3.Vector
 	)
 
-	e.BindProperty("m_int", &i, st.ValTypeInt)
-	e.Property("m_bool").Bind(&b, st.ValTypeBoolInt)
-	e.BindProperty("m_float", &f, st.ValTypeFloat32)
-	e.BindProperty("m_float", &f64, st.ValTypeFloat64)
-	e.BindProperty("m_string", &s, st.ValTypeString)
-	e.BindProperty("m_vec", &vec, st.ValTypeVector)
+	stbridge.BindProperty(e, "m_int", &i, st.ValTypeInt)
+	stbridge.BindProperty(e, "m_bool", &b, st.ValTypeBoolInt)
+	stbridge.BindProperty(e, "m_float", &f, st.ValTypeFloat32)
+	stbridge.BindProperty(e, "m_float", &f64, st.ValTypeFloat64)
+	stbridge.BindProperty(e, "m_string", &s, st.ValTypeString)
+	stbridge.BindProperty(e, "m_vec", &vec, st.ValTypeVector)
 
 	stfake.Update(e,
 		stfake.P("m_int", int32(5)),

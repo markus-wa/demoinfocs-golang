@@ -161,7 +161,7 @@ func parse(t testing.TB, demo []byte) (frames int, err error) {
 	p := NewParser(bytes.NewReader(demo))
 	defer p.Close()
 
-	p.RegisterEventHandler(func(events.FrameDone) { frames++ })
+	On(p, func(events.FrameDone) { frames++ })
 
 	err = p.ParseToEnd(t.Context())
 
@@ -477,24 +477,24 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 		mu.Unlock()
 	}
 
-	p.RegisterEventHandler(func(any) { recordGoroutine() })
+	On(p, func(any) { recordGoroutine() })
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	On(p, func(events.FrameDone) {
 		rec.frames++
 		rec.ticks = append(rec.ticks, p.GameState().IngameTick())
 	})
 
-	p.RegisterEventHandler(func(w events.ParserWarn) {
+	On(p, func(w events.ParserWarn) {
 		rec.warns = append(rec.warns, w)
 		rec.warnFrames = append(rec.warnFrames, p.CurrentFrame())
 	})
 
-	p.RegisterNetMessageHandler(func(*msg.CDemoFullPacket) {
+	OnNetMessage(p, func(*msg.CDemoFullPacket) {
 		recordGoroutine()
 		rec.fullPacketsSeen++
 	})
 
-	p.RegisterNetMessageHandler(func(w events.ParserWarn) {
+	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) {
 		recordGoroutine()
 		rec.netWarns = append(rec.netWarns, w)
 	})
@@ -673,8 +673,8 @@ func TestBrokenFullPacket_Race(t *testing.T) {
 
 	var shared []string
 
-	p.RegisterEventHandler(func(events.ParserWarn) { shared = append(shared, "warn") })
-	p.RegisterEventHandler(func(events.FrameDone) { shared = append(shared, "frame") })
+	On(p, func(events.ParserWarn) { shared = append(shared, "warn") })
+	On(p, func(events.FrameDone) { shared = append(shared, "frame") })
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.Len(t, shared, 50*5+1)
@@ -726,7 +726,7 @@ func TestStringTableHugeSizes(t *testing.T) {
 			p := newParser()
 
 			var warns []events.ParserWarn
-			p.RegisterEventHandler(func(e events.ParserWarn) { warns = append(warns, e) })
+			On(p, func(e events.ParserWarn) { warns = append(warns, e) })
 
 			w := new(stringTableWriter)
 			w.bit(true)  // increment
@@ -899,11 +899,11 @@ func asError(r any) error {
 // registerFuzzHandlers registers handlers for everything, so all events and net-messages are created and dispatched.
 // They mustn't fail (e.g. with require), that would be a handler panic.
 func registerFuzzHandlers(p *Parser) {
-	p.RegisterEventHandler(func(any) {})
-	p.RegisterNetMessageHandler(func(any) {})
+	On(p, func(any) {})
+	OnNetMessage(p, func(proto.Message) {})
 
 	// Entity update handlers, which only run if a property is bound.
-	p.RegisterEventHandler(func(events.DataTablesParsed) {
+	On(p, func(events.DataTablesParsed) {
 		for _, sc := range p.ServerClasses().All() {
 			sc.OnEntityCreated(func(e *st.Entity) {
 				for _, prop := range e.Properties() {

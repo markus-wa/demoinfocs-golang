@@ -68,11 +68,11 @@ func TestPlayerVelocity_POV(t *testing.T) {
 		others                     = derivedVelocityStats{positions: map[int][]r3.Vector{}}
 	)
 
-	p.RegisterEventHandler(func(e events.POVRecordingPlayerDetected) {
+	On(p, func(e events.POVRecordingPlayerDetected) {
 		recordingSlot = e.PlayerSlot
 	})
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	On(p, func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().All() {
 			if !pl.IsAlive() {
 				continue
