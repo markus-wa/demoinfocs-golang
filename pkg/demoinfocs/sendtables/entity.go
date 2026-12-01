@@ -704,7 +704,7 @@ func (e *Entity) leavePVS() {
 // as a re-create (reported as EntityOpUpdated|EntityOpEntered, see OnEnterPVS). It isn't called when an entity leaves the PVS
 // or is deleted, for skipped updates, or if the packet fails to parse.
 //
-// The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name, SteamID64, Team, IsConnected)
+// The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name(), SteamID64(), UserID())
 // here too, so inside a controller's own update handlers the bound Player isn't updated yet.
 func (e *Entity) OnUpdateFinished(delegate func()) {
 	e.addOnUpdateFinished(guardDelegate(delegate))

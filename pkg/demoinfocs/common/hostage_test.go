@@ -11,7 +11,7 @@ import (
 
 func TestHostage_Leader(t *testing.T) {
 	player := new(Player)
-	player.EntityID = 10
+	player.state.EntityID = 10
 	provider := demoInfoProviderMock{
 		playersByHandle: map[uint64]*Player{10: player},
 	}
@@ -22,7 +22,7 @@ func TestHostage_Leader(t *testing.T) {
 
 func TestHostage_LeaderWithInvalidHandleS2(t *testing.T) {
 	player := new(Player)
-	player.EntityID = 10
+	player.state.EntityID = 10
 	provider := demoInfoProviderMock{
 		playersByHandle: map[uint64]*Player{10: player},
 	}

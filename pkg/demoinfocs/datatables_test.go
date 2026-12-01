@@ -9,6 +9,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -26,10 +27,6 @@ func newParser() *Parser {
 	p.header = &header{}
 
 	return p
-}
-
-func fakePlayerEntity(id int) *st.Entity {
-	return stfake.NewEntity(id)
 }
 
 func TestParser_GetClosestBombsiteFromPosition(t *testing.T) {
@@ -221,14 +218,15 @@ func addFakeBombCarrier(p *Parser) *common.Player {
 	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
 	pl := common.NewPlayer(p.demoInfoProvider)
-	pl.Entity = stfake.NewEntity(testBombControllerID,
+	state := commonbridge.Player(pl)
+	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
 	)
-	pl.EntityID = testBombControllerID
-	pl.UserID = 1
-	p.gameState.playersByUserID[pl.UserID] = pl
-	p.gameState.playersByEntityID[pl.EntityID] = pl
+	state.EntityID = testBombControllerID
+	state.UserID = 1
+	p.gameState.playersByUserID[pl.UserID()] = pl
+	p.gameState.playersByEntityID[pl.EntityID()] = pl
 
 	return pl
 }
@@ -390,7 +388,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
 		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
-		pl.Entity = stfake.NewEntity(testBombControllerID,
+		commonbridge.Player(pl).Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
 		)
@@ -495,7 +493,6 @@ func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uin
 
 	pawn := stfake.NewPawn(1, props...)
 
-	pl.Inventory = map[int]*common.Equipment{}
 	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })
 
 	return func(handle uint64) {
@@ -541,7 +538,7 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			newEntity := fakeWeaponEntity(serials.new, 61) // USP-S
 			p.bindWeapon(newEntity)
 
-			wep := pl.Inventory[testWeaponEntityID]
+			wep := p.gameState.inventories[pl][testWeaponEntityID]
 			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
 			assert.Equal(t, common.EqUSP, wep.Type)
 			assert.Same(t, newEntity, wep.Entity)
@@ -574,12 +571,12 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	setSlot0(weaponHandle(1))
 
 	assert.Same(t, newWeapon, p.gameState.weapons[testWeaponEntityID], "the new weapon must not be replaced by a placeholder")
-	assert.Same(t, newWeapon, pl.Inventory[testWeaponEntityID])
+	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
 
 	// 3. the slot is updated to the new serial
 	setSlot0(weaponHandle(2))
 
-	assert.Same(t, newWeapon, pl.Inventory[testWeaponEntityID])
+	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
 	assert.Same(t, newEntity, newWeapon.Entity)
 	assert.Equal(t, common.EqUSP, newWeapon.Type)
 }

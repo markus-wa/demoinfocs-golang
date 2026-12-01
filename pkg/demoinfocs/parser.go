@@ -274,7 +274,7 @@ On panics if E is a pointer type, since such a handler would never be called.
 Example:
 
 	p.On(func(e events.WeaponFired) {
-		fmt.Printf("%s fired their %s\n", e.Shooter.Name, e.Weapon)
+		fmt.Printf("%s fired their %s\n", e.Shooter.Name(), e.Weapon)
 	})
 
 The returned function may be called from inside a handler; calling it more than once has no further effect.
@@ -613,4 +613,8 @@ func (p demoInfoProvider) FindEntityByID(id int) *st.Entity {
 
 func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *common.Equipment {
 	return p.parser.gameState.weapons[entityID]
+}
+
+func (p demoInfoProvider) TeamState(team common.Team) *common.TeamState {
+	return p.parser.gameState.Team(team)
 }

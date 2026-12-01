@@ -59,3 +59,19 @@ func getBool(entity *st.Entity, propName string) bool {
 
 	return entity.PropertyValueMust(propName).BoolVal()
 }
+
+// getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).
+func getBoolIfExists(entity *st.Entity, propName string) bool {
+	if entity == nil {
+		return false
+	}
+
+	value, ok := entity.PropertyValue(propName)
+	if !ok {
+		return false
+	}
+
+	b, _ := value.Any.(bool)
+
+	return b
+}

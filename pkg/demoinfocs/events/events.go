@@ -207,7 +207,7 @@ type GrenadeEvent struct {
 	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type to tell molotovs and incendiaries apart.
 	GrenadeType common.EquipmentType
 	// Grenade is the weapon that was thrown - a per-throw copy of the inventory item, so it's not the same pointer
-	// as the one in Player.Inventory (but has the same UniqueID()).
+	// as the one in Player.Weapons() (but has the same UniqueID()).
 	// If Projectile is known this is Projectile.WeaponInstance, otherwise it's the last grenade of
 	// GrenadeType thrown by Thrower, which may be wrong if they have multiple of them in flight / active.
 	//
@@ -529,7 +529,7 @@ type PlayerNameChange struct {
 }
 
 // StringTablePlayerUpdateApplied signals that changed userinfo string-table info has been applied to a player
-// (used to map the player to its user-ID). Player.Name and Player.SteamID64 come from the player controller
+// (used to map the player to its user-ID). Player.Name() and Player.SteamID64() come from the player controller
 // and aren't changed by string-table updates.
 type StringTablePlayerUpdateApplied struct {
 	Player *common.Player
@@ -845,7 +845,7 @@ type ConVarsUpdated struct {
 
 // PlayerInfo signals that basic player information was read via stringtables (or the player_connect game-event).
 // Only dispatched when the information for a slot changes, not for identical re-sends.
-// Info.Name is the Steam name, which may differ from the in-game Player.Name (e.g. on FACEIT).
+// Info.Name is the Steam name, which may differ from the in-game Player.Name() (e.g. on FACEIT).
 type PlayerInfo struct {
 	Index int
 	Info  common.PlayerInfo

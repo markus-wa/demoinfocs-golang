@@ -181,7 +181,8 @@ type demoInfoProviderMock struct {
 	ingameTick            int
 	playersByHandle       map[uint64]*Player
 	entitiesByHandle      map[uint64]*st.Entity
-	equipment             *Equipment
+	weapons               map[int]*Equipment // by entity ID
+	teamStates            map[Team]*TeamState
 	networkProtocol       int
 	eagerVelocityTracking bool
 	snapshotTick          int
@@ -252,7 +253,11 @@ func (p demoInfoProviderMock) FindPlayerByPawnHandle(handle uint64) *Player {
 }
 
 func (p demoInfoProviderMock) FindWeaponByEntityID(id int) *Equipment {
-	return p.equipment
+	return p.weapons[id]
+}
+
+func (p demoInfoProviderMock) TeamState(team Team) *TeamState {
+	return p.teamStates[team]
 }
 
 func mockDemoInfoProvider(tickRate float64, tick int) demoInfoProvider {

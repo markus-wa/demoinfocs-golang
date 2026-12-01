@@ -7,18 +7,20 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func TestPlayerFlashed_FlashDuration(t *testing.T) {
-	p := common.NewPlayer(demoInfoProviderMock{})
-	e := PlayerFlashed{Player: p}
+	assert.Equal(t, time.Duration(0), PlayerFlashed{Player: common.NewPlayer(demoInfoProviderMock{})}.FlashDuration())
 
-	assert.Equal(t, time.Duration(0), e.FlashDuration())
+	const pawnHandle = 1
 
-	p.FlashDuration = 2.3
+	p := common.NewPlayer(demoInfoProviderMock{pawn: stfake.NewPawn(pawnHandle, stfake.P("m_flFlashDuration", float32(2.3)))})
+	commonbridge.Player(p).Entity = stfake.NewEntity(2, stfake.P("m_hPawn", uint64(pawnHandle)), stfake.P("m_hPlayerPawn", uint64(pawnHandle)))
 
-	assert.Equal(t, 2300*time.Millisecond, e.FlashDuration())
+	assert.Equal(t, 2300*time.Millisecond, PlayerFlashed{Player: p}.FlashDuration())
 }
 
 func TestGrenadeEvent_Base(t *testing.T) {
@@ -55,10 +57,12 @@ func TestKill_IsWallBang(t *testing.T) {
 	assert.True(t, event.IsWallBang())
 }
 
-type demoInfoProviderMock struct{}
+type demoInfoProviderMock struct {
+	pawn *st.Entity
+}
 
-func (p demoInfoProviderMock) FindEntityByHandle(handle uint64) *st.Entity {
-	panic("implement me")
+func (p demoInfoProviderMock) FindEntityByHandle(uint64) *st.Entity {
+	return p.pawn
 }
 
 func (p demoInfoProviderMock) FindEntityByID(id int) *st.Entity {
@@ -106,3 +110,7 @@ func (p demoInfoProviderMock) RecordingPlayerSlot() int {
 }
 
 func (p demoInfoProviderMock) TrackFramePosition(func() bool, bool) {}
+
+func (p demoInfoProviderMock) TeamState(common.Team) *common.TeamState {
+	return nil
+}

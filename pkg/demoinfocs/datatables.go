@@ -12,6 +12,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -109,7 +110,6 @@ func (p *Parser) bindBomb() {
 					return
 				}
 
-				planter.IsPlanting = true
 				p.gameState.currentPlanter = planter
 
 				siteNumber := p.gameState.currentPlanter.PlayerPawnEntity().PropertyValueMust("m_nWhichBombZone").Int()
@@ -133,15 +133,14 @@ func (p *Parser) bindBomb() {
 					})
 				}
 			} else if p.gameState.currentPlanter != nil {
-				p.gameState.currentPlanter.IsPlanting = false
 				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
 			}
 		})
 
 		stOnDestroy(bombEntity, func() {
 			// the bomb was re-created (e.g. round restart) while it was being planted
-			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil && p.gameState.currentPlanter.IsPlanting {
-				p.gameState.currentPlanter.IsPlanting = false
+			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil &&
+				bombEntity.PropertyValueMust("m_bStartedArming").BoolVal() {
 				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
 			}
 
@@ -164,10 +163,6 @@ func (p *Parser) bindBomb() {
 
 		findPlanter := func(handle uint64) {
 			planter = p.gameState.Participants().FindByPawnHandle(handle)
-
-			if planter != nil {
-				planter.IsPlanting = false
-			}
 		}
 
 		// the planter's pawn may not be known yet, e.g. when the recording started after the plant
@@ -479,10 +474,10 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	// The controller entity is usually re-created when that happens, but may also be updated in place.
 	var replacedInPlace *common.Player
 
-	if player != nil && player.SteamID64 != steamID {
+	if player != nil && player.SteamID64() != steamID {
 		delete(p.provisionalNames, player)
 
-		if player.Entity == controllerEntity {
+		if player.Entity() == controllerEntity {
 			replacedInPlace = player
 			p.unbindReplacedPlayer(player)
 		}
@@ -493,24 +488,25 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	name, provisional := playerNameFromController(name, steamID, isBot, rp)
 
 	if player == nil {
-		player = p.newPlayerFromController(controllerEntity, steamID, name, provisional)
+		player = p.newPlayerFromController(steamID, name, provisional)
 	} else {
 		p.setPlayerName(player, name, isBot, provisional)
 	}
 
+	state := commonbridge.Player(player)
+
 	if name != "" {
-		player.IsUnknown = false
-	} else if player.Name == "" {
+		state.IsUnknown = false
+	} else if state.Name == "" {
 		// see #162: some demos since November 2019 have connected players without a name,
 		// GOTV calls them "unknown" too.
-		player.Name = "unknown"
-		player.IsUnknown = true
+		state.Name = "unknown"
+		state.IsUnknown = true
 	}
 
-	player.UserID = userID
-	player.Entity = controllerEntity
-	player.EntityID = controllerEntityID
-	player.IsBot = isBot
+	state.UserID = userID
+	state.Entity = controllerEntity
+	state.EntityID = controllerEntityID
 
 	p.gameState.playersByEntityID[controllerEntityID] = player
 
@@ -556,18 +552,14 @@ func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool)
 	return rp
 }
 
-func (p *Parser) newPlayerFromController(controllerEntity *st.Entity, steamID uint64, name string, provisional bool) *common.Player {
+func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *common.Player {
 	player := common.NewPlayer(p.demoInfoProvider)
-	player.SteamID64 = steamID
-	player.Name = name
+	state := commonbridge.Player(player)
+	state.SteamID64 = steamID
+	state.Name = name
 
 	if provisional && name != "" {
 		p.provisionalNames[player] = struct{}{}
-	}
-
-	if team, ok := controllerEntity.PropertyValue("m_iTeamNum"); ok {
-		player.Team = common.Team(team.UInt64())
-		player.TeamState = p.gameState.Team(player.Team)
 	}
 
 	p.gameState.indexPlayerBySteamID(player)
@@ -578,9 +570,10 @@ func (p *Parser) newPlayerFromController(controllerEntity *st.Entity, steamID ui
 // takeOverInPlace hands a controller that was taken over in place from the previous to the new occupant.
 func (p *Parser) takeOverInPlace(previous, player *common.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
-	player.Inventory, previous.Inventory = previous.Inventory, make(map[int]*common.Equipment)
+	p.gameState.inventories[player] = p.gameState.inventories[previous]
+	delete(p.gameState.inventories, previous)
 
-	for _, wep := range player.Inventory {
+	for _, wep := range p.gameState.inventories[player] {
 		wep.Owner = player
 	}
 
@@ -611,24 +604,24 @@ func isSteamIDPlaceholderName(name string, steamID uint64) bool {
 // unbindReplacedPlayer detaches a player from a controller that was taken over in place by a different
 // person, so the stale *Player neither stays connected nor reads the new occupant's entity data.
 func (p *Parser) unbindReplacedPlayer(player *common.Player) {
-	player.Entity = nil // EntityID is kept for reference
+	state := commonbridge.Player(player)
+	state.Entity = nil // EntityID is kept for reference
 
-	if !player.IsConnected {
+	if !state.Connected {
 		return
 	}
 
-	player.IsConnected = false
+	state.Connected = false
 
 	p.gameEventHandler.dispatch(events.PlayerDisconnected{
 		Player: player,
 	})
 }
 
-// dirtyPlayerController is a player controller whose identity, team or connection state changed
+// dirtyPlayerController is a player controller whose identity or connection state changed
 // in the entity packet currently being applied.
 type dirtyPlayerController struct {
 	entity            *st.Entity
-	teamChanged       bool
 	connectionChanged bool
 }
 
@@ -666,11 +659,6 @@ func (p *Parser) flushPlayerController(controllerEntityID int) {
 
 	pl := p.getOrCreatePlayerFromControllerEntity(d.entity)
 
-	if d.teamChanged {
-		pl.Team = common.Team(d.entity.PropertyValueMust("m_iTeamNum").UInt64())
-		pl.TeamState = p.gameState.Team(pl.Team)
-	}
-
 	if d.connectionChanged {
 		p.applyControllerConnectionState(pl, d.entity)
 	}
@@ -681,7 +669,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 
 	isDisconnection := state == 8
 	if isDisconnection {
-		pl.IsConnected = false
+		commonbridge.Player(pl).Connected = false
 
 		p.gameEventHandler.dispatch(events.PlayerDisconnected{
 			Player: pl,
@@ -691,7 +679,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 	}
 
 	if state != 0 {
-		pl.IsConnected = false
+		commonbridge.Player(pl).Connected = false
 
 		return
 	}
@@ -703,13 +691,13 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
 func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || player.IsConnected || state.UInt32() != 0 {
+	if !ok || commonbridge.Player(player).Connected || state.UInt32() != 0 {
 		return
 	}
 
-	player.IsConnected = true
+	commonbridge.Player(player).Connected = true
 
-	if player.SteamID64 != 0 {
+	if player.SteamID64() != 0 {
 		p.eventDispatcher.Dispatch(events.PlayerConnect{Player: player})
 	} else {
 		p.eventDispatcher.Dispatch(events.BotConnect{Player: player})
@@ -727,17 +715,19 @@ func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provis
 		delete(p.provisionalNames, player)
 	}
 
-	if name == "" || player.Name == name {
+	state := commonbridge.Player(player)
+
+	if name == "" || state.Name == name {
 		return
 	}
 
-	if provisional && !wasProvisional && !player.IsUnknown {
+	if provisional && !wasProvisional && !state.IsUnknown {
 		return
 	}
 
-	oldName := player.Name
-	wasUnknown := player.IsUnknown
-	player.Name = name
+	oldName := state.Name
+	wasUnknown := state.IsUnknown
+	state.Name = name
 
 	if provisional {
 		p.provisionalNames[player] = struct{}{}
@@ -745,7 +735,7 @@ func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provis
 
 	// A renamed bot controller is treated as the same bot without dispatching an event, and a player
 	// getting its first real name (from unknown or a provisional name) isn't a name change either.
-	if isBot || player.IsBot || wasUnknown || wasProvisional {
+	if isBot || player.IsBot() || wasUnknown || wasProvisional {
 		return
 	}
 
@@ -788,9 +778,9 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 	}
 
 	// The controller's name & SteamID are the source of truth for the player's identity.
-	// Prop update handlers fire per field in field-path order (m_iTeamNum, m_iConnected, m_iszPlayerName,
-	// m_steamID), so reacting to each of them directly would see a half-applied update when a different
-	// person takes over a slot - e.g. renaming the previous occupant to the new name or changing its team.
+	// Prop update handlers fire per field in field-path order (m_iConnected, m_iszPlayerName, m_steamID),
+	// so reacting to each of them directly would see a half-applied update when a different person takes
+	// over a slot - e.g. renaming the previous occupant to the new name.
 	// The handlers only mark the controller dirty; the changes are applied once all of the controller's
 	// updates in the packet are.
 	stOnUpdateFinished(controllerEntity, func() {
@@ -808,13 +798,9 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 		p.markPlayerControllerDirty(controllerEntity).connectionChanged = true
 	})
 
-	stOnUpdate(controllerEntity.Property("m_iTeamNum"), func(st.PropertyValue) {
-		p.markPlayerControllerDirty(controllerEntity).teamChanged = true
-	})
-
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
-		pl.IsConnected = false
+		commonbridge.Player(pl).Connected = false
 
 		if d := p.dirtyControllers[controllerEntity.ID()]; d != nil && d.entity == controllerEntity {
 			delete(p.dirtyControllers, controllerEntity.ID())
@@ -826,8 +812,8 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 
 		// A controller without userinfo creates an "unknown" player that's never entered in
 		// playersByUserID - its user-ID can belong to another, connected player.
-		if p.gameState.playersByUserID[pl.UserID] == pl {
-			delete(p.gameState.playersByUserID, pl.UserID)
+		if p.gameState.playersByUserID[pl.UserID()] == pl {
+			delete(p.gameState.playersByUserID, pl.UserID())
 		}
 	})
 }
@@ -875,38 +861,18 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		}
 
 		if val.Float() == 0 {
-			pl.FlashTick = 0
+			commonbridge.Player(pl).FlashTick = 0
 		} else {
-			pl.FlashTick = p.gameState.ingameTick
+			commonbridge.Player(pl).FlashTick = p.gameState.ingameTick
 		}
 
-		pl.FlashDuration = val.Float()
-
-		if pl.FlashDuration > 0 && len(p.gameState.flyingFlashbangs) > 0 {
+		if val.Float() > 0 && len(p.gameState.flyingFlashbangs) > 0 {
 			// The detonation (projectile OnDestroy) and these m_flFlashDuration updates arrive in the
 			// same frame but in an unspecified order, so we can't yet know which projectile caused
 			// this. Buffer the flashed pawn and pair it with the flashbang that detonated this frame
 			// at the end of the frame (see processFlyingFlashbangs).
-			p.gameState.flashedEntitiesThisFrame = append(p.gameState.flashedEntitiesThisFrame, pl.EntityID)
+			p.gameState.flashedEntitiesThisFrame = append(p.gameState.flashedEntitiesThisFrame, pl.EntityID())
 		}
-	})
-
-	stOnUpdate(pawnEntity.Property("m_pWeaponServices.m_hActiveWeapon"), func(val st.PropertyValue) {
-		pl := getPlayerFromPawnEntity(pawnEntity)
-		if pl == nil {
-			return
-		}
-
-		pl.IsReloading = false
-	})
-
-	stOnUpdate(pawnEntity.Property("m_bIsDefusing"), func(val st.PropertyValue) {
-		pl := getPlayerFromPawnEntity(pawnEntity)
-		if pl == nil {
-			return
-		}
-
-		pl.IsDefusing = val.BoolVal()
 	})
 
 	spottedByMaskProp := pawnEntity.Property("m_bSpottedByMask.0000")
@@ -937,7 +903,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			}
 
 			state := val.UInt64()
-			pl.ButtonsPressedState = state
+			commonbridge.Player(pl).ButtonsPressedState = state
 
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       pl,
@@ -952,13 +918,6 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 	const inventoryCapacity = 64
 
 	inventorySize := 64
-
-	type eq struct {
-		*common.Equipment
-		entityID int
-	}
-
-	playerInventory := make(map[int]eq)
 
 	getWep := func(wepSlotPropertyValue st.PropertyValue) (uint64, *common.Equipment) {
 		handle := wepSlotPropertyValue.UInt64()
@@ -994,7 +953,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		}
 
 		pl := currentPlayer()
-		pl.Inventory = inventory
+		p.gameState.inventories[pl] = inventory
 
 		// Track grenades for the fallback in bindGrenadeProjectiles (#580).
 		// Not deleted when a grenade disappears from the inventory - see
@@ -1014,28 +973,10 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 				return
 			}
 
-			entityID, wep := getWep(val)
-			pl := currentPlayer()
-			wep.Owner = pl
-
-			entityWasCreated := entityID != constants.EntityHandleIndexMaskSource2
+			_, wep := getWep(val)
+			wep.Owner = currentPlayer()
 
 			if i < inventorySize {
-				if entityWasCreated {
-					existingWeapon, exists := playerInventory[i]
-					if exists {
-						delete(pl.Inventory, existingWeapon.entityID)
-					}
-
-					pl.Inventory[int(entityID)] = wep
-					playerInventory[i] = eq{
-						Equipment: wep,
-						entityID:  int(entityID),
-					}
-				} else {
-					delete(pl.Inventory, int(entityID))
-				}
-
 				setPlayerInventory()
 			}
 		}
@@ -1294,7 +1235,7 @@ func (p *Parser) thrownGrenadeWeapon(thrower *common.Player, pawnID int, wepType
 
 	// No usable priming: the weapon's updates weren't networked (e.g. out of the recording's PVS), or the record
 	// ended too long ago (e.g. the projectile entity entered a POV recording's PVS late). The inventory's weapon of the type.
-	wepInstance := getPlayerWeapon(thrower, wepType, "", id)
+	wepInstance := p.gameState.getPlayerWeapon(thrower, wepType, "", id)
 
 	// The weapon may also have left the inventory before the projectile entity was created (#580), or with the
 	// throw on POV demos where the projectile entity entered the PVS later. Then getPlayerWeapon() returns a new
@@ -1413,7 +1354,7 @@ func (p *Parser) linkInfernoProjectile(link pendingInfernoLink) {
 	}
 }
 
-//nolint:funlen,gocognit
+//nolint:funlen
 func (p *Parser) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
 	itemIndexVal := entity.PropertyValueMust("m_iItemDefinitionIndex")
@@ -1475,7 +1416,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 		oldOwnerMoney = owner.Money()
 
-		stOnUpdate(owner.Entity.Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
+		stOnUpdate(owner.Entity().Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
 			lastMoneyUpdateTick = p.gameState.ingameTick
 			currentMoney := owner.Money()
 			lastMoneyIncreased = currentMoney > oldOwnerMoney
@@ -1531,12 +1472,6 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 			}
 		})
 	}
-
-	stOnUpdate(entity.Property("m_iClip1"), func(val st.PropertyValue) {
-		if equipment.Owner != nil {
-			equipment.Owner.IsReloading = false
-		}
-	})
 
 	if equipment.Class() == common.EqClassGrenade {
 		p.bindGrenadeThrowPriming(entity, equipment)

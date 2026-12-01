@@ -10,6 +10,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -60,7 +61,7 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 }
 
 func TestGetPlayerWeapon_NilPlayer(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqAK47, "", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "", common.UniqueID(1))
 
 	assert.NotNil(t, wep)
 	assert.Equal(t, common.EqAK47, wep.Type)
@@ -68,13 +69,11 @@ func TestGetPlayerWeapon_NilPlayer(t *testing.T) {
 
 func TestGetPlayerWeapon_Found(t *testing.T) {
 	ak := &common.Equipment{Type: common.EqAK47}
-	pl := &common.Player{
-		Inventory: map[int]*common.Equipment{
-			1: ak,
-		},
-	}
+	pl := common.NewPlayer(nil)
+	gs := newGameState(demoInfoProvider{})
+	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
 
-	wep := getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
+	wep := gs.getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
 
 	assert.True(t, wep == ak)
 	assert.Equal(t, "ak47", wep.OriginalString)
@@ -82,26 +81,24 @@ func TestGetPlayerWeapon_Found(t *testing.T) {
 
 func TestGetPlayerWeapon_NotFound(t *testing.T) {
 	ak := &common.Equipment{Type: common.EqAK47}
-	pl := &common.Player{
-		Inventory: map[int]*common.Equipment{
-			1: ak,
-		},
-	}
+	pl := common.NewPlayer(nil)
+	gs := newGameState(demoInfoProvider{})
+	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
 
-	wep := getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
+	wep := gs.getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
 
 	assert.Equal(t, common.EqM4A1, wep.Type)
 }
 
 func TestGetPlayerWeapon_OriginalString(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqKnife, "knife_karambit", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqKnife, "knife_karambit", common.UniqueID(1))
 
 	assert.Equal(t, common.EqKnife, wep.Type)
 	assert.Equal(t, "knife_karambit", wep.OriginalString)
 }
 
 func TestGetPlayerWeapon_OriginalString_NonKnife(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqAK47, "ak47", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "ak47", common.UniqueID(1))
 
 	assert.Equal(t, "ak47", wep.OriginalString)
 }
@@ -170,9 +167,9 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	provider := demoInfoProvider{parser: p}
 
 	playerA := common.NewPlayer(provider)
-	playerA.SteamID64 = 1
+	commonbridge.Player(playerA).SteamID64 = 1
 	playerB := common.NewPlayer(provider)
-	playerB.SteamID64 = 2
+	commonbridge.Player(playerB).SteamID64 = 2
 
 	// Add players to the game state indexed by entity ID so FindPlayerByHandle can find them.
 	p.gameState.playersByEntityID[1] = playerA
@@ -181,8 +178,8 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
 	// FindPlayerByHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
-	playerA.Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	playerB.Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
+	commonbridge.Player(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	commonbridge.Player(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 
 	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
@@ -291,8 +288,8 @@ func TestRemoveThrownGrenade(t *testing.T) {
 // (e.g. the projectile's thrower changed or the event has no thrower).
 func TestRemoveThrownGrenade_StoredForOtherPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
-	thrower := &common.Player{Name: "thrower"}
-	other := &common.Player{Name: "other"}
+	thrower := namedPlayer("thrower")
+	other := namedPlayer("other")
 	smokeOther := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
 	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(2))
 
@@ -424,13 +421,13 @@ func TestDeleteThrownGrenade_ControlledBot(t *testing.T) {
 	provider := demoInfoProvider{parser: p}
 
 	human := common.NewPlayer(provider)
-	human.SteamID64 = 1
+	commonbridge.Player(human).SteamID64 = 1
 	bot := common.NewPlayer(provider)
-	bot.SteamID64 = 0
+	commonbridge.Player(bot).SteamID64 = 0
 
 	p.gameState.playersByEntityID[2] = bot
-	human.Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	bot.Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
+	commonbridge.Player(human).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	commonbridge.Player(bot).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
 
 	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
 	p.gameEventHandler.addThrownGrenade(bot, smoke)
@@ -573,8 +570,8 @@ func newPlayerWithPawnHealth(p *Parser, userID int, health int) *common.Player {
 	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
 
 	victim := common.NewPlayer(demoInfoProvider{parser: p})
-	victim.Entity = controller
-	victim.UserID = userID
+	commonbridge.Player(victim).Entity = controller
+	commonbridge.Player(victim).UserID = userID
 	p.gameState.playersByUserID[userID] = victim
 
 	return victim
@@ -592,7 +589,7 @@ func TestPlayerHurt_HealthDamageTakenIsHealthDrop(t *testing.T) {
 	})
 
 	// On many server builds a hit can remove dmg_health+1 HP (fractional damage).
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(73)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(26)
@@ -616,7 +613,7 @@ func TestPlayerHurt_HealthDamageTakenFallsBackToDmgHealthWithoutTheHitPawn(t *te
 		got = append(got, e)
 	})
 
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(73)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(27)
@@ -648,7 +645,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 		got = append(got, e)
 	})
 
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["userid_pawn"] = &msg.CMsgSource1LegacyGameEventKeyT{ValLong: proto.Int32(hitPawnHandle)}
 	data["health"].ValByte = proto.Int32(0)        // the hit pawn died
 	data["dmg_health"].ValShort = proto.Int32(100) // ...so dmg_health includes 70 over-damage
@@ -673,7 +670,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 	})
 
 	// First hit: non-fatal, dmg_health 14 but victim drops from 50 to 35.
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(35)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(14)
@@ -682,7 +679,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 
 	// Second hit, same tick: fatal (health 0). Must be measured from the victim's HP right
 	// before it (35), not the start-of-tick value (50) which would over-report.
-	data2 := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data2 := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data2["health"].ValByte = proto.Int32(0)
 	data2["armor"].ValByte = proto.Int32(50)
 	data2["dmg_health"].ValShort = proto.Int32(100)

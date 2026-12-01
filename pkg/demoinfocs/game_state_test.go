@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 )
@@ -87,30 +88,22 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 	steamA := uint64(76561198198570973)
 	steamB := uint64(76561198199343350)
 
-	bot := newPlayer()
-	bot.SteamID64 = 0
-	bot.UserID = 7
-	bot.IsConnected = true
-	bot.Team = common.TeamTerrorists
+	bot := newPlayerOnTeam(common.TeamTerrorists)
+	commonbridge.Player(bot).SteamID64 = 0
+	commonbridge.Player(bot).UserID = 7
 
-	playerWithHighSteamID := newPlayer()
-	playerWithHighSteamID.SteamID64 = steamB
-	playerWithHighSteamID.UserID = 1
-	playerWithHighSteamID.IsConnected = true
-	playerWithHighSteamID.Team = common.TeamTerrorists
+	playerWithHighSteamID := newPlayerOnTeam(common.TeamTerrorists)
+	commonbridge.Player(playerWithHighSteamID).SteamID64 = steamB
+	commonbridge.Player(playerWithHighSteamID).UserID = 1
 
-	playerA := newPlayer()
-	playerA.SteamID64 = steamA
-	playerA.UserID = 5
-	playerA.IsConnected = true
-	playerA.Team = common.TeamTerrorists
+	playerA := newPlayerOnTeam(common.TeamTerrorists)
+	commonbridge.Player(playerA).SteamID64 = steamA
+	commonbridge.Player(playerA).UserID = 5
 
 	// Two bots (SteamID64 == 0) must be ordered by UserID.
-	bot2 := newPlayer()
-	bot2.SteamID64 = 0
-	bot2.UserID = 3
-	bot2.IsConnected = true
-	bot2.Team = common.TeamTerrorists
+	bot2 := newPlayerOnTeam(common.TeamTerrorists)
+	commonbridge.Player(bot2).SteamID64 = 0
+	commonbridge.Player(bot2).UserID = 3
 
 	ptcps := Participants{
 		playersByUserID: map[int]*common.Player{
@@ -133,14 +126,10 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 }
 
 func TestParticipants_Playing(t *testing.T) {
-	terrorist := newPlayer()
-	terrorist.Team = common.TeamTerrorists
-	ct := newPlayer()
-	ct.Team = common.TeamCounterTerrorists
-	unassigned := newPlayer()
-	unassigned.Team = common.TeamUnassigned
-	spectator := newPlayer()
-	spectator.Team = common.TeamSpectators
+	terrorist := newPlayerOnTeam(common.TeamTerrorists)
+	ct := newPlayerOnTeam(common.TeamCounterTerrorists)
+	unassigned := newPlayerOnTeam(common.TeamUnassigned)
+	spectator := newPlayerOnTeam(common.TeamSpectators)
 	def := newPlayer()
 
 	ptcps := Participants{
@@ -160,14 +149,10 @@ func TestParticipants_Playing(t *testing.T) {
 }
 
 func TestParticipants_TeamMembers(t *testing.T) {
-	terrorist := newPlayer()
-	terrorist.Team = common.TeamTerrorists
-	ct := newPlayer()
-	ct.Team = common.TeamCounterTerrorists
-	unassigned := newPlayer()
-	unassigned.Team = common.TeamUnassigned
-	spectator := newPlayer()
-	spectator.Team = common.TeamSpectators
+	terrorist := newPlayerOnTeam(common.TeamTerrorists)
+	ct := newPlayerOnTeam(common.TeamCounterTerrorists)
+	unassigned := newPlayerOnTeam(common.TeamUnassigned)
+	spectator := newPlayerOnTeam(common.TeamSpectators)
 	def := newPlayer()
 
 	ptcps := Participants{
@@ -186,8 +171,7 @@ func TestParticipants_TeamMembers(t *testing.T) {
 }
 
 func TestParticipants_FindByHandle(t *testing.T) {
-	pl := newPlayer()
-	pl.Team = common.TeamTerrorists
+	pl := newPlayerOnTeam(common.TeamTerrorists)
 
 	ptcps := Participants{
 		playersByEntityID: map[int]*common.Player{
@@ -217,8 +201,7 @@ func TestGameState_EntityByHandle_Serial(t *testing.T) {
 }
 
 func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
-	pl := newPlayer()
-	pl.Team = common.TeamTerrorists
+	pl := newPlayerOnTeam(common.TeamTerrorists)
 	ptcps := Participants{
 		playersByEntityID: map[int]*common.Player{
 			constants.InvalidEntityHandleSource2 & constants.EntityHandleIndexMaskSource2: pl,
@@ -233,7 +216,6 @@ func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
 func TestParticipants_Connected_SuppressNoEntity(t *testing.T) {
 	pl := newPlayer()
 	pl2 := common.NewPlayer(nil)
-	pl2.IsConnected = true
 
 	ptcps := Participants{
 		playersByUserID: map[int]*common.Player{
@@ -249,8 +231,7 @@ func TestParticipants_Connected_SuppressNoEntity(t *testing.T) {
 
 func TestParticipants_Connected_SuppressNotConnected(t *testing.T) {
 	pl := newPlayer()
-	pl2 := newPlayer()
-	pl2.IsConnected = false
+	pl2 := newDisconnectedPlayer()
 
 	ptcps := Participants{
 		playersByUserID: map[int]*common.Player{
@@ -335,24 +316,40 @@ func TestGameRules_IsFreezetimePeriod(t *testing.T) {
 	assert.Equal(t, true, gs.IsFreezetimePeriod())
 }
 
+// newPlayer returns a connected player without a team.
 func newPlayer() *common.Player {
-	pl := newPlayerWithEntityID(1)
+	return newPlayerOnTeam(common.TeamUnassigned)
+}
+
+// newPlayerOnTeam returns a connected player on the given team.
+func newPlayerOnTeam(team common.Team) *common.Player {
+	return newPlayerWithController(newParser(), 1, stfake.P("m_iTeamNum", uint64(team)))
+}
+
+// newPlayerWithController returns a connected player whose controller entity, registered in the parser's entities,
+// has the given properties.
+func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *common.Player {
+	controller := stfake.NewEntity(entityID, append(props, stfake.P("m_iConnected", uint32(0)))...)
+	p.gameState.entities[entityID] = controller
+
+	pl := common.NewPlayer(p.demoInfoProvider)
+	state := commonbridge.Player(pl)
+	state.Entity, state.EntityID = controller, entityID
+
 	return pl
 }
 
-func newPlayerWithEntityID(id int) *common.Player {
-	pl := common.NewPlayer(demoInfoProvider{
-		parser: &Parser{header: &header{Filestamp: "HL2DEMO"}},
-	})
-	pl.Entity = fakePlayerEntity(id)
-	pl.IsConnected = true
+// namedPlayer returns a player that has nothing but the given name.
+func namedPlayer(name string) *common.Player {
+	pl := common.NewPlayer(nil)
+	commonbridge.Player(pl).Name = name
 
 	return pl
 }
 
 func newDisconnectedPlayer() *common.Player {
-	pl := common.NewPlayer(nil)
-	pl.Entity = stfake.NewEntity(1)
+	pl := newPlayer()
+	stfake.Set(pl.Entity(), stfake.P("m_iConnected", uint32(8)))
 
 	return pl
 }
@@ -377,15 +374,12 @@ func newSpottablePlayer(p *Parser, entityID int, steamID uint64, spottedByMask u
 
 	p.gameState.entities[pawnID] = stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask))
 
-	pl := common.NewPlayer(demoInfoProvider{parser: p})
-	pl.EntityID = entityID
-	pl.SteamID64 = steamID
-	pl.UserID = entityID
-	pl.IsConnected = true
-	pl.Entity = stfake.NewEntity(entityID,
+	pl := newPlayerWithController(p, entityID,
 		stfake.P("m_hPawn", uint64(pawnID)),
 		stfake.P("m_hPlayerPawn", uint64(pawnID)),
 	)
+	commonbridge.Player(pl).SteamID64 = steamID
+	commonbridge.Player(pl).UserID = entityID
 
 	return pl
 }

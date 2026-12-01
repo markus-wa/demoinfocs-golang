@@ -34,7 +34,7 @@ func newTestProjectile(id uint64, thrower *common.Player, wep *common.Equipment)
 // projectile it refers to, not the player's last thrown smoke.
 func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 	p := NewParser(rand.Reader)
-	pl := &common.Player{Name: "thrower"}
+	pl := namedPlayer("thrower")
 
 	smoke1 := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
 	smoke2 := common.NewEquipment(common.EqSmoke, common.UniqueID(2))

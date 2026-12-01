@@ -70,7 +70,7 @@ func main() {
 		// Sometimes the thrower is nil, in that case we want the team to be unassigned (which is the default value)
 		var team common.Team
 		if e.Projectile.Thrower != nil {
-			team = e.Projectile.Thrower.Team
+			team = e.Projectile.Thrower.Team()
 		}
 
 		if nadeTrajectories[id] == nil {

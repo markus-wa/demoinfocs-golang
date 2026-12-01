@@ -26,18 +26,18 @@ const (
 // name and SteamID64 come from the controller (see getOrCreatePlayerFromControllerEntity).
 func (p *Parser) updatePlayerFromRawIfExists(index int) {
 	pl := p.gameState.playersByEntityID[index+1]
-	if pl == nil || pl.Entity == nil {
+	if pl == nil || pl.Entity() == nil {
 		return
 	}
 
 	// The info may belong to a different person than the one currently bound to the slot's
 	// controller, e.g. the GOTV proxy's state dumps contain the next occupant of a slot before
 	// they connect (or the previous one after a reconnect).
-	if p.matchRawPlayerToController(index, pl.IsBot, pl.Entity) == nil {
+	if p.matchRawPlayerToController(index, pl.IsBot(), pl.Entity()) == nil {
 		return
 	}
 
-	pl = p.getOrCreatePlayerFromControllerEntity(pl.Entity)
+	pl = p.getOrCreatePlayerFromControllerEntity(pl.Entity())
 
 	p.eventDispatcher.Dispatch(events.StringTablePlayerUpdateApplied{
 		Player: pl,

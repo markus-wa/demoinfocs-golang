@@ -74,3 +74,12 @@ One line per breaking change, old → new.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
+- `Player` fields `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → methods `pl.Name()`, `pl.SteamID64()` etc. (read-only; same values).
+- `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`, from the controller's `m_iTeamNum` (`GetTeam()` read the pawn's, wrong for spectators and coaches, and panicked without a pawn). `TeamUnassigned` once a different person took the controller over in place.
+- `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`, from the pawn the player controls (the bot's while controlling a bot; 0 without a pawn).
+- `pl.FlashTick` → removed; use `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
+- `pl.IsConnected` → `pl.IsConnected()`, from the controller's `m_iConnected`; false once the controller is destroyed.
+- `pl.Inventory` (map by entity-ID) → `pl.Weapons()`, a new slice from the pawn's `m_hMyWeapons`, sorted by entity-ID (nil without a pawn).
+- `pl.IsPlanting` → `pl.IsPlanting()`, from the active C4's `m_bStartedArming`: no longer stuck at true, but still true inside `BombPlanted` handlers (the C4 is removed later in the tick).
+- `pl.IsReloading` → `pl.IsReloading()`, from the active weapon's `m_bInReload`: also works on demos without `weapon_reload` events, but is set one tick after `WeaponReload` (false inside its handlers) and ends with the reload animation, not at the refill.
+- Custom demo-info providers passed to `common.NewPlayer` / `NewTeamState` / … → must also implement `TeamState(common.Team) *common.TeamState`.

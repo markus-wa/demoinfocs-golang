@@ -34,7 +34,7 @@ func main() {
 					prevPlayer := p.GameState().Participants().FindByHandle64(prevHandle)
 					if prevPlayer != nil {
 						if prevHandle != val.UInt64() {
-							prev = prevPlayer.Name + "'s"
+							prev = prevPlayer.Name() + "'s"
 						} else {
 							prev = "his dropped"
 						}
@@ -42,7 +42,7 @@ func main() {
 						prev = "a brand new"
 					}
 
-					fmt.Printf("%s picked up %s AWP (#%d)\n", x.Name, prev, ent.ID())
+					fmt.Printf("%s picked up %s AWP (#%d)\n", x.Name(), prev, ent.ID())
 				}
 			})
 		})
