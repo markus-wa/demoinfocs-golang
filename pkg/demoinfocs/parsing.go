@@ -282,7 +282,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A handler panic (e.g. of a ParserWarn handler, called on the parsing goroutine) is recorded instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
+// instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -522,22 +523,16 @@ func skipBitsInSteps(size uint32, skipBits func(bits int)) {
 	}
 }
 
-// brokenFullPacket is queued instead of a DEM_FullPacket frame that couldn't be decoded, see parseFrame().
-// The ParserWarn is dispatched when it's handled (on the message-handling goroutine), in order with the other events.
-type brokenFullPacket struct {
-	err *DecodeError
-}
+// queuedParserWarn is a ParserWarn of the parsing goroutine. It's queued like the net-messages, so it reaches
+// the event handlers on the message-handling goroutine like every other event, in order with the frames.
+type queuedParserWarn events.ParserWarn
 
-func (p *Parser) handleBrokenFullPacket(b *brokenFullPacket) {
+func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 	if p.aborted() {
 		return
 	}
 
-	p.eventDispatcher.Dispatch(events.ParserWarn{
-		Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", b.err.Cause),
-		Type:    events.WarnTypeBrokenFullPacket,
-		Err:     b.err,
-	})
+	p.eventDispatcher.Dispatch(events.ParserWarn(w))
 }
 
 // queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
@@ -602,10 +597,11 @@ func (p *Parser) parseFrame() (bool, error) {
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
-		p.eventDispatcher.Dispatch(events.ParserWarn{
+		p.msgQueue <- queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
-		})
+		}
+
 		p.skipPayload(size)
 
 		return true, nil
@@ -622,7 +618,13 @@ func (p *Parser) parseFrame() (bool, error) {
 			return false, newDecodeError(err, p.readerFrame)
 		}
 
-		p.msgQueue <- &brokenFullPacket{err: newDecodeError(err, p.readerFrame)}
+		de := newDecodeError(err, p.readerFrame)
+
+		p.msgQueue <- queuedParserWarn{
+			Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", de.Cause),
+			Type:    events.WarnTypeBrokenFullPacket,
+			Err:     de,
+		}
 
 		p.queueFrameParsed()
 
@@ -702,7 +704,7 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	err := p.stParser.OnPacketEntities(m)
 	if err != nil {
-		de := newDecodeError(err, p.currentFrame)
+		de := newDecodeError(err, p.CurrentFrame())
 
 		if !p.ignorePacketEntitiesPanic {
 			p.processingSnapshot = false
@@ -745,7 +747,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 		p.gameState.updateLastKnownGrenadeWeapons(pl)
 	}
 
-	p.currentFrame++
+	p.currentFrame.Add(1)
 	p.eventDispatcher.Dispatch(events.FrameDone{})
 
 	// Record positions after FrameDone so that handlers see the velocity relative to the previous frame.
@@ -762,7 +764,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 func (p *Parser) ensurePlaybackValuesAreSet() {
 	if p.header.PlaybackTicks == 0 {
 		p.header.PlaybackTicks = p.gameState.ingameTick
-		p.header.PlaybackFrames = p.currentFrame
+		p.playbackFrames.Store(p.currentFrame.Load())
 		p.header.PlaybackTime = time.Duration(float32(p.header.PlaybackTicks)*float32(p.tickInterval)) * time.Second
 	}
 }

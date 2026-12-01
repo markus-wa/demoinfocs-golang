@@ -158,7 +158,7 @@ func TestLinkInfernoProjectile(t *testing.T) {
 			other := newTestProjectile(2, nil, common.NewEquipment(common.EqMolotov, common.UniqueID(2)))
 
 			for _, link := range tc.links(proj, other) {
-				p.currentFrame = link.frame
+				p.currentFrame.Store(int64(link.frame))
 				p.linkInfernoProjectile(link)
 			}
 

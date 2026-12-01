@@ -155,12 +155,12 @@ func TestBindBomb_BombExplode(t *testing.T) {
 		update("m_bHasExploded", false)
 
 		assert.Zero(t, explosions)
-		assert.False(t, p.gameEventHandler.frameToBombExploded[p.currentFrame])
+		assert.False(t, p.gameEventHandler.frameToBombExploded[p.CurrentFrame()])
 	})
 
 	t.Run("bomb exploded", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		p.currentFrame = 42
+		p.currentFrame.Store(42)
 
 		var explosions int
 		p.RegisterEventHandler(func(events.BombExplode) { explosions++ })

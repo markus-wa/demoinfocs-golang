@@ -360,7 +360,8 @@ func remainingBits(r *bitread.BitReader, totalBits uint64) uint64 {
 // decodeDemoPacket decodes the net-messages of pack, the packet of frame (a DEM_Packet or DEM_FullPacket),
 // it's called on the parsing goroutine.
 // If the packet can be decoded completely, frame and the net-messages are queued (see queueFrame()).
-// Otherwise nothing is queued (and no warning is dispatched), so the caller can skip the frame as a whole.
+// Otherwise nothing is queued (but the warning of a failed bit reader pool, which is queued either way),
+// so the caller can skip the frame as a whole.
 //
 // It has its own recover boundary because it reads pack.Data with a nested bit reader:
 // if that runs out of data (corrupt sizes), it panics with io.EOF / io.ErrUnexpectedEOF, which must not be
@@ -395,7 +396,12 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 	}
 
 	r := bitread.NewSmallBitReader(bytes.NewReader(b))
-	defer p.poolBitReader(r)
+
+	defer func() {
+		if poolErr := r.Pool(); poolErr != nil {
+			p.msgQueue <- queuedParserWarn{Message: poolErr.Error()}
+		}
+	}()
 
 	totalBits := uint64(len(b)) << 3
 
@@ -447,8 +453,7 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 
 		if msgCreator == nil {
 			// Queued in order with the net-messages, so it's only dispatched if the packet can be decoded completely.
-			// It's dispatched by the net-message dispatcher (like before it was queued), on the message-handling goroutine.
-			p.pendingMsgs = append(p.pendingMsgs, events.ParserWarn{
+			p.pendingMsgs = append(p.pendingMsgs, queuedParserWarn{
 				Message: fmt.Sprintf("unknown message type: %d", m.t),
 				Type:    events.WarnTypeUnknownProtobufMessage,
 			})
@@ -491,7 +496,7 @@ func (p *Parser) handleFileInfo(msg *msg.CDemoFileInfo) {
 	}
 
 	p.header.PlaybackTicks = int(msg.GetPlaybackTicks())
-	p.header.PlaybackFrames = int(msg.GetPlaybackFrames())
+	p.playbackFrames.Store(int64(msg.GetPlaybackFrames()))
 	p.header.PlaybackTime = time.Duration(msg.GetPlaybackTime()) * time.Second
 }
 

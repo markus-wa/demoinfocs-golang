@@ -38,7 +38,7 @@ func dispatchQueued(p *Parser) {
 func TestRegisterInternal_PanicIsDecodeError(t *testing.T) {
 	for _, v := range []any{"boom", errors.New("boom"), 42} {
 		p := newInternalHandlerTestParser(t)
-		p.currentFrame = 7
+		p.currentFrame.Store(7)
 
 		registerInternal(p, func(*internalHandlerTestMsg) {
 			panic(v)

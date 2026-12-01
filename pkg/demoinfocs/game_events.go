@@ -367,7 +367,7 @@ func (geh gameEventHandler) roundEnd(data map[string]*msg.CMsgSource1LegacyGameE
 	}
 
 	reason := events.RoundEndReason(data["reason"].GetValByte())
-	geh.frameToRoundEndReason[geh.parser.currentFrame] = reason
+	geh.frameToRoundEndReason[geh.parser.CurrentFrame()] = reason
 
 	geh.dispatch(events.RoundEnd{
 		Message:     data["message"].GetValString(),
@@ -596,7 +596,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	// observing the pre-damage state.
 	// see https://github.com/markus-wa/demoinfocs-golang/issues/642
 	if rawWeapon == "" && wepType == common.EqUnknown {
-		if geh.frameToBombExploded[geh.parser.currentFrame] {
+		if geh.frameToBombExploded[geh.parser.CurrentFrame()] {
 			wepType = common.EqBomb
 		} else {
 			wepType = common.EqWorld
@@ -619,7 +619,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 }
 
 func (geh gameEventHandler) playerFallDamage(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	geh.userIDToFallDamageFrame[data["userid"].GetValShort()] = geh.parser.currentFrame
+	geh.userIDToFallDamageFrame[data["userid"].GetValShort()] = geh.parser.CurrentFrame()
 }
 
 func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
@@ -890,7 +890,7 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 	// Always record the explosion frame, even when the BombExplode event itself is
 	// dispatched from entity-prop updates (mimic mode): player_hurt events
 	// of the same frame need it to distinguish bomb damage from world damage.
-	geh.frameToBombExploded[geh.parser.currentFrame] = true
+	geh.frameToBombExploded[geh.parser.CurrentFrame()] = true
 
 	if !geh.parser.disableMimicSource1GameEvents {
 		return
@@ -1298,12 +1298,12 @@ func (geh gameEventHandler) removeThrownGrenade(wep *common.Equipment) {
 
 func (geh gameEventHandler) attackerWeaponType(wepType common.EquipmentType, victimUserID int32) common.EquipmentType {
 	// if the player took falldamage in this frame we set the weapon type to world damage
-	if wepType == common.EqUnknown && geh.userIDToFallDamageFrame[victimUserID] == geh.parser.currentFrame {
+	if wepType == common.EqUnknown && geh.userIDToFallDamageFrame[victimUserID] == geh.parser.CurrentFrame() {
 		wepType = common.EqWorld
 	}
 
 	if wepType == common.EqUnknown {
-		reason, ok := geh.frameToRoundEndReason[geh.parser.currentFrame]
+		reason, ok := geh.frameToRoundEndReason[geh.parser.CurrentFrame()]
 		if ok && reason == events.RoundEndReasonTargetBombed {
 			wepType = common.EqBomb
 		}
@@ -1471,7 +1471,7 @@ func (p *Parser) processFlyingFlashbangs() {
 	kept := p.gameState.flyingFlashbangs[:0]
 
 	for _, flashbang := range p.gameState.flyingFlashbangs {
-		if flashbang.explodedFrame == p.currentFrame {
+		if flashbang.explodedFrame == p.CurrentFrame() {
 			detonated = append(detonated, flashbang)
 		} else {
 			kept = append(kept, flashbang)

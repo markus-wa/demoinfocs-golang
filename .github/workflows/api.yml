@@ -1,0 +1,57 @@
+on:
+  pull_request:
+    # labeled/unlabeled: the 'breaking' label changes the outcome
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths-ignore: ['**.md', 'docs/**']
+
+name: API
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # gorelease's report of the API changes since the latest v6 tag, in the job summary.
+  # Report-only until v6.0.0 is tagged; from then on, incompatible changes fail the job
+  # unless the PR has the 'breaking' label.
+  gorelease:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags, for the base version
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install gorelease
+        run: go install golang.org/x/exp/cmd/gorelease@v0.0.0-20261113113407-e3970619a1a4
+
+      - name: Check API
+        env:
+          BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'breaking') }}
+        run: |
+          # versionsort.suffix: v6.0.0-rc.2 sorts before v6.0.0
+          base=$(git -c versionsort.suffix=- tag -l 'v6.*' --sort=-v:refname | head -n 1)
+          report=$(gorelease -base="$base" 2>&1) || true
+          echo "$report"
+          { echo "### API changes since $base"; echo '```'; echo "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+          # gorelease ends every report with a summary (also when it exits 1 for incompatible changes)
+          if ! grep -q '^# summary' <<< "$report"; then
+            echo "::error::gorelease failed"
+            exit 1
+          fi
+
+          stable=$(git tag -l 'v6.*' | grep -v -- - || true)
+          if grep -q '^## incompatible changes' <<< "$report" && [[ -n "$stable" && "$BREAKING" != true ]]; then
+            echo "::error::incompatible API changes since $base; add the 'breaking' label if they are intended"
+            exit 1
+          fi

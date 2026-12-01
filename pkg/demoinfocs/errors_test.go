@@ -199,8 +199,8 @@ func panickingParserWarnHandler(events.ParserWarn) {
 	panic(errUserBoom)
 }
 
-// ParserWarn is dispatched synchronously on the parsing goroutine for unknown demo commands.
-func TestHandlerPanic_ParserWarnOnParsingGoroutine(t *testing.T) {
+// The ParserWarn of an unknown demo command comes from the parsing goroutine and is queued to the handlers' goroutine.
+func TestHandlerPanic_ParserWarnQueuedFromParsingGoroutine(t *testing.T) {
 	t.Parallel()
 
 	t.Run("ParseToEnd", func(t *testing.T) {
