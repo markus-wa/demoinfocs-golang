@@ -360,7 +360,8 @@ func remainingBits(r *bitread.BitReader, totalBits uint64) uint64 {
 // decodeDemoPacket decodes the net-messages of pack, the packet of frame (a DEM_Packet or DEM_FullPacket),
 // it's called on the parsing goroutine.
 // If the packet can be decoded completely, frame and the net-messages are queued (see queueFrame()).
-// Otherwise nothing is queued (and no warning is dispatched), so the caller can skip the frame as a whole.
+// Otherwise nothing is queued (but the warning of a failed bit reader pool, which is queued either way),
+// so the caller can skip the frame as a whole.
 //
 // It has its own recover boundary because it reads pack.Data with a nested bit reader:
 // if that runs out of data (corrupt sizes), it panics with io.EOF / io.ErrUnexpectedEOF, which must not be

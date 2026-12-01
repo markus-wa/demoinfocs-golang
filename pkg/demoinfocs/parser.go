@@ -84,7 +84,7 @@ type Parser struct {
 	stateBinder                     stateBinder
 	eventDispatcher                 *dp.Dispatcher
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
-	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo), see FrameCount()
+	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
 	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrameParsed()
 	tickInterval                    float32      // Duration between ticks in seconds
 	header                          *header      // Pointer so we can check for nil
@@ -500,8 +500,7 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	p.decryptionKey = cfg.NetMessageDecryptionKey
 
 	// Only the message dispatcher has a queue, events are dispatched synchronously
-	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them,
-	// or ParseToEnd() / ParseNextFrame() on the parsing goroutine).
+	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them).
 	p.msgDispatcher = dp.NewDispatcherWithConfig(dp.Config{PanicHandler: p.handlePanic})
 	p.eventDispatcher = new(dp.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
@@ -526,7 +525,6 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	registerInternal(&p, p.handleClassInfo)
 	registerInternal(&p, p.handleStringTables)
 	registerInternal(&p, p.handleFrameParsed)
-	registerInternal(&p, p.handleBrokenFullPacket)
 	registerInternal(&p, p.handleQueuedParserWarn)
 	registerInternal(&p, p.gameState.handleIngameTickNumber)
 	registerInternal(&p, p.handleUserCommands)

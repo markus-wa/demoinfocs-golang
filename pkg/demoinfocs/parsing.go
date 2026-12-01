@@ -282,7 +282,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A handler panic (e.g. of a ParserWarn handler, called on the parsing goroutine) is recorded instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
+// instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -534,24 +535,6 @@ func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 	p.eventDispatcher.Dispatch(events.ParserWarn(w))
 }
 
-// brokenFullPacket is queued instead of a DEM_FullPacket frame that couldn't be decoded, see parseFrame().
-// The ParserWarn is dispatched when it's handled (on the message-handling goroutine), in order with the other events.
-type brokenFullPacket struct {
-	err *DecodeError
-}
-
-func (p *Parser) handleBrokenFullPacket(b *brokenFullPacket) {
-	if p.aborted() {
-		return
-	}
-
-	p.eventDispatcher.Dispatch(events.ParserWarn{
-		Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", b.err.Cause),
-		Type:    events.WarnTypeBrokenFullPacket,
-		Err:     b.err,
-	})
-}
-
 // queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
 // (see handleFrameParsed()), but on the parsing goroutine.
 func (p *Parser) queueFrameParsed() {
@@ -635,7 +618,13 @@ func (p *Parser) parseFrame() (bool, error) {
 			return false, newDecodeError(err, p.readerFrame)
 		}
 
-		p.msgQueue <- &brokenFullPacket{err: newDecodeError(err, p.readerFrame)}
+		de := newDecodeError(err, p.readerFrame)
+
+		p.msgQueue <- queuedParserWarn{
+			Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", de.Cause),
+			Type:    events.WarnTypeBrokenFullPacket,
+			Err:     de,
+		}
 
 		p.queueFrameParsed()
 

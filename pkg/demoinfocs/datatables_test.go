@@ -160,7 +160,7 @@ func TestBindBomb_BombExplode(t *testing.T) {
 
 	t.Run("bomb exploded", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		p.currentFrame.Store(int64(42))
+		p.currentFrame.Store(42)
 
 		var explosions int
 		p.RegisterEventHandler(func(events.BombExplode) { explosions++ })

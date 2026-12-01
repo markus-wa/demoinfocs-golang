@@ -454,8 +454,7 @@ type parseRecord struct {
 	warns           []events.ParserWarn
 	warnFrames      []int               // CurrentFrame() when the warnings were dispatched
 	netWarns        []events.ParserWarn // warnings dispatched to net-message handlers, there should be none
-	sameGoroutine   bool                // whether the warnings were dispatched on the goroutine of the FrameDone handlers
-	goroutines      int                 // number of goroutines that ran event handlers
+	goroutines      int                 // number of goroutines that ran event and net-message handlers
 	fullPacketsSeen int
 }
 
@@ -466,40 +465,37 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 	defer p.Close()
 
 	var (
-		rec       = parseRecord{sameGoroutine: true}
-		handlerID uint64
+		rec parseRecord
 
 		mu         sync.Mutex // only needed if handlers run on several goroutines, which is what's tested
 		goroutines = map[uint64]struct{}{}
 	)
 
-	p.RegisterEventHandler(func(any) {
+	recordGoroutine := func() {
 		mu.Lock()
 		goroutines[goroutineID()] = struct{}{}
 		mu.Unlock()
-	})
+	}
+
+	p.RegisterEventHandler(func(any) { recordGoroutine() })
 
 	p.RegisterEventHandler(func(events.FrameDone) {
-		handlerID = goroutineID()
 		rec.frames++
 		rec.ticks = append(rec.ticks, p.GameState().IngameTick())
 	})
 
 	p.RegisterEventHandler(func(w events.ParserWarn) {
-		if handlerID != 0 && goroutineID() != handlerID {
-			rec.sameGoroutine = false
-		}
-
 		rec.warns = append(rec.warns, w)
 		rec.warnFrames = append(rec.warnFrames, p.CurrentFrame())
 	})
 
 	p.RegisterNetMessageHandler(func(*msg.CDemoFullPacket) {
-		handlerID = goroutineID()
+		recordGoroutine()
 		rec.fullPacketsSeen++
 	})
 
 	p.RegisterNetMessageHandler(func(w events.ParserWarn) {
+		recordGoroutine()
 		rec.netWarns = append(rec.netWarns, w)
 	})
 
@@ -544,7 +540,7 @@ func TestBrokenFullPacket(t *testing.T) {
 
 			require.Len(t, got.warns, 1)
 			assert.EqualValues(t, events.WarnTypeBrokenFullPacket, got.warns[0].Type)
-			assert.True(t, got.sameGoroutine, "the warning must be dispatched on the message-handling goroutine")
+			assert.Equal(t, 1, got.goroutines, "the warning must be dispatched on the message-handling goroutine")
 			assert.Equal(t, []int{2}, got.warnFrames, "the warning must be dispatched in order")
 
 			var de *DecodeError
