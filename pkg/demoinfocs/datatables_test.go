@@ -588,7 +588,7 @@ func TestBindGameRules_RulesAreLive(t *testing.T) {
 	p := newParser()
 	stParser := stfake.NewParser("CCSGameRulesProxy")
 	p.stParser = stParser
-	p.bindGameRules()
+	p.stateBinder.bindGameRules()
 
 	rules := p.GameState().Rules()
 	assert.Nil(t, rules.Entity())
