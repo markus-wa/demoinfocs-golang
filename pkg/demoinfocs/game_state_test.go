@@ -37,8 +37,8 @@ func TestNewGameState_TeamState_Pointers(t *testing.T) {
 func TestNewGameState_TeamState_Opponent(t *testing.T) {
 	gs := newGameState(demoInfoProvider{})
 
-	assert.True(t, &gs.ctState == gs.tState.Opponent)
-	assert.True(t, &gs.tState == gs.ctState.Opponent)
+	assert.Same(t, &gs.ctState, gs.tState.Opponent())
+	assert.Same(t, &gs.tState, gs.ctState.Opponent())
 }
 
 func TestGameState_Participants(t *testing.T) {

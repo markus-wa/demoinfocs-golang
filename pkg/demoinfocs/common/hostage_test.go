@@ -55,9 +55,9 @@ func TestHostage_Health(t *testing.T) {
 }
 
 func hostageWithProperty(propName string, value st.PropertyValue, provider demoInfoProviderMock) *Hostage {
-	return &Hostage{Entity: entityWithProperty(propName, value), demoInfoProvider: provider}
+	return &Hostage{entity: entityWithProperty(propName, value), demoInfoProvider: provider}
 }
 
 func hostageWithProperties(properties []fakeProp, provider demoInfoProviderMock) *Hostage {
-	return &Hostage{Entity: entityWithProperties(properties), demoInfoProvider: provider}
+	return &Hostage{entity: entityWithProperties(properties), demoInfoProvider: provider}
 }

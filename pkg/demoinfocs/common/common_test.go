@@ -6,12 +6,67 @@ import (
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func TestGrenadeProjectileUniqueID(t *testing.T) {
-	assert.NotEqual(t, NewGrenadeProjectile(UniqueID(1)).UniqueID(), NewGrenadeProjectile(UniqueID(2)).UniqueID(), "UniqueIDs of different grenade projectiles should be different")
+	assert.NotEqual(t, NewGrenadeProjectile(nil, nil, nil, UniqueID(1)).UniqueID(), NewGrenadeProjectile(nil, nil, nil, UniqueID(2)).UniqueID(), "UniqueIDs of different grenade projectiles should be different")
+}
+
+func TestGrenadeProjectile_Thrower(t *testing.T) {
+	const pawnHandle = uint64(10)
+
+	atCreation, current := new(Player), new(Player)
+	provider := demoInfoProviderMock{playersByHandle: map[uint64]*Player{pawnHandle: current}}
+	proj := NewGrenadeProjectile(provider, stfake.NewEntity(1, stfake.P("m_hThrower", pawnHandle)), atCreation, 1)
+
+	assert.Same(t, current, proj.Thrower(), "read from m_hThrower")
+
+	delete(provider.playersByHandle, pawnHandle) // e.g. the thrower disconnected
+
+	assert.Same(t, atCreation, proj.Thrower(), "the thrower known when the projectile was created")
+}
+
+func TestGrenadeProjectile_Trajectory_ReturnsCopy(t *testing.T) {
+	proj := &GrenadeProjectile{state: commonbridge.GrenadeProjectileState{Trajectory: []TrajectoryEntry{{Tick: 1}}}}
+
+	proj.Trajectory()[0].Tick = 2
+
+	assert.Equal(t, []TrajectoryEntry{{Tick: 1}}, proj.Trajectory())
+}
+
+func TestBomb(t *testing.T) {
+	const carrierPawnHandle = uint64(10)
+
+	invalid := uint64(constants.InvalidEntityHandleSource2)
+	carrierPos, droppedPos, plantedPos := r3.Vector{X: 1}, r3.Vector{X: 2}, r3.Vector{X: 3}
+	carrier := playerWithPawnPositionAndProperties(carrierPos, nil)
+	c4 := stfake.NewEntity(1, stfake.Pos(droppedPos), stfake.P("m_hOwnerEntity", carrierPawnHandle))
+	planted := stfake.NewEntity(2, stfake.Pos(plantedPos))
+	bomb := &Bomb{state: commonbridge.BombState{
+		C4:       c4,
+		Provider: demoInfoProviderMock{playersByHandle: map[uint64]*Player{carrierPawnHandle: carrier}},
+	}}
+
+	assert.Same(t, carrier, bomb.Carrier())
+	assert.Equal(t, carrierPos, bomb.Position(), "carried")
+
+	stfake.Set(c4, stfake.P("m_hOwnerEntity", invalid))
+
+	assert.Nil(t, bomb.Carrier())
+	assert.Equal(t, droppedPos, bomb.Position(), "dropped")
+
+	bomb.state.PlantedC4 = planted
+
+	assert.Equal(t, plantedPos, bomb.Position(), "the planted C4's position, not the CC4's")
+
+	bomb.state.C4, bomb.state.PlantedC4, bomb.state.LastPosition = nil, nil, plantedPos
+
+	assert.Nil(t, bomb.Carrier())
+	assert.Equal(t, plantedPos, bomb.Position(), "the last position once the entities are gone")
 }
 
 func TestGrenadeProjectile_Velocity(t *testing.T) {
@@ -22,7 +77,7 @@ func TestGrenadeProjectile_Velocity(t *testing.T) {
 	}
 
 	p := GrenadeProjectile{
-		Entity: entityWithProperties([]fakeProp{
+		entity: entityWithProperties([]fakeProp{
 			{propName: "m_vecVelocity.m_vecX", value: st.PropertyValue{Any: float32(1)}},
 			{propName: "m_vecVelocity.m_vecY", value: st.PropertyValue{Any: float32(2)}},
 			{propName: "m_vecVelocity.m_vecZ", value: st.PropertyValue{Any: float32(3)}},
@@ -42,7 +97,7 @@ func TestGrenadeProjectile_Velocity_CS2_BareComponentNames(t *testing.T) {
 	}
 
 	p := GrenadeProjectile{
-		Entity: entityWithProperties([]fakeProp{
+		entity: entityWithProperties([]fakeProp{
 			{propName: "m_vecX", value: st.PropertyValue{Any: float32(1)}},
 			{propName: "m_vecY", value: st.PropertyValue{Any: float32(2)}},
 			{propName: "m_vecZ", value: st.PropertyValue{Any: float32(3)}},
@@ -54,15 +109,15 @@ func TestGrenadeProjectile_Velocity_CS2_BareComponentNames(t *testing.T) {
 
 func TestGrenadeProjectile_Velocity_Unavailable(t *testing.T) {
 	p := GrenadeProjectile{
-		Entity: entityWithProperties(nil),
+		entity: entityWithProperties(nil),
 	}
 
 	assert.Equal(t, r3.Vector{}, p.Velocity())
 }
 
 func TestTeamState_Team(t *testing.T) {
-	tState := NewTeamState(TeamTerrorists, nil, demoInfoProviderMock{})
-	ctState := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{})
+	tState := NewTeamState(TeamTerrorists, nil, demoInfoProviderMock{}, nil)
+	ctState := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, TeamTerrorists, tState.Team())
 	assert.Equal(t, TeamCounterTerrorists, ctState.Team())
@@ -70,7 +125,7 @@ func TestTeamState_Team(t *testing.T) {
 
 func TestTeamState_Members(t *testing.T) {
 	members := []*Player{new(Player), new(Player)}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{})
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, members, state.Members())
 }
@@ -83,7 +138,7 @@ func TestTeamState_EquipmentValueCurrent(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip)
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.CurrentEquipmentValue())
 }
@@ -96,7 +151,7 @@ func TestTeamState_EquipmentValueRoundStart(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip)
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.RoundStartEquipmentValue())
 }
@@ -109,7 +164,7 @@ func TestTeamState_EquipmentValueFreezeTimeEnd(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip)
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.FreezeTimeEndEquipmentValue())
 }
@@ -119,7 +174,7 @@ func TestTeamState_MoneySpentThisRound(t *testing.T) {
 		playerWithProperty("m_pInGameMoneyServices.m_iCashSpentThisRound", st.PropertyValue{Any: int32(100)}),
 		playerWithProperty("m_pInGameMoneyServices.m_iCashSpentThisRound", st.PropertyValue{Any: int32(200)}),
 	}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{})
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, 300, state.MoneySpentThisRound())
 }
@@ -129,7 +184,7 @@ func TestTeamState_MoneySpentTotal(t *testing.T) {
 		playerWithProperty("m_pInGameMoneyServices.m_iTotalCashSpent", st.PropertyValue{Any: int32(100)}),
 		playerWithProperty("m_pInGameMoneyServices.m_iTotalCashSpent", st.PropertyValue{Any: int32(200)}),
 	}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{})
+	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, 300, state.MoneySpentTotal())
 }

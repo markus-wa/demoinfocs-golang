@@ -149,9 +149,9 @@ func (gt *thrownGrenadeTest) throwItem(t *testing.T, item uint64) *st.Entity {
 	t.Helper()
 
 	wep := gt.throwFrom(t, testProjectileID, testThrowerPawnID, item)
-	assert.Same(t, gt.pl, wep.Owner)
+	assert.Same(t, gt.pl, wep.Owner())
 
-	return wep.Entity
+	return wep.Entity()
 }
 
 // throwFrom creates the projectile entity of the grenade with the given item definition index,
@@ -167,9 +167,9 @@ func (gt *thrownGrenadeTest) throwFrom(t *testing.T, projectileID, pawnID int, i
 	gt.p.bindGrenadeProjectiles(proj)
 	stfake.Create(proj)
 
-	wep := gt.p.gameState.grenadeProjectiles[projectileID].WeaponInstance
+	wep := gt.p.gameState.grenadeProjectiles[projectileID].WeaponInstance()
 	require.NotNil(t, wep)
-	assert.True(t, isSameGrenadeType(common.EquipmentIndexMapping[item], wep.Type), "type %v", wep.Type)
+	assert.True(t, isSameGrenadeType(common.EquipmentIndexMapping[item], wep.Type()), "type %v", wep.Type())
 
 	return wep
 }
@@ -292,7 +292,7 @@ func TestThrownGrenadeWeapon_Flashbang(t *testing.T) {
 			assert.Same(t, gt.weapons[tc.want], gt.throw(t))
 
 			if tc.pickedUp {
-				assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity)
+				assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity())
 			}
 		})
 	}
@@ -313,22 +313,22 @@ func TestThrownGrenadeWeapon_ProjectileBeforeInventoryUpdate(t *testing.T) {
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
 
 	gt.setSlot(3, testFlashB)
-	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity)
+	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity())
 }
 
 // A throw that doesn't change the inventory (more of the type left) keeps the inventory weapon's OriginalString.
 func TestThrownGrenadeWeapon_InInventory(t *testing.T) {
 	gt := newThrownGrenadeTest(t)
 	gt.setSlot(3, testFlashA)
-	gt.p.gameState.inventories[gt.pl][testFlashA].OriginalString = "weapon_flashbang"
+	commonbridge.Equipment(gt.p.gameState.inventories[gt.pl][testFlashA]).OriginalString = "weapon_flashbang"
 
 	gt.p.gameState.ingameTick = 4
 	gt.release(testFlashA)
 
 	gt.p.gameState.ingameTick = 10
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
-	assert.Equal(t, "weapon_flashbang", gt.p.gameState.inventories[gt.pl][testFlashA].OriginalString, "must not be overwritten")
-	assert.Empty(t, gt.p.gameState.grenadeProjectiles[testProjectileID].WeaponInstance.OriginalString)
+	assert.Equal(t, "weapon_flashbang", gt.p.gameState.inventories[gt.pl][testFlashA].OriginalString(), "must not be overwritten")
+	assert.Empty(t, gt.p.gameState.grenadeProjectiles[testProjectileID].WeaponInstance().OriginalString())
 }
 
 // A grenade primed long before that was destroyed or dropped since isn't the thrown one.
@@ -365,7 +365,7 @@ func TestThrownGrenadeWeapon_PrimedWeaponGone(t *testing.T) {
 			assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
 
 			gt.p.gameState.ingameTick = 10 + grenadeThrowEndedGraceTicks + 1
-			assert.Same(t, gt.weapons[testFlashB], gt.throwFrom(t, 201, testThrowerPawnID, testItemFlash).Entity)
+			assert.Same(t, gt.weapons[testFlashB], gt.throwFrom(t, 201, testThrowerPawnID, testItemFlash).Entity())
 		})
 	}
 }
@@ -433,7 +433,7 @@ func TestThrownGrenadeWeapon_WeaponRecreated(t *testing.T) {
 	stfake.Update(gt.weapons[testFlashA], stfake.P("m_bPinPulled", false)) // cancelled
 
 	recreated := gt.newWeapon(testFlashA, testItemFlash, testThrowerPawnID)
-	assert.Same(t, recreated, gt.p.gameState.inventories[gt.pl][testFlashA].Entity, "same equipment, new entity")
+	assert.Same(t, recreated, gt.p.gameState.inventories[gt.pl][testFlashA].Entity(), "same equipment, new entity")
 
 	gt.p.gameState.ingameTick = 100
 	gt.setSlot(3, constants.InvalidEntityHandleSource2) // dropped
@@ -585,8 +585,8 @@ func TestThrownGrenadeWeapon_TwoPawns(t *testing.T) {
 	gt.p.gameState.ingameTick = 10
 
 	wep2 := gt.throwFrom(t, 201, pawn2ID, testItemFlash)
-	assert.Same(t, flash2, wep2.Entity)
-	assert.Same(t, pl2, wep2.Owner)
+	assert.Same(t, flash2, wep2.Entity())
+	assert.Same(t, pl2, wep2.Owner())
 
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
 }
@@ -618,18 +618,18 @@ func TestGetPlayerWeapon_Deterministic(t *testing.T) {
 	gt.setSlot(5, testMolotov)
 
 	for range 20 {
-		assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqFlash, "", 0).Entity)
-		assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, common.EqFlash).Entity)
+		assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqFlash, "", 0).Entity())
+		assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, common.EqFlash).Entity())
 	}
 
 	stfake.Set(gt.pawn, stfake.P("m_pWeaponServices.m_hActiveWeapon", uint64(testFlashB)))
 
 	for range 20 {
-		assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqFlash, "", 0).Entity)
+		assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqFlash, "", 0).Entity())
 	}
 
 	// a single match is returned regardless of the active weapon
-	assert.Same(t, gt.weapons[testMolotov], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqMolotov, "", 0).Entity)
+	assert.Same(t, gt.weapons[testMolotov], gt.p.gameState.getPlayerWeapon(gt.pl, common.EqMolotov, "", 0).Entity())
 }
 
 // Without the active weapon property, the lowest entity ID is chosen (and parsing isn't aborted).

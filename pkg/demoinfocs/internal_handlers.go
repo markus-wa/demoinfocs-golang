@@ -1,7 +1,6 @@
 package demoinfocs
 
 import (
-	"github.com/golang/geo/r3"
 	dp "github.com/markus-wa/godispatch"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
@@ -36,11 +35,6 @@ func stOnEntityCreated(class *st.ServerClass, h st.EntityCreatedHandler) {
 // stBindProperty binds the entity's property prop to the pointer variable, for the parser's own bindings.
 func stBindProperty(entity *st.Entity, prop string, variable any, t st.PropertyValueType) {
 	stbridge.BindProperty(entity, prop, variable, t)
-}
-
-// stOnPositionUpdate is entity.OnPositionUpdate(h) for the parser's own handlers.
-func stOnPositionUpdate(entity *st.Entity, h func(pos r3.Vector)) {
-	stbridge.OnPositionUpdate(entity, h)
 }
 
 // stOnDestroy is entity.OnDestroy(delegate) for the parser's own delegates.

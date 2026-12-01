@@ -62,7 +62,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 				return
 			}
 
-			assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, base.Projectile.WeaponInstance.Type)
+			assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, base.Projectile.WeaponInstance().Type())
 
 		default:
 			if !assert.NotNil(t, base.Projectile, name) {
@@ -70,11 +70,11 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 			}
 
 			assert.Same(t, p.GameState().GrenadeProjectiles()[base.GrenadeEntityID], base.Projectile, "%s: Projectile should be the live projectile with GrenadeEntityID", name)
-			assert.Equal(t, base.GrenadeType, base.Projectile.WeaponInstance.Type, name)
+			assert.Equal(t, base.GrenadeType, base.Projectile.WeaponInstance().Type(), name)
 		}
 
-		assert.Same(t, base.Projectile.WeaponInstance, base.Grenade, "%s: Grenade should be Projectile.WeaponInstance", name)
-		assert.Same(t, base.Projectile.Thrower, base.Thrower, name)
+		assert.Same(t, base.Projectile.WeaponInstance(), base.Grenade, "%s: Grenade should be Projectile.WeaponInstance", name)
+		assert.Same(t, base.Projectile.Thrower(), base.Thrower, name)
 
 		// UniqueID must identify the projectile
 		if other, ok := projectilesByUniqueID[base.Projectile.UniqueID()]; ok {
@@ -106,8 +106,8 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 
 		infernoEventsWithProjectile++
 
-		assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, proj.WeaponInstance.Type)
-		assert.Same(t, inf.Thrower(), proj.Thrower)
+		assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, proj.WeaponInstance().Type())
+		assert.Same(t, inf.Thrower(), proj.Thrower())
 	}
 
 	p.On(func(e events.InfernoStart) { checkInfernoProjectile(e.Inferno, e.Projectile) })

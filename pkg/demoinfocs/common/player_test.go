@@ -76,7 +76,7 @@ func TestPlayerWeapons(t *testing.T) {
 }
 
 func TestPlayer_Team(t *testing.T) {
-	ct := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{})
+	ct := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
 	pl := playerWithProperty("m_iTeamNum", st.PropertyValue{Any: uint64(TeamCounterTerrorists)})
 	pl.demoInfoProvider = demoInfoProviderMock{teamStates: map[Team]*TeamState{TeamCounterTerrorists: &ct}}
 

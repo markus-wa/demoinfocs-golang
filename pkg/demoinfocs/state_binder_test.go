@@ -197,7 +197,7 @@ func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 			} else {
 				require.NotNil(t, end.WinnerState)
 				require.NotNil(t, end.LoserState)
-				assert.Same(t, end.WinnerState.Opponent, end.LoserState)
+				assert.Same(t, end.WinnerState.Opponent(), end.LoserState)
 			}
 
 			assert.Nil(t, h.gameState.currentPlanter)

@@ -16,7 +16,7 @@ import (
 //
 // See also: Inferno.Active() and Fire.IsBurning
 type Inferno struct {
-	Entity *st.Entity
+	entity *st.Entity
 
 	// uniqueID is used to distinguish different infernos (which potentially have the same, reused entityID) from each other.
 	uniqueID         UniqueID
@@ -37,6 +37,11 @@ type Fires struct {
 	s []Fire
 }
 
+// Entity returns the inferno's game entity.
+func (inf *Inferno) Entity() *st.Entity {
+	return inf.entity
+}
+
 // UniqueID returns the unique id of the inferno, see [UniqueID] for its guarantees.
 func (inf *Inferno) UniqueID() UniqueID {
 	return inf.uniqueID
@@ -49,7 +54,7 @@ func (inf *Inferno) Thrower() *Player {
 		return inf.thrower
 	}
 
-	ownerVal, ok := inf.Entity.PropertyValue("m_hOwnerEntity")
+	ownerVal, ok := inf.entity.PropertyValue("m_hOwnerEntity")
 	if !ok {
 		return nil
 	}
@@ -65,7 +70,7 @@ func (inf *Inferno) Thrower() *Player {
 // Fires returns all fires (past + present).
 // Some are currently active and some have extinguished (see Fire.IsBurning).
 func (inf *Inferno) Fires() Fires {
-	entity := inf.Entity
+	entity := inf.entity
 	origin := entity.Position()
 	// m_fireCount is the total number of fire positions ever spawned for this inferno, not the number
 	// currently burning - it only ever increases and never returns to 0. Use Fires().Active() (gated
@@ -237,7 +242,7 @@ func convexHull(pointCloud []r3.Vector) quickhull.ConvexHull {
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewInferno(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *Inferno {
 	return &Inferno{
-		Entity:           entity,
+		entity:           entity,
 		uniqueID:         id,
 		demoInfoProvider: demoInfoProvider,
 		thrower:          thrower,

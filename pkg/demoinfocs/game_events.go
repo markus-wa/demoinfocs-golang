@@ -363,7 +363,7 @@ func (geh gameEventHandler) roundEnd(data map[string]*msg.CMsgSource1LegacyGameE
 
 	var loserState *common.TeamState
 	if winnerState != nil {
-		loserState = winnerState.Opponent
+		loserState = winnerState.Opponent()
 	}
 
 	reason := events.RoundEndReason(data["reason"].GetValByte())
@@ -630,11 +630,11 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 	unassert.NotNilf(projectile, "PlayerFlashed.Projectile should never be nil")
 
 	if projectile != nil {
-		unassert.Samef(attacker, projectile.Thrower, "PlayerFlashed.Attacker != PlayerFlashed.Projectile.Thrower")
-		unassert.NotNilf(projectile.WeaponInstance, "WeaponInstance == nil")
+		unassert.Samef(attacker, projectile.Thrower(), "PlayerFlashed.Attacker != PlayerFlashed.Projectile.Thrower")
+		unassert.NotNilf(projectile.WeaponInstance(), "WeaponInstance == nil")
 
-		if projectile.WeaponInstance != nil {
-			unassert.Samef(projectile.WeaponInstance.Type, common.EqFlash, "PlayerFlashed.Projectile.Weapon != EqFlash")
+		if projectile.WeaponInstance() != nil {
+			unassert.Samef(projectile.WeaponInstance().Type(), common.EqFlash, "PlayerFlashed.Projectile.Weapon != EqFlash")
 		}
 	}
 
@@ -960,12 +960,11 @@ func (geh gameEventHandler) bombBeginDefuse(data map[string]*msg.CMsgSource1Lega
 
 	// The bomb_begindefuse game-event carries no site key, so derive it from the planted bomb's
 	// position - same source the plant path uses when the site index is unavailable.
-	// Bomb() is never nil (it's a value receiver returning &gameState.bomb), so guard on the
-	// planted bomb's position instead: it's only unknown on corrupt demos or when parsing starts
-	// mid-round after the plant, in which case the site is left unset (getClosestBombsiteFromPosition
-	// would otherwise map the zero origin to a real bombsite).
-	if bomb := geh.gameState().Bomb(); bomb.LastOnGroundPosition != (r3.Vector{}) {
-		e.Site = geh.parser.getClosestBombsiteFromPosition(bomb.Position())
+	// The position is only unknown on corrupt demos or when parsing starts mid-round after the plant,
+	// in which case the site is left unset (getClosestBombsiteFromPosition would otherwise map the zero
+	// origin to a real bombsite).
+	if pos := geh.gameState().Bomb().Position(); pos != (r3.Vector{}) {
+		e.Site = geh.parser.getClosestBombsiteFromPosition(pos)
 	}
 
 	geh.dispatch(e)
@@ -1129,14 +1128,14 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 
 	// CS2 doesn't send the thrower with some events (e.g. inferno_startburn / inferno_expire).
 	if thrower == nil && projectile != nil {
-		thrower = projectile.Thrower
+		thrower = projectile.Thrower()
 	}
 
 	// Prefer the weapon of the projectile this event is about - the thrower's last thrown grenade of
 	// this type is wrong if the player has more than one of them in flight / active (e.g. two smokes).
 	var grenade *common.Equipment
-	if projectile != nil && projectile.WeaponInstance != nil {
-		grenade = projectile.WeaponInstance
+	if projectile != nil && projectile.WeaponInstance() != nil {
+		grenade = projectile.WeaponInstance()
 	} else {
 		grenade = geh.getThrownGrenade(thrower, nadeType)
 	}
@@ -1166,7 +1165,7 @@ func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType common
 	}
 
 	// The entity-ID may have been re-used by a different grenade (e.g. for an event after the projectile was removed).
-	if proj != nil && proj.WeaponInstance != nil && !isSameGrenadeType(proj.WeaponInstance.Type, nadeType) {
+	if proj != nil && proj.WeaponInstance() != nil && !isSameGrenadeType(proj.WeaponInstance().Type(), nadeType) {
 		return nil
 	}
 
@@ -1207,7 +1206,7 @@ func (geh gameEventHandler) addThrownGrenade(p *common.Player, wep *common.Equip
 		gameState.thrownGrenades[p] = make(map[common.EquipmentType][]*common.Equipment)
 	}
 
-	gameState.thrownGrenades[p][wep.Type] = append(gameState.thrownGrenades[p][wep.Type], wep)
+	gameState.thrownGrenades[p][wep.Type()] = append(gameState.thrownGrenades[p][wep.Type()], wep)
 }
 
 func (geh gameEventHandler) getThrownGrenade(p *common.Player, wepType common.EquipmentType) *common.Equipment {
@@ -1267,16 +1266,16 @@ func (geh gameEventHandler) removeThrownGrenade(wep *common.Equipment) {
 	}
 
 	for _, playerGrenades := range geh.gameState().thrownGrenades {
-		grenades := playerGrenades[wep.Type]
+		grenades := playerGrenades[wep.Type()]
 
 		i := slices.Index(grenades, wep)
 		if i < 0 {
 			continue
 		}
 
-		playerGrenades[wep.Type] = slices.Delete(grenades, i, i+1)
-		if len(playerGrenades[wep.Type]) == 0 {
-			delete(playerGrenades, wep.Type)
+		playerGrenades[wep.Type()] = slices.Delete(grenades, i, i+1)
+		if len(playerGrenades[wep.Type()]) == 0 {
+			delete(playerGrenades, wep.Type())
 		}
 
 		return
@@ -1319,11 +1318,11 @@ func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.Equip
 		alternateWepType := common.EquipmentAlternative(wepType)
 
 		wep := gs.findPlayerWeapon(player, func(wep *common.Equipment) bool {
-			return wep.Type == wepType || (alternateWepType != common.EqUnknown && wep.Type == alternateWepType)
+			return wep.Type() == wepType || (alternateWepType != common.EqUnknown && wep.Type() == alternateWepType)
 		})
 		if wep != nil {
 			if rawName != "" {
-				wep.OriginalString = rawName
+				commonbridge.Equipment(wep).OriginalString = rawName
 			}
 
 			return wep
@@ -1331,7 +1330,7 @@ func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.Equip
 	}
 
 	wep := common.NewEquipment(wepType, id)
-	wep.OriginalString = rawName
+	commonbridge.Equipment(wep).OriginalString = rawName
 
 	return wep
 }
@@ -1472,7 +1471,7 @@ func (p *Parser) processFlyingFlashbangs() {
 
 		p.gameEventHandler.dispatch(events.PlayerFlashed{
 			Player:     player,
-			Attacker:   flashbang.projectile.Thrower,
+			Attacker:   flashbang.projectile.Thrower(),
 			Projectile: flashbang.projectile,
 		})
 	}
@@ -1551,7 +1550,7 @@ func (p *Parser) processInfernoFireOut() {
 			continue
 		}
 
-		if infernoHasBurningFire(inf.Entity) {
+		if infernoHasBurningFire(inf.Entity()) {
 			state.wasBurning = true
 		} else if state.wasBurning {
 			state.firedOut = true

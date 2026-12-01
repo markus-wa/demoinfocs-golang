@@ -303,9 +303,7 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 
 	// the pawn's weapons, bound to A
 	knife := common.NewEquipment(common.EqKnife, common.UniqueID(1))
-	knife.Owner = a
 	flash := common.NewEquipment(common.EqFlash, common.UniqueID(2))
-	flash.Owner = a
 	p.gameState.inventories[a] = map[int]*common.Equipment{100: knife, 101: flash}
 
 	// B takes over the slot (on the other team) while A's connection state is re-sent in the same packet
@@ -322,7 +320,6 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 
 	assert.Empty(t, p.gameState.inventories[a])
 	assert.Equal(t, map[int]*common.Equipment{100: knife, 101: flash}, p.gameState.inventories[b], "the pawn's weapons belong to the new occupant")
-	assert.Same(t, b, knife.Owner)
 	assert.Same(t, flash, p.gameState.lastKnownGrenadeWeapon(b, common.EqFlash), "grenade fallback (#580) for the new occupant")
 
 	assert.Equal(t, "A", a.Name(), "the previous occupant must not be renamed")

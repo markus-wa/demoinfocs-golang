@@ -161,8 +161,8 @@ func TestDemoInfoCs(t *testing.T) {
 
 	// PlayerFlashed checks
 	p.On(func(flashed events.PlayerFlashed) {
-		if flashed.Projectile.Owner != flashed.Attacker {
-			t.Errorf("PlayerFlashed projectile.Owner != Attacker. tick=%d, owner=%s, attacker=%s\n", p.GameState().IngameTick(), flashed.Projectile.Owner, flashed.Attacker)
+		if flashed.Projectile.Thrower() != flashed.Attacker {
+			t.Errorf("PlayerFlashed projectile.Thrower() != Attacker. tick=%d, owner=%s, attacker=%s\n", p.GameState().IngameTick(), flashed.Projectile.Thrower(), flashed.Attacker)
 		}
 	})
 
@@ -656,10 +656,10 @@ func TestRoundEndDestroyOrder_Deterministic(t *testing.T) {
 		var order []string
 
 		p.On(func(e events.GrenadeProjectileDestroy) {
-			order = append(order, fmt.Sprintf("%d destroy %d", p.GameState().IngameTick(), e.Projectile.Entity.ID()))
+			order = append(order, fmt.Sprintf("%d destroy %d", p.GameState().IngameTick(), e.Projectile.Entity().ID()))
 		})
 		p.On(func(e events.InfernoExpired) {
-			order = append(order, fmt.Sprintf("%d expired %d", p.GameState().IngameTick(), e.Inferno.Entity.ID()))
+			order = append(order, fmt.Sprintf("%d expired %d", p.GameState().IngameTick(), e.Inferno.Entity().ID()))
 		})
 
 		require.NoError(t, p.ParseToEnd(t.Context()))
@@ -709,11 +709,11 @@ func TestGrenadeProjectileWeaponInstance(t *testing.T) {
 			p.On(func(e events.GrenadeProjectileThrow) {
 				throwsChecked++
 
-				wep := e.Projectile.WeaponInstance
+				wep := e.Projectile.WeaponInstance()
 				if assert.NotNil(t, wep, "WeaponInstance is nil for a thrown grenade") {
-					assert.NotNil(t, wep.Entity, "WeaponInstance.Entity is nil for a thrown grenade")
-					assert.NotNil(t, wep.Owner, "WeaponInstance.Owner is nil for a thrown grenade")
-					assert.Same(t, e.Projectile.Thrower, wep.Owner, "WeaponInstance.Owner is not the thrower")
+					assert.NotNil(t, wep.Entity(), "WeaponInstance.Entity is nil for a thrown grenade")
+					assert.NotNil(t, wep.Owner(), "WeaponInstance.Owner is nil for a thrown grenade")
+					assert.Same(t, e.Projectile.Thrower(), wep.Owner(), "WeaponInstance.Owner is not the thrower")
 					assert.Equal(t, common.EqClassGrenade, wep.Class(), "WeaponInstance is not a grenade")
 				}
 			})

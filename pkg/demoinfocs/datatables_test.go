@@ -287,12 +287,12 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		setOwner, _ := createFakeC4(stParser, invalid)
 		setOwner(testBombPawnHandle)
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 
 		setOwner(invalid)
 
 		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, drops)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 	})
 
 	// e.g. the bomb comes before its owner's pawn in the first packet of the demo, then is dropped during freeze time
@@ -308,12 +308,12 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.On(func(e events.BombDropped) { drops = append(drops, e) })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 
 		pl := addFakeBombCarrier(p)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
 
 		setOwner(invalid)
@@ -333,7 +333,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.processFrameGameEvents()
 		setOwner(invalid)
 
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 		assert.Zero(t, dispatched)
 	})
 
@@ -383,7 +383,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		setOwner(testBombPawnHandle + 1)
 
 		assert.Empty(t, drops)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
 		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
@@ -393,7 +393,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 
 		setOwner(invalid)
 
@@ -415,7 +415,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		setOwner, _ := createFakeC4(stParser, invalid)
 		setOwner(invalid)
 
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 		assert.Zero(t, dispatched)
 	})
 
@@ -432,9 +432,34 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
 	})
+}
+
+func TestBindBomb_Position(t *testing.T) {
+	p, stParser := newBombTestParser()
+	bomb := p.GameState().Bomb()
+	droppedPos, plantedPos := r3.Vector{X: 1}, r3.Vector{X: 2}
+
+	_, c4 := createFakeC4(stParser, uint64(constants.InvalidEntityHandleSource2))
+	stfake.Update(c4, stfake.Pos(droppedPos))
+
+	assert.Equal(t, droppedPos, bomb.Position())
+
+	planted := stfake.New(stfake.Spec{Parser: stParser, Class: "CPlantedC4", ID: 100, Props: []stfake.Prop{
+		stfake.Pos(plantedPos), stfake.P("m_hOwnerEntity", nil), stfake.P("m_nBombSite", nil),
+		stfake.P("m_bHasExploded", nil), stfake.P("m_hBombDefuser", nil), stfake.P("m_bBombDefused", nil),
+	}})
+	stfake.Create(planted)
+	stfake.Update(c4, stfake.Pos(r3.Vector{X: 1.5}))
+
+	assert.Equal(t, plantedPos, bomb.Position(), "the planted C4's position, even if the CC4 still moves")
+
+	stfake.Destroy(c4)
+	stfake.Destroy(planted)
+
+	assert.Equal(t, plantedPos, bomb.Position(), "the last position once both entities are gone")
 }
 
 func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
@@ -539,10 +564,10 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 
 			wep := p.gameState.inventories[pl][testWeaponEntityID]
 			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
-			assert.Equal(t, common.EqUSP, wep.Type)
-			assert.Same(t, newEntity, wep.Entity)
+			assert.Equal(t, common.EqUSP, wep.Type())
+			assert.Same(t, newEntity, wep.Entity())
 			assert.NotSame(t, oldWeapon, wep)
-			assert.Equal(t, common.EqDeagle, oldWeapon.Type, "the replaced weapon must not be modified")
+			assert.Equal(t, common.EqDeagle, oldWeapon.Type(), "the replaced weapon must not be modified")
 		})
 	}
 }
@@ -576,8 +601,8 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	setSlot0(weaponHandle(2))
 
 	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
-	assert.Same(t, newEntity, newWeapon.Entity)
-	assert.Equal(t, common.EqUSP, newWeapon.Type)
+	assert.Same(t, newEntity, newWeapon.Entity())
+	assert.Equal(t, common.EqUSP, newWeapon.Type())
 }
 
 func TestBindGameRules_RulesAreLive(t *testing.T) {

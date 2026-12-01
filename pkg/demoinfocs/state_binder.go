@@ -240,7 +240,7 @@ func (b *stateBinder) bindGameRules() {
 
 			if winner != common.TeamUnassigned && winner != common.TeamSpectators {
 				winnerState = b.gameState.Team(winner)
-				loserState = winnerState.Opponent
+				loserState = winnerState.Opponent()
 			}
 
 			if !b.disableMimicSource1GameEvents {

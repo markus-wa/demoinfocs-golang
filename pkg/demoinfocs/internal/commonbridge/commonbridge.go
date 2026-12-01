@@ -6,6 +6,8 @@
 package commonbridge
 
 import (
+	"github.com/golang/geo/r3"
+
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -26,3 +28,47 @@ type PlayerState struct {
 
 // Player returns the parser state of p, a *common.Player.
 var Player func(p any) *PlayerState
+
+// EquipmentState is the parser state of a common.Equipment.
+type EquipmentState struct {
+	Entity         *st.Entity // nil for equipment that only exists in game events
+	Type           int        // the common.EquipmentType
+	OriginalString string
+	// Provider is the demoInfoProvider of package common that Equipment.Owner() resolves the owner with,
+	// set with Entity.
+	Provider any
+	// Projectile is the *common.GrenadeProjectile this is the WeaponInstance() of; Owner() is its Thrower().
+	Projectile any
+}
+
+// Equipment returns the parser state of e, a *common.Equipment.
+var Equipment func(e any) *EquipmentState
+
+// GrenadeProjectileState is the parser state of a common.GrenadeProjectile.
+type GrenadeProjectileState struct {
+	WeaponInstance any // the thrown *common.Equipment
+	Trajectory     any // the []common.TrajectoryEntry so far
+}
+
+// GrenadeProjectile returns the parser state of g, a *common.GrenadeProjectile.
+var GrenadeProjectile func(g any) *GrenadeProjectileState
+
+// BombState is the parser state of a common.Bomb.
+type BombState struct {
+	C4           *st.Entity // CC4, nil if there's none
+	PlantedC4    *st.Entity // CPlantedC4, nil if the bomb isn't planted
+	LastPosition r3.Vector  // Bomb.Position() when the last of the entities was removed
+	// Provider is the demoInfoProvider of package common that Bomb.Carrier() resolves the carrier with.
+	Provider any
+}
+
+// Bomb returns the parser state of b, a *common.Bomb.
+var Bomb func(b any) *BombState
+
+// TeamStateState is the parser state of a common.TeamState.
+type TeamStateState struct {
+	Entity *st.Entity // CCSTeam, nil until it's created
+}
+
+// TeamState returns the parser state of ts, a *common.TeamState.
+var TeamState func(ts any) *TeamStateState

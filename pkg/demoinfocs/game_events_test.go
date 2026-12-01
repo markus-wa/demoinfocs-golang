@@ -21,8 +21,8 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
 
-	p.gameState.tState.Entity = stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1)))
-	p.gameState.ctState.Entity = stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2)))
+	commonbridge.TeamState(&p.gameState.tState).Entity = stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1)))
+	commonbridge.TeamState(&p.gameState.ctState).Entity = stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2)))
 	eventOccurred := 0
 
 	p.On(func(e events.RoundEnd) {
@@ -64,11 +64,11 @@ func TestGetPlayerWeapon_NilPlayer(t *testing.T) {
 	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "", common.UniqueID(1))
 
 	assert.NotNil(t, wep)
-	assert.Equal(t, common.EqAK47, wep.Type)
+	assert.Equal(t, common.EqAK47, wep.Type())
 }
 
 func TestGetPlayerWeapon_Found(t *testing.T) {
-	ak := &common.Equipment{Type: common.EqAK47}
+	ak := common.NewEquipment(common.EqAK47, common.UniqueID(2))
 	pl := common.NewPlayer(nil)
 	gs := newGameState(demoInfoProvider{})
 	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
@@ -76,31 +76,31 @@ func TestGetPlayerWeapon_Found(t *testing.T) {
 	wep := gs.getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
 
 	assert.True(t, wep == ak)
-	assert.Equal(t, "ak47", wep.OriginalString)
+	assert.Equal(t, "ak47", wep.OriginalString())
 }
 
 func TestGetPlayerWeapon_NotFound(t *testing.T) {
-	ak := &common.Equipment{Type: common.EqAK47}
+	ak := common.NewEquipment(common.EqAK47, common.UniqueID(2))
 	pl := common.NewPlayer(nil)
 	gs := newGameState(demoInfoProvider{})
 	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
 
 	wep := gs.getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
 
-	assert.Equal(t, common.EqM4A1, wep.Type)
+	assert.Equal(t, common.EqM4A1, wep.Type())
 }
 
 func TestGetPlayerWeapon_OriginalString(t *testing.T) {
 	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqKnife, "knife_karambit", common.UniqueID(1))
 
-	assert.Equal(t, common.EqKnife, wep.Type)
-	assert.Equal(t, "knife_karambit", wep.OriginalString)
+	assert.Equal(t, common.EqKnife, wep.Type())
+	assert.Equal(t, "knife_karambit", wep.OriginalString())
 }
 
 func TestGetPlayerWeapon_OriginalString_NonKnife(t *testing.T) {
 	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "ak47", common.UniqueID(1))
 
-	assert.Equal(t, "ak47", wep.OriginalString)
+	assert.Equal(t, "ak47", wep.OriginalString())
 }
 
 func TestAddThrownGrenade_NilPlayer(t *testing.T) {
@@ -132,7 +132,7 @@ func TestGetThrownGrenade_NilPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
 
-	wep := p.gameEventHandler.getThrownGrenade(nil, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(nil, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -143,7 +143,7 @@ func TestGetThrownGrenade_NotFound(t *testing.T) {
 
 	he := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
 
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -154,9 +154,9 @@ func TestGetThrownGrenade_Found(t *testing.T) {
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
 
 	p.gameEventHandler.addThrownGrenade(pl, he)
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
 
-	assert.Equal(t, wep.Type, he.Type)
+	assert.Equal(t, wep.Type(), he.Type())
 	assert.Equal(t, wep, he)
 }
 
@@ -185,17 +185,17 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
 
 	// Should not panic or infinite loop - returns nil since no grenade was added
-	wep := p.gameEventHandler.getThrownGrenade(playerA, smoke.Type)
+	wep := p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
 	assert.Nil(t, wep)
 
 	// Should find a grenade stored for playerB when searching via playerA
 	p.gameEventHandler.addThrownGrenade(playerB, smoke)
-	wep = p.gameEventHandler.getThrownGrenade(playerA, smoke.Type)
+	wep = p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
 	assert.Equal(t, smoke, wep)
 
 	// Should also find a grenade stored for playerA when searching via playerB (different grenade type)
 	p.gameEventHandler.addThrownGrenade(playerA, he)
-	wep = p.gameEventHandler.getThrownGrenade(playerB, he.Type)
+	wep = p.gameEventHandler.getThrownGrenade(playerB, he.Type())
 	assert.Equal(t, he, wep)
 }
 
@@ -204,7 +204,7 @@ func TestDeleteThrownGrenade_NilPlayer(t *testing.T) {
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
 
 	// Do nothing, we just keep sure it doesn't crash
-	p.gameEventHandler.deleteThrownGrenade(nil, he.Type)
+	p.gameEventHandler.deleteThrownGrenade(nil, he.Type())
 }
 
 func TestDeleteThrownGrenade_NotFound(t *testing.T) {
@@ -234,7 +234,7 @@ func TestDeleteThrownGrenade_Found(t *testing.T) {
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
 
-	p.gameEventHandler.deleteThrownGrenade(pl, he.Type)
+	p.gameEventHandler.deleteThrownGrenade(pl, he.Type())
 
 	assert.Empty(t, p.gameState.thrownGrenades[pl])
 }
@@ -318,7 +318,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 
 	inf := common.NewInferno(p.demoInfoProvider, infEntity, nil, common.UniqueID(3))
 	p.gameState.infernos[infernoID] = inf
-	p.gameState.infernoProjectiles[infernoID] = &common.GrenadeProjectile{WeaponInstance: molotov2}
+	p.gameState.infernoProjectiles[infernoID] = newTestProjectile(4, nil, molotov2)
 
 	var got []events.InfernoExpired
 	p.On(func(e events.InfernoExpired) {
@@ -328,7 +328,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 	p.infernoExpired(inf)
 
 	assert.Len(t, got, 1)
-	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance)
+	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance())
 	assert.Equal(t, []*common.Equipment{molotov1}, p.gameState.thrownGrenades[pl][common.EqMolotov])
 	assert.Empty(t, p.gameState.infernoProjectiles)
 }
@@ -344,14 +344,12 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 
 		for i, id := range ids {
 			he := common.NewEquipment(common.EqHE, common.UniqueID(i))
-			proj := newTestProjectile(uint64(i), pl, he)
-			proj.Entity = stfake.NewEntity(id)
-			p.gameState.grenadeProjectiles[id] = proj
+			p.gameState.grenadeProjectiles[id] = newTestProjectile(id, pl, he)
 
 			infID := id + 1000
 			molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(100+i))
 			p.gameState.infernos[infID] = common.NewInferno(p.demoInfoProvider, stfake.NewEntity(infID), nil, common.UniqueID(200+i))
-			p.gameState.infernoProjectiles[infID] = &common.GrenadeProjectile{WeaponInstance: molotov}
+			p.gameState.infernoProjectiles[infID] = newTestProjectile(2000+i, nil, molotov)
 		}
 
 		var (
@@ -361,10 +359,10 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 
 		p.On(func(e events.GrenadeProjectileDestroy) {
 			assert.Empty(t, expired, "projectiles must be destroyed before infernos expire")
-			destroyed = append(destroyed, e.Projectile.Entity.ID())
+			destroyed = append(destroyed, e.Projectile.Entity().ID())
 		})
 		p.On(func(e events.InfernoExpired) {
-			expired = append(expired, e.Inferno.Entity.ID())
+			expired = append(expired, e.Inferno.Entity().ID())
 		})
 
 		p.gameEventHandler.clearGrenadeProjectiles()
@@ -390,9 +388,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 
 		for i, id := range []int{40, 12, 77} {
 			molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(i))
-			proj := newTestProjectile(uint64(i), pl, molotov)
-			proj.Entity = stfake.NewEntity(id, stfake.P("m_hOwnerEntity", ownerHandle))
-			p.gameState.grenadeProjectiles[id] = proj
+			p.gameState.grenadeProjectiles[id] = newTestProjectile(id, pl, molotov, stfake.P("m_hOwnerEntity", ownerHandle))
 		}
 
 		p.gameState.infernos[infernoID] = common.NewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, common.UniqueID(100))
@@ -410,7 +406,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		p.gameEventHandler.clearGrenadeProjectiles()
 
 		if assert.Len(t, expired, 1) && assert.NotNil(t, expired[0].Projectile) {
-			assert.Equal(t, 12, expired[0].Projectile.Entity.ID())
+			assert.Equal(t, 12, expired[0].Projectile.Entity().ID())
 		}
 	}
 }
@@ -457,7 +453,7 @@ func TestGetEquipmentInstance_NotGrenade(t *testing.T) {
 
 	wep := p.gameEventHandler.getEquipmentInstance(pl, common.EqAK47, "")
 
-	assert.Equal(t, common.EqAK47, wep.Type)
+	assert.Equal(t, common.EqAK47, wep.Type())
 }
 
 func TestGetEquipmentInstance_Grenade_NotThrown(t *testing.T) {
@@ -475,7 +471,7 @@ func TestGetEquipmentInstance_Grenade_Thrown(t *testing.T) {
 	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
 
 	p.gameEventHandler.addThrownGrenade(pl, he)
-	wep := p.gameEventHandler.getEquipmentInstance(pl, he.Type, "")
+	wep := p.gameEventHandler.getEquipmentInstance(pl, he.Type(), "")
 
 	assert.Equal(t, he, wep)
 }
@@ -522,7 +518,7 @@ func TestPlayerHurt_UnknownWeaponDefaultsToWorld(t *testing.T) {
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqWorld, got[0].Weapon.Type)
+	assert.Equal(t, common.EqWorld, got[0].Weapon.Type())
 }
 
 func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T) {
@@ -539,7 +535,7 @@ func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T)
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqBomb, got[0].Weapon.Type)
+	assert.Equal(t, common.EqBomb, got[0].Weapon.Type())
 }
 
 func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
@@ -555,7 +551,7 @@ func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqAK47, got[0].Weapon.Type)
+	assert.Equal(t, common.EqAK47, got[0].Weapon.Type())
 }
 
 // newPlayerWithPawnHealth registers a victim whose pawn reports the given (start-of-tick) health.

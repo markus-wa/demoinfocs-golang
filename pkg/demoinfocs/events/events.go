@@ -204,11 +204,11 @@ type GrenadeEventIf interface {
 // handlers on this tho, you want GrenadeEventIf for that
 type GrenadeEvent struct {
 	// GrenadeType is the type of grenade the event is about.
-	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type to tell molotovs and incendiaries apart.
+	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type() to tell molotovs and incendiaries apart.
 	GrenadeType common.EquipmentType
 	// Grenade is the weapon that was thrown - a per-throw copy of the inventory item, so it's not the same pointer
 	// as the one in Player.Weapons() (but has the same UniqueID()).
-	// If Projectile is known this is Projectile.WeaponInstance, otherwise it's the last grenade of
+	// If Projectile is known this is Projectile.WeaponInstance(), otherwise it's the last grenade of
 	// GrenadeType thrown by Thrower, which may be wrong if they have multiple of them in flight / active.
 	//
 	// Note that Grenade.UniqueID() identifies the weapon entity, not the throw - multiple grenades
