@@ -103,7 +103,12 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	return p.demoInfoProvider.FindEntityByHandle(playerPawn.Handle())
+	pawnEntity := p.demoInfoProvider.FindEntityByHandle(playerPawn.Handle())
+	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
+		return nil
+	}
+
+	return pawnEntity
 }
 
 func (p *Player) GetTeam() Team {

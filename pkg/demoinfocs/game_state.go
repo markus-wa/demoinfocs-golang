@@ -269,14 +269,29 @@ func isEntityReplaced(entity *st.Entity) bool {
 // Serial numbers have constants.EntityHandleSerialNumberBits bits (in entity handles) and wrap around,
 // so e.g. 0 is newer than 1023.
 func isNewerSerial(a, b int) bool {
-	const (
-		serialMask = 1<<constants.EntityHandleSerialNumberBits - 1
-		halfRange  = 1 << (constants.EntityHandleSerialNumberBits - 1)
-	)
+	const halfRange = 1 << (constants.EntityHandleSerialNumberBits - 1)
 
-	diff := (a - b) & serialMask
+	diff := (a - b) & entityHandleSerialMask
 
 	return diff != 0 && diff < halfRange
+}
+
+const entityHandleSerialMask = 1<<constants.EntityHandleSerialNumberBits - 1
+
+// handleSerial returns the serial number in an entity handle, the entity's serial truncated to
+// constants.EntityHandleSerialNumberBits bits.
+func handleSerial(handle uint64) int {
+	return int(handle >> constants.MaxEdictBitsSource2)
+}
+
+// networkedHandleFromGameEvent converts an entity handle from a game event (e.g. userid_pawn) to the networked
+// layout EntityByHandle takes. Game events carry the full handle: a 15-bit index field (networked entities
+// only use its lower constants.MaxEdictBitsSource2 bits), then the serial number.
+func networkedHandleFromGameEvent(handle uint64) uint64 {
+	const indexBits = 15
+
+	return handle&constants.EntityHandleIndexMaskSource2 |
+		(handle>>indexBits&entityHandleSerialMask)<<constants.MaxEdictBitsSource2
 }
 
 func entityIDFromHandle(handle uint64) int {
@@ -288,9 +303,15 @@ func entityIDFromHandle(handle uint64) int {
 }
 
 // EntityByHandle returns the entity corresponding to the given handle.
-// Returns nil if the handle is invalid.
+// Returns nil if the handle is invalid or its entity doesn't exist anymore
+// (the entity at the handle's index has a different serial number).
 func (gs *GameState) EntityByHandle(handle uint64) *st.Entity {
-	return gs.entities[entityIDFromHandle(handle)]
+	entity := gs.entities[entityIDFromHandle(handle)]
+	if entity == nil || entity.SerialNum()&entityHandleSerialMask != handleSerial(handle) {
+		return nil
+	}
+
+	return entity
 }
 
 // grenadeThrowEndedGraceTicks is how many ticks after a primed grenade weapon stopped being the pawn's

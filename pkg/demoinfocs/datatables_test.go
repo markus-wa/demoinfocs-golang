@@ -218,7 +218,7 @@ func createFakeC4(stParser *st.Parser, owner uint64) (func(owner uint64), *st.En
 
 // addFakeBombCarrier registers a player whose pawn has the handle testBombPawnHandle.
 func addFakeBombCarrier(p *Parser) *common.Player {
-	p.gameState.entities[testBombPawnID] = stfake.NewEntity(testBombPawnID)
+	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
 	pl := common.NewPlayer(p.demoInfoProvider)
 	pl.Entity = stfake.NewEntity(testBombControllerID,
@@ -389,7 +389,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		assert.Nil(t, p.gameState.bomb.Carrier)
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
-		p.gameState.entities[testBombPawnID+1] = stfake.NewEntity(testBombPawnID + 1)
+		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
 		pl.Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
@@ -493,7 +493,7 @@ func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uin
 		props = append(props, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, i), nil))
 	}
 
-	pawn := stfake.NewEntity(1, props...)
+	pawn := stfake.NewPawn(1, props...)
 
 	pl.Inventory = map[int]*common.Equipment{}
 	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })

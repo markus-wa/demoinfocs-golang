@@ -570,7 +570,7 @@ func newPlayerWithPawnHealth(p *Parser, userID int, health int) *common.Player {
 		stfake.P("m_hPlayerPawn", uint64(pawnHandle)),
 	)
 
-	p.gameState.entities[pawnHandle] = stfake.NewEntity(pawnHandle, stfake.P("m_iHealth", int32(health)))
+	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
 
 	victim := common.NewPlayer(demoInfoProvider{parser: p})
 	victim.Entity = controller
@@ -636,8 +636,12 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 
 	victim := newPlayerWithPawnHealth(p, 42, 0) // the victim's own (dead) pawn
 
-	const hitPawnHandle = 9
-	p.gameState.entities[hitPawnHandle] = stfake.NewEntity(hitPawnHandle, stfake.P("m_iHealth", int32(30)))
+	// userid_pawn from a real demo: a game-event handle (15-bit index, serial from bit 15), sign-extended.
+	// 0xc62100c8 is index 200 and serial 0x18c42, of which networked handles keep the lower 10 bits (66).
+	const hitPawnHandle, hitPawnID = int32(-0x39deff38), 200
+
+	p.gameState.entities[hitPawnID] = stfake.New(stfake.Spec{Class: "CCSPlayerPawn", ID: hitPawnID, Serial: 66,
+		Props: []stfake.Prop{stfake.P("m_iHealth", int32(30))}})
 
 	var got []events.PlayerHurt
 	p.RegisterEventHandler(func(e events.PlayerHurt) {

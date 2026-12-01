@@ -64,6 +64,25 @@ func TestPlayerAlive(t *testing.T) {
 	assert.Equal(t, false, pl.IsAlive(), "Should be dead")
 }
 
+// m_hPlayerPawn may resolve to an entity that isn't a pawn (#781). EntityByHandle checks the serial number.
+func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
+	const handle = uint64(1)
+
+	pl := &Player{
+		Entity: stfake.NewEntity(2,
+			stfake.P("m_hPawn", handle),
+			stfake.P("m_hPlayerPawn", handle),
+			stfake.P("m_bPawnIsAlive", false),
+		),
+		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{
+			handle: stfake.New(stfake.Spec{Class: "CBaseModelEntity", ID: 1}),
+		}},
+	}
+
+	assert.Nil(t, pl.PlayerPawnEntity())
+	assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
+}
+
 func TestPlayerFlashed(t *testing.T) {
 	pl := newPlayer(128)
 
@@ -425,7 +444,7 @@ func (f *velocityFixture) update() {
 	}
 
 	if f.pawn == nil || f.pawnOfID != f.pawnID {
-		f.pawn = stfake.NewEntity(f.pawnID, props...)
+		f.pawn = stfake.NewPawn(f.pawnID, props...)
 		f.pawnOfID = f.pawnID
 	} else {
 		stfake.Set(f.pawn, props...)
@@ -1015,7 +1034,7 @@ func TestPlayer_ViewmodelOffset(t *testing.T) {
 	})
 
 	// Set up pawn entity with viewmodel offset properties
-	pawnEntity := entityWithProperties([]fakeProp{
+	pawnEntity := pawnWithProperties([]fakeProp{
 		{propName: "m_flViewmodelOffsetX", value: st.PropertyValue{Any: float32(-1.5)}},
 		{propName: "m_flViewmodelOffsetY", value: st.PropertyValue{Any: float32(2.0)}},
 		{propName: "m_flViewmodelOffsetZ", value: st.PropertyValue{Any: float32(-0.5)}},
@@ -1039,7 +1058,7 @@ func TestPlayer_ViewmodelFOV(t *testing.T) {
 	})
 
 	// Set up pawn entity with viewmodel FOV property
-	pawnEntity := entityWithProperty("m_flViewmodelFOV", st.PropertyValue{Any: float32(60)})
+	pawnEntity := pawnWithProperties([]fakeProp{{propName: "m_flViewmodelFOV", value: st.PropertyValue{Any: float32(60)}}})
 
 	pl := &Player{Entity: controllerEntity}
 	pl.demoInfoProvider = demoInfoProviderMock{
@@ -1069,7 +1088,7 @@ func playerWithPawnProperties(props []fakeProp) *Player {
 		}),
 		demoInfoProvider: demoInfoProviderMock{
 			entitiesByHandle: map[uint64]*st.Entity{
-				h: entityWithProperties(props),
+				h: pawnWithProperties(props),
 			},
 		},
 	}
@@ -1084,7 +1103,7 @@ func playerWithPawnProperty(propName string, value st.PropertyValue) *Player {
 
 func playerWithPawnPositionAndProperties(pos r3.Vector, props []fakeProp) *Player {
 	h := uint64(1)
-	pawnEntity := entityWithProperties(props)
+	pawnEntity := pawnWithProperties(props)
 	stfake.Set(pawnEntity, stfake.Pos(pos))
 
 	return &Player{
