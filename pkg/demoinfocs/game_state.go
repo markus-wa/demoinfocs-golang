@@ -284,9 +284,10 @@ func handleSerial(handle uint64) int {
 	return int(handle >> constants.MaxEdictBitsSource2)
 }
 
-// gameEventHandle converts an entity handle from a game event (e.g. userid_pawn) to the networked layout
-// EntityByHandle takes. Game events carry the full handle: a 15-bit index, then the serial number.
-func gameEventHandle(handle uint64) uint64 {
+// networkedHandleFromGameEvent converts an entity handle from a game event (e.g. userid_pawn) to the networked
+// layout EntityByHandle takes. Game events carry the full handle: a 15-bit index field (networked entities
+// only use its lower constants.MaxEdictBitsSource2 bits), then the serial number.
+func networkedHandleFromGameEvent(handle uint64) uint64 {
 	const indexBits = 15
 
 	return handle&constants.EntityHandleIndexMaskSource2 |

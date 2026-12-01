@@ -504,7 +504,7 @@ func (geh gameEventHandler) hitPawnHealth(data map[string]*msg.CMsgSource1Legacy
 		return -1
 	}
 
-	hitPawn := geh.gameState().EntityByHandle(gameEventHandle(uint64(data["userid_pawn"].GetValLong())))
+	hitPawn := geh.gameState().EntityByHandle(networkedHandleFromGameEvent(uint64(data["userid_pawn"].GetValLong())))
 	if hitPawn == nil {
 		return -1
 	}
