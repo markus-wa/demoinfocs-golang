@@ -10,45 +10,64 @@ One line per breaking change, old → new.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := cstv.NewReader(ctx, url, cstv.WithTimeout(d))` + `NewParser(r)`.
-- `cstv.NewReader(url, timeout)` → `cstv.NewReader(ctx, url, cstv.WithTimeout(timeout), cstv.WithHTTPClient(c))`. A non-200 response to the initial requests returns `cstv.ErrUnexpectedStatus`.
+- `cstv.NewReader(url, timeout)` → `cstv.NewReader(ctx, url, cstv.WithTimeout(timeout), cstv.WithHTTPClient(c))`.
+- `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `cstv.ErrUnexpectedStatus`.
 - `p.ParseToEnd()` → `p.ParseToEnd(ctx)`.
 - `p.Cancel()` + `err == ErrCancelled` → cancel `ctx` + `errors.Is(err, context.Canceled)`.
-- `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`). A handler panic is no longer returned as an error string: `ParseToEnd`/`ParseNextFrame` re-panic it on the caller's goroutine as `*PanicError`, later calls return `ErrParserStopped`.
-- Corrupt data: an error string or a panic → `*DecodeError` (`errors.Is(err, ErrDecodeFailed)`, with `Frame`, `Cause`, `Stack`); `io.Reader` errors → `reading demo: …`; `NewParser` panicking on an empty or failing stream → error from `ParseToEnd`/`ParseNextFrame`.
-- Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`. Frames above 16 MiB (64 MiB for `DEM_AnimationData`) → `ErrDecodeFailed`.
+- `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).
+- A panic in a handler: returned as an error string → re-panicked on the caller's goroutine as `*PanicError` by `ParseToEnd`/`ParseNextFrame`; later calls return `ErrParserStopped`.
+- Corrupt data: an error string or a panic → `*DecodeError` (`errors.Is(err, ErrDecodeFailed)`, with `Frame`, `Cause`, `Stack`).
+- Errors from your `io.Reader`: a panic → an error `reading demo: …`.
+- `NewParser` on an empty or failing stream: panics → returns the parser; the error comes from `ParseToEnd`/`ParseNextFrame`.
+- Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`.
+- Frames above 16 MiB (64 MiB for `DEM_AnimationData`): allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
-- `ParserConfig.IgnorePacketEntitiesPanic` printed to stderr → `option.IgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}` and no longer swallows your handlers' panics.
+- `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `option.IgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
+- `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `option.IgnorePacketEntitiesPanic(true)` no longer does.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
+- `github.com/pkg/errors` wrapping: `errors.Cause(err) == ErrX` → `errors.Is(err, ErrX)`; `%+v` no longer prints a stack trace.
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
-- `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct); `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
-- `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`; `Entity.Property(name)` returns nil if not found.
+- `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
+- `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
+- `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
 - `Entity.Destroy`, `Entity.Get`, `Exists`, `GetBool`/`GetInt32`/… getters, `Map` → removed; use `Entity.PropertyValue(name)`.
-- `sendtablescs2.NewParser(onPanic)`, `Parser.FindEntity`, `FindEntityByHandle`, `FilterEntity`, `ReadEnterPVS` → `sendtables.NewParser()`, removed; use `GameState().Entities()` / `EntityByHandle(h)`.
+- `sendtablescs2.NewParser(onPanic)` → `sendtables.NewParser()`.
+- `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
-- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake` → removed; define your own small interface + fake, see `examples/mocking`.
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `common.UniqueID` (`uint64`) on all three, `.Uint64()` for the number. IDs stored from v5 won't match.
 - `common.NewEquipment(t)`, `NewGrenadeProjectile()`, `NewInferno(dip, e, thrower)` → take a `common.UniqueID` as last argument.
+- `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
-- Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`); `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`; `msg.E_*` option extensions → removed. Go types are unchanged.
-- `go run ./examples/print-events` → `cd examples && go run ./print-events` (own module).
-- `PlayerHurt.HealthDamageTaken` was `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
+- Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
+- `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.
+- `msg.E_*` option extensions → removed.
+- `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Player.Health()` → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
-- `BombDropped.EntityID` was the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID`.
-- `Equipment.AmmoInMagazine() + 1` workarounds (v5.2.0 and older) → remove them, the off-by-one is fixed.
-- `Player.Name` / `SteamID64` from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`), `Player.IsBot` → `m_steamID == 0`; the Steam name is in `PlayerInfo` / `PlayerConnect`. A slot taken over by someone else gets a new `*Player`; `PlayerNameChange` isn't dispatched for bots.
+- `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID`.
+- `BombPlanted` / `BombExplode` when the planter's pawn arrives after the planted C4: dispatched at C4 creation with a nil `Player` → at the end of the frame, with the planter if it resolves.
+- `Player.Name` / `SteamID64`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
+- `Player.IsBot`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
+- A slot taken over by someone else: same `*Player` → a new `*Player`; the previous one gets `PlayerDisconnected`.
+- `PlayerNameChange`: dispatched on userinfo changes → on `CCSPlayerController` name changes, not for placeholder names (empty / SteamID64).
+- `PlayerInfo` / `StringTablePlayerUpdateApplied`: on every re-send → only when a slot's info changes.
 - Reading a `Player` in your own `CCSPlayerController` property handlers → in `Entity.OnUpdateFinished(func())`; the parser applies controller changes there.
 - PVS re-entry with the same serial: new `*Entity`, `EntityOpCreated|EntityOpEntered`, `ServerClass.OnEntityCreated` → same `*Entity`, `EntityOpUpdated|EntityOpEntered`, no `OnEntityCreated`.
-- `GameState().EntityByHandle(h)` for a stale handle returned the entity that re-used the index → nil; `Player.PlayerPawnEntity()` → nil unless the entity is a `CCSPlayerPawn`.
-- `GrenadeEvent.Grenade` was the last grenade of that type the player threw → the projectile's `WeaponInstance` (`GrenadeEvent.Projectile` is new). `InfernoStart` → dispatched at the end of the inferno's creation frame. POV demos no longer repeat `GrenadeProjectileThrow`, grenade `WeaponFire` and `InfernoStart` on PVS re-entry.
-- `PlayerFlashed` victims paired with flashbangs in FIFO order → by detonation.
-- `BombExplode` also when the server removed a planted bomb at shutdown → only on a real detonation.
-- `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()` in map order → sorted by entity ID; projectiles / infernos left at round end are destroyed in entity-ID order.
+- PVS re-entry with the same serial: property handlers fire for every value of the re-created entity → only for values that changed.
+- `GameState().EntityByHandle(h)` for a stale handle: the entity that re-used the index → nil.
+- `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
+- `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
+- `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
+- POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
+- `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
+- `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
+- `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
+- Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
 - `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially on one goroutine.
 - `p.RegisterEventHandler(func(e events.Kill) {…})` → `p.On(func(e events.Kill) {…})`. Events are delivered by value; `On` panics at registration for a pointer type like `func(*events.Kill)`, which never fired before.
 - `p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {…})` → `p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {…})`. `M` must be a `proto.Message`; for all net-messages use `func(proto.Message)` instead of `func(any)`.
 - `id := p.RegisterEventHandler(h)` + `p.UnregisterEventHandler(id)` → `unregister := p.On(h)` + `unregister()` (same for net-messages). `godispatch.HandlerIdentifier` is no longer part of the API.
-- Faking the parser through an interface with `RegisterEventHandler`: `On` is a generic method, which interfaces can't declare → test the handlers directly, see `examples/mocking`.
+- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake`, or faking the parser through an interface with `RegisterEventHandler` → removed / `On` is a generic method, which interfaces can't declare; test the handlers directly, see `examples/mocking`.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
