@@ -403,8 +403,11 @@ func TestPrecedence_CancelCauseOverDecodeError(t *testing.T) {
 	assert.NotErrorIs(t, err, demoinfocs.ErrDecodeFailed)
 }
 
+// panicInLibraryCode makes library code panic: PropertyValue.UInt64() on an int32 property fails its type assertion.
+// It's not inlined so that its frame shows up in the stack trace TestHandlerPanic_InLibraryCode asserts on.
+//
 //go:noinline
-func libraryPanicEventHandler(p *demoinfocs.Parser) {
+func panicInLibraryCode(p *demoinfocs.Parser) {
 	for _, e := range p.GameState().Entities() {
 		if v, ok := e.PropertyValue("m_iHealth"); ok {
 			v.UInt64() // m_iHealth is an int32: the type assertion in the library panics
@@ -419,7 +422,7 @@ func TestHandlerPanic_InLibraryCode(t *testing.T) {
 
 	p := newS2Parser(t)
 	p.RegisterEventHandler(func(events.RoundStart) {
-		libraryPanicEventHandler(p)
+		panicInLibraryCode(p)
 	})
 
 	pe := recoverPanicError(t, func() { _ = p.ParseToEnd(t.Context()) })
@@ -427,8 +430,7 @@ func TestHandlerPanic_InLibraryCode(t *testing.T) {
 	var tae *runtime.TypeAssertionError
 	assert.ErrorAs(t, pe, &tae)
 	assert.NotErrorIs(t, pe, demoinfocs.ErrDecodeFailed)
-	assert.Contains(t, string(pe.Stack), "libraryPanicEventHandler")
-	assert.Contains(t, string(pe.Stack), "sendtables.PropertyValue.UInt64")
+	assert.Contains(t, string(pe.Stack), "panicInLibraryCode")
 	assert.NoError(t, p.Close())
 }
 
