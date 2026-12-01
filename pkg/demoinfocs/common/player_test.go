@@ -64,36 +64,23 @@ func TestPlayerAlive(t *testing.T) {
 	assert.Equal(t, false, pl.IsAlive(), "Should be dead")
 }
 
-// m_hPlayerPawn may resolve to an entity that isn't the player's pawn (e.g. a CBaseModelEntity that re-used the
-// pawn's index, see #781).
-func TestPlayer_PlayerPawnEntity_NotThePawn(t *testing.T) {
-	const pawnID = 1
+// m_hPlayerPawn may resolve to an entity that isn't a pawn (#781). EntityByHandle checks the serial number.
+func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
+	const handle = uint64(1)
 
-	handle := uint64(5<<constants.MaxEdictBitsSource2 | pawnID) // serial 5
-
-	tests := map[string]*st.Entity{
-		"other class": stfake.New(stfake.Spec{Class: "CBaseModelEntity", ID: pawnID, Serial: 5}),
-		"other serial": stfake.New(stfake.Spec{Class: "CCSPlayerPawn", ID: pawnID, Serial: 6, Props: []stfake.Prop{
-			stfake.P("m_iHealth", int32(100)),
-			stfake.P("m_lifeState", uint64(0)),
-		}}),
+	pl := &Player{
+		Entity: stfake.NewEntity(2,
+			stfake.P("m_hPawn", handle),
+			stfake.P("m_hPlayerPawn", handle),
+			stfake.P("m_bPawnIsAlive", false),
+		),
+		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{
+			handle: stfake.New(stfake.Spec{Class: "CBaseModelEntity", ID: 1}),
+		}},
 	}
 
-	for name, target := range tests {
-		t.Run(name, func(t *testing.T) {
-			pl := &Player{
-				Entity: stfake.NewEntity(2,
-					stfake.P("m_hPawn", handle),
-					stfake.P("m_hPlayerPawn", handle),
-					stfake.P("m_bPawnIsAlive", false),
-				),
-				demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{handle: target}},
-			}
-
-			assert.Nil(t, pl.PlayerPawnEntity())
-			assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
-		})
-	}
+	assert.Nil(t, pl.PlayerPawnEntity())
+	assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
 }
 
 func TestPlayerFlashed(t *testing.T) {

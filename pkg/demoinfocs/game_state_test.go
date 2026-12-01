@@ -200,6 +200,22 @@ func TestParticipants_FindByHandle(t *testing.T) {
 	assert.Equal(t, pl, found)
 }
 
+// A handle whose entity was deleted mustn't resolve to the entity that re-used its index (#781).
+// Handles only carry the lower constants.EntityHandleSerialNumberBits bits of the serial number.
+func TestGameState_EntityByHandle_Serial(t *testing.T) {
+	const id = 7
+
+	handle := func(serial int) uint64 { return uint64(serial)<<constants.MaxEdictBitsSource2 | id }
+
+	gs := newGameState(demoInfoProvider{})
+	entity := stfake.New(stfake.Spec{ID: id, Serial: 1029}) // handle serial 1029 & 1023 = 5
+	gs.entities[id] = entity
+
+	assert.Same(t, entity, gs.EntityByHandle(handle(5)))
+	assert.Nil(t, gs.EntityByHandle(handle(4)))
+	assert.Nil(t, gs.EntityByHandle(constants.InvalidEntityHandleSource2))
+}
+
 func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
 	pl := newPlayer()
 	pl.Team = common.TeamTerrorists

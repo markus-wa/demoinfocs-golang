@@ -103,17 +103,8 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	handle := playerPawn.Handle()
-
-	// The entity at the handle's index may be another entity (e.g. after the pawn was deleted and its index re-used).
-	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
+	pawnEntity := p.demoInfoProvider.FindEntityByHandle(playerPawn.Handle())
 	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
-		return nil
-	}
-
-	const serialMask = 1<<constants.EntityHandleSerialNumberBits - 1
-
-	if int(handle>>constants.MaxEdictBitsSource2) != pawnEntity.SerialNum()&serialMask {
 		return nil
 	}
 
