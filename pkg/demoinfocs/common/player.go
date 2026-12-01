@@ -8,7 +8,7 @@ import (
 
 	"github.com/golang/geo/r3"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -954,7 +954,7 @@ type demoInfoProvider interface {
 
 // NewPlayer creates a *Player with an initialized equipment map.
 //
-// Intended for internal use only.
+// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewPlayer(demoInfoProvider demoInfoProvider) *Player {
 	pl := &Player{
 		Inventory:        make(map[int]*Equipment),

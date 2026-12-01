@@ -482,7 +482,7 @@ func (e *Equipment) Silenced() bool {
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
 //
-// Intended for internal use only.
+// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewEquipment(wep EquipmentType, id UniqueID) *Equipment {
 	return &Equipment{Type: wep, uniqueID: id}
 }

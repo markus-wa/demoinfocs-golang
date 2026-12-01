@@ -3,7 +3,7 @@ package common
 import (
 	"github.com/golang/geo/r3"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -63,6 +63,8 @@ func (hostage *Hostage) Leader() *Player {
 }
 
 // NewHostage creates a hostage.
+//
+// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewHostage(demoInfoProvider demoInfoProvider, entity *st.Entity) *Hostage {
 	return &Hostage{
 		demoInfoProvider: demoInfoProvider,

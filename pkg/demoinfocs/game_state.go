@@ -9,8 +9,8 @@ import (
 
 	"github.com/golang/geo/r3"
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -72,13 +72,13 @@ type GameState struct {
 	// Flashbangs currently in flight (thrown but not yet detonated). Entries are keyed by the
 	// projectile identity, not by position - a flashbang is removed when its own projectile entity
 	// is destroyed, so a zero-victim detonation no longer desyncs attribution for the round.
-	flyingFlashbangs []*FlyingFlashbang
+	flyingFlashbangs []*flyingFlashbang
 	// Pawn entity-IDs whose m_flFlashDuration was set during the current frame. They are paired with
 	// the flashbang(s) that detonated in the same frame at the end of the frame.
 	flashedEntitiesThisFrame []int
 }
 
-type FlyingFlashbang struct {
+type flyingFlashbang struct {
 	projectile    *common.GrenadeProjectile
 	position      r3.Vector // Detonation position, set when the projectile is destroyed. Used to pair victims when multiple flashbangs detonate on the same frame.
 	explodedFrame int
@@ -488,7 +488,7 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		thrownGrenades:           make(map[*common.Player]map[common.EquipmentType][]*common.Equipment),
 		pendingGrenadeThrows:     make(map[pendingThrowKey]pendingThrow),
 		lastKnownGrenadeWeapons:  make(map[*common.Player]map[common.EquipmentType]*common.Equipment),
-		flyingFlashbangs:         make([]*FlyingFlashbang, 0),
+		flyingFlashbangs:         make([]*flyingFlashbang, 0),
 		lastFlash: lastFlash{
 			projectileByPlayer: make(map[*common.Player]*common.GrenadeProjectile),
 		},

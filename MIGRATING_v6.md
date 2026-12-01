@@ -10,3 +10,5 @@ One line per breaking change, old → new.
 - `id := p.RegisterEventHandler(h)` + `p.UnregisterEventHandler(id)` → `unregister := p.On(h)` + `unregister()` (same for net-messages). `godispatch.HandlerIdentifier` is no longer part of the API.
 - Faking the parser through an interface with `RegisterEventHandler`: `On` is a generic method, which interfaces can't declare → test the handlers directly, see `examples/mocking`.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
+- `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
+- `demoinfocs.FlyingFlashbang` → unexported (no API returned it).

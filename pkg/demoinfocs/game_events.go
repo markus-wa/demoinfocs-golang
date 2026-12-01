@@ -13,8 +13,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -319,7 +319,7 @@ func (geh gameEventHandler) clearGrenadeProjectiles() {
 
 	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
 	geh.gameState().thrownGrenades = make(map[*common.Player]map[common.EquipmentType][]*common.Equipment)
-	geh.gameState().flyingFlashbangs = make([]*FlyingFlashbang, 0)
+	geh.gameState().flyingFlashbangs = make([]*flyingFlashbang, 0)
 	geh.gameState().flashedEntitiesThisFrame = nil
 }
 
@@ -1466,7 +1466,7 @@ func (p *Parser) processFlyingFlashbangs() {
 	// Split the in-flight flashbangs into those that detonated this frame and those still airborne.
 	// Detonation is keyed by the destroyed projectile's identity (see the OnDestroy handler), so the
 	// queue no longer relies on FIFO order and a zero-victim detonation can't desync attribution.
-	var detonated []*FlyingFlashbang
+	var detonated []*flyingFlashbang
 
 	kept := p.gameState.flyingFlashbangs[:0]
 
@@ -1504,7 +1504,7 @@ func (p *Parser) processFlyingFlashbangs() {
 
 // nearestDetonatedFlashbang returns the flashbang whose detonation position is closest to the
 // player - used to attribute a victim when multiple flashbangs detonate on the same frame.
-func nearestDetonatedFlashbang(flashbangs []*FlyingFlashbang, player *common.Player) *FlyingFlashbang {
+func nearestDetonatedFlashbang(flashbangs []*flyingFlashbang, player *common.Player) *flyingFlashbang {
 	nearest := flashbangs[0]
 
 	if len(flashbangs) == 1 {
