@@ -12,4 +12,3 @@ One line per breaking change, old → new.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Copy the values you need (e.g. `InvalidEntityHandleSource2 = 1<<24 - 1`).
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
-- `common.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState`: unchanged, but now documented as for tests and mocks only and not covered by API stability guarantees.
