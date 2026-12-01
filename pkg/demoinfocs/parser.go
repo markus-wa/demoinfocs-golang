@@ -549,13 +549,13 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 
 	p.additionalNetMessageCreators = cfg.AdditionalNetMessageCreators
 
-	p.stateBinder = newStateBinder(stateBinderDeps{
+	p.stateBinder = stateBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
 		serverClasses:                 p.ServerClasses,
 		disableMimicSource1GameEvents: p.disableMimicSource1GameEvents,
 		clearGrenadeProjectiles:       func() { p.gameEventHandler.clearGrenadeProjectiles() },
-	})
+	}
 
 	return &p
 }

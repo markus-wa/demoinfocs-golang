@@ -23,7 +23,7 @@ func (p *Parser) bindEntities() {
 	p.bindPlayers()
 	p.bindWeapons()
 	p.bindBomb()
-	p.bindGameRules()
+	p.stateBinder.bindGameRules()
 	p.bindHostages()
 }
 
@@ -1669,14 +1669,6 @@ func (p *Parser) infernoExpired(inf *common.Inferno) {
 	} else {
 		p.gameEventHandler.deleteThrownGrenade(inf.Thrower(), common.EqIncendiary)
 	}
-}
-
-// bindGameRules binds the CCSGameRulesProxy entity through the state binder.
-//
-// One-line adapter kept during the migration: bindEntities() and the existing tests still reach
-// the parser. Delete it once the fan-out moves onto the binder.
-func (p *Parser) bindGameRules() {
-	p.stateBinder.bindGameRules()
 }
 
 func (p *Parser) bindHostages() {

@@ -10,24 +10,12 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// stateBinder binds the parser's game-state to the entities of the demo.
+// stateBinder binds the game state to the demo's entities, using only the collaborators below, so a
+// family can be tested on a bare GameState and synthetic entities without a Parser.
 //
-// The binding rules used to be methods of Parser, so testing a single rule meant constructing a
-// whole Parser (net-message dispatcher, send-tables parser, header, ...). With this seam a family
-// needs only the deps below, so it can be exercised on a bare GameState and synthetic entities.
-//
-// Families (rules, players, weapons/grenades, inferno, bomb, ...) are method groups on this one
-// type, not separate adapters: they share the deps and reach into each other while binding. The
-// Parser keeps the bindEntities() fan-out until the last family has moved.
+// Its families (see GLOSSARY.md) are method groups on this one type: they share these fields and
+// reach into each other while binding.
 type stateBinder struct {
-	deps stateBinderDeps
-}
-
-// stateBinderDeps is the concrete set of collaborators the binder's families use.
-//
-// A struct, not an interface: there is exactly one adapter (the Parser) and no second one has
-// appeared. Grow it per family as the families move over.
-type stateBinderDeps struct {
 	gameState       *GameState
 	eventDispatcher *dp.Dispatcher
 
@@ -35,44 +23,40 @@ type stateBinderDeps struct {
 	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.
 	serverClasses func() st.ServerClasses
 
+	// shortcut: copied from the Parser at construction, so changing p.disableMimicSource1GameEvents
+	// afterwards (some tests do) doesn't reach the binder; read it through a func once a binder test needs that.
 	disableMimicSource1GameEvents bool
 
 	// clearGrenadeProjectiles drops the tracked grenade projectiles at a round boundary.
 	clearGrenadeProjectiles func()
 }
 
-func newStateBinder(deps stateBinderDeps) stateBinder {
-	return stateBinder{deps: deps}
-}
-
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,
 // overtime, match-start and the round-start / round-end detection.
 //
-// It is the only writer of the round-boundary events on the game state.
-//
 //nolint:funlen,gocognit,gocyclo
-func (b stateBinder) bindGameRules() {
-	gameRules := b.deps.serverClasses().FindByName("CCSGameRulesProxy")
+func (b *stateBinder) bindGameRules() {
+	gameRules := b.serverClasses().FindByName("CCSGameRulesProxy")
 	stOnEntityCreated(gameRules, func(entity *st.Entity) {
 		grPrefix := func(s string) string {
 			return fmt.Sprintf("%s.%s", gameRulesPrefixS2, s)
 		}
 
-		b.deps.gameState.rules.entity = entity
+		b.gameState.rules.entity = entity
 
 		roundTime := entity.PropertyValueMust(grPrefix("m_iRoundTime")).Int()
 		hasRescueZone := entity.PropertyValueMust(grPrefix("m_bMapHasRescueZone")).BoolVal()
 		hasBombTarget := entity.PropertyValueMust(grPrefix("m_bMapHasBombTarget")).BoolVal()
 
 		dispatchRoundStart := func() {
-			b.deps.clearGrenadeProjectiles()
+			b.clearGrenadeProjectiles()
 
-			if b.deps.disableMimicSource1GameEvents {
+			if b.disableMimicSource1GameEvents {
 				return
 			}
 
-			if b.deps.gameState.TotalRoundsPlayed() > 0 {
-				b.deps.eventDispatcher.Dispatch(events.RoundEndOfficial{})
+			if b.gameState.TotalRoundsPlayed() > 0 {
+				b.eventDispatcher.Dispatch(events.RoundEndOfficial{})
 			}
 
 			var objective string
@@ -86,7 +70,7 @@ func (b stateBinder) bindGameRules() {
 				objective = "DEATHMATCH"
 			}
 
-			b.deps.gameState.lastRoundStartEvent = &events.RoundStart{
+			b.gameState.lastRoundStartEvent = &events.RoundStart{
 				TimeLimit: roundTime,
 				FragLimit: 0, // Always 0, seems hardcoded in the game
 				Objective: objective,
@@ -100,57 +84,57 @@ func (b stateBinder) bindGameRules() {
 		stOnUpdate(entity.Property(grPrefix("m_bFreezePeriod")), func(val st.PropertyValue) {
 			newIsFreezetime := val.BoolVal()
 			freezetimeEvent := events.RoundFreezetimeChanged{
-				OldIsFreezetime: b.deps.gameState.isFreezetime,
+				OldIsFreezetime: b.gameState.isFreezetime,
 				NewIsFreezetime: newIsFreezetime,
 			}
 
-			if b.deps.disableMimicSource1GameEvents {
-				b.deps.eventDispatcher.Dispatch(freezetimeEvent)
+			if b.disableMimicSource1GameEvents {
+				b.eventDispatcher.Dispatch(freezetimeEvent)
 			} else {
-				b.deps.gameState.lastFreezeTimeChangedEvent = &freezetimeEvent
+				b.gameState.lastFreezeTimeChangedEvent = &freezetimeEvent
 			}
 
-			b.deps.gameState.isFreezetime = newIsFreezetime
+			b.gameState.isFreezetime = newIsFreezetime
 		})
 
 		stOnUpdate(entity.Property(grPrefix("m_gamePhase")), func(val st.PropertyValue) {
-			oldGamePhase := b.deps.gameState.gamePhase
-			b.deps.gameState.gamePhase = common.GamePhase(val.Int())
+			oldGamePhase := b.gameState.gamePhase
+			b.gameState.gamePhase = common.GamePhase(val.Int())
 
-			b.deps.eventDispatcher.Dispatch(events.GamePhaseChanged{
+			b.eventDispatcher.Dispatch(events.GamePhaseChanged{
 				OldGamePhase: oldGamePhase,
-				NewGamePhase: b.deps.gameState.gamePhase,
+				NewGamePhase: b.gameState.gamePhase,
 			})
 
-			switch b.deps.gameState.gamePhase { //nolint:exhaustive
+			switch b.gameState.gamePhase { //nolint:exhaustive
 			case common.GamePhaseTeamSideSwitch:
-				b.deps.eventDispatcher.Dispatch(events.TeamSideSwitch{})
+				b.eventDispatcher.Dispatch(events.TeamSideSwitch{})
 			case common.GamePhaseGameHalfEnded:
-				b.deps.eventDispatcher.Dispatch(events.GameHalfEnded{})
+				b.eventDispatcher.Dispatch(events.GameHalfEnded{})
 			}
 		})
 
-		stBindProperty(entity, grPrefix("m_totalRoundsPlayed"), &b.deps.gameState.totalRoundsPlayed, st.ValTypeInt)
+		stBindProperty(entity, grPrefix("m_totalRoundsPlayed"), &b.gameState.totalRoundsPlayed, st.ValTypeInt)
 		stOnUpdate(entity.Property(grPrefix("m_bWarmupPeriod")), func(val st.PropertyValue) {
-			oldIsWarmupPeriod := b.deps.gameState.isWarmupPeriod
-			b.deps.gameState.isWarmupPeriod = val.BoolVal()
+			oldIsWarmupPeriod := b.gameState.isWarmupPeriod
+			b.gameState.isWarmupPeriod = val.BoolVal()
 
-			b.deps.eventDispatcher.Dispatch(events.IsWarmupPeriodChanged{
+			b.eventDispatcher.Dispatch(events.IsWarmupPeriodChanged{
 				OldIsWarmupPeriod: oldIsWarmupPeriod,
-				NewIsWarmupPeriod: b.deps.gameState.isWarmupPeriod,
+				NewIsWarmupPeriod: b.gameState.isWarmupPeriod,
 			})
 		})
 
 		stOnUpdate(entity.Property(grPrefix("m_bHasMatchStarted")), func(val st.PropertyValue) {
-			oldMatchStarted := b.deps.gameState.isMatchStarted
+			oldMatchStarted := b.gameState.isMatchStarted
 			newMatchStarted := val.BoolVal()
 
 			event := events.MatchStartedChanged{
 				OldIsStarted: oldMatchStarted,
 				NewIsStarted: newMatchStarted,
 			}
-			if !b.deps.disableMimicSource1GameEvents {
-				b.deps.gameState.lastMatchStartedChangedEvent = &event
+			if !b.disableMimicSource1GameEvents {
+				b.gameState.lastMatchStartedChangedEvent = &event
 				// First round start event detection, we can't detect it by listening for a m_eRoundWinReason prop update
 				// because there is no update triggered when the first round starts as the prop value is already 0.
 				if newMatchStarted {
@@ -160,19 +144,19 @@ func (b stateBinder) bindGameRules() {
 					}
 				}
 			} else {
-				b.deps.gameState.isMatchStarted = newMatchStarted
-				b.deps.eventDispatcher.Dispatch(event)
+				b.gameState.isMatchStarted = newMatchStarted
+				b.eventDispatcher.Dispatch(event)
 			}
 		})
 
 		// Incremented at the beginning of a new overtime.
 		stOnUpdate(entity.Property(grPrefix("m_nOvertimePlaying")), func(val st.PropertyValue) {
 			overtimeCount := val.Int()
-			b.deps.eventDispatcher.Dispatch(events.OvertimeNumberChanged{
-				OldCount: b.deps.gameState.overtimeCount,
+			b.eventDispatcher.Dispatch(events.OvertimeNumberChanged{
+				OldCount: b.gameState.overtimeCount,
 				NewCount: overtimeCount,
 			})
-			b.deps.gameState.overtimeCount = overtimeCount
+			b.gameState.overtimeCount = overtimeCount
 		})
 
 		firstUpdateOccurred := false
@@ -255,12 +239,12 @@ func (b stateBinder) bindGameRules() {
 			)
 
 			if winner != common.TeamUnassigned && winner != common.TeamSpectators {
-				winnerState = b.deps.gameState.Team(winner)
+				winnerState = b.gameState.Team(winner)
 				loserState = winnerState.Opponent
 			}
 
-			if !b.deps.disableMimicSource1GameEvents {
-				b.deps.gameState.lastRoundEndEvent = &events.RoundEnd{
+			if !b.disableMimicSource1GameEvents {
+				b.gameState.lastRoundEndEvent = &events.RoundEnd{
 					Reason:      reason,
 					Message:     message,
 					Winner:      winner,
@@ -269,13 +253,12 @@ func (b stateBinder) bindGameRules() {
 				}
 			}
 
-			b.deps.gameState.currentPlanter = nil
+			b.gameState.currentPlanter = nil
 		})
 
 		// TODO: future fields to use
 		// "m_bGameRestart"
 		// "m_MatchDevice"
-		// "m_bHasMatchStarted"
 		// "m_numBestOfMaps"
 		// "m_fWarmupPeriodEnd"
 		// "m_timeUntilNextPhaseStarts"
