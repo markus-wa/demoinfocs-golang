@@ -58,11 +58,11 @@ func newIdentityTestParser(t *testing.T) (*Parser, *identityEvents) {
 
 	evs := new(identityEvents)
 
-	On(p, func(e events.PlayerNameChange) { evs.nameChanges = append(evs.nameChanges, e) })
-	On(p, func(e events.PlayerConnect) { evs.connects = append(evs.connects, e) })
-	On(p, func(e events.PlayerDisconnected) { evs.disconnects = append(evs.disconnects, e) })
-	On(p, func(e events.PlayerInfo) { evs.infos = append(evs.infos, e) })
-	On(p, func(e events.StringTablePlayerUpdateApplied) { evs.stApplied = append(evs.stApplied, e) })
+	p.On(func(e events.PlayerNameChange) { evs.nameChanges = append(evs.nameChanges, e) })
+	p.On(func(e events.PlayerConnect) { evs.connects = append(evs.connects, e) })
+	p.On(func(e events.PlayerDisconnected) { evs.disconnects = append(evs.disconnects, e) })
+	p.On(func(e events.PlayerInfo) { evs.infos = append(evs.infos, e) })
+	p.On(func(e events.StringTablePlayerUpdateApplied) { evs.stApplied = append(evs.stApplied, e) })
 
 	return p, evs
 }

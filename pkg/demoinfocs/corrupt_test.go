@@ -161,7 +161,7 @@ func parse(t testing.TB, demo []byte) (frames int, err error) {
 	p := NewParser(bytes.NewReader(demo))
 	defer p.Close()
 
-	On(p, func(events.FrameDone) { frames++ })
+	p.On(func(events.FrameDone) { frames++ })
 
 	err = p.ParseToEnd(t.Context())
 
@@ -477,19 +477,19 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 		mu.Unlock()
 	}
 
-	On(p, func(any) { recordGoroutine() })
+	p.On(func(any) { recordGoroutine() })
 
-	On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		rec.frames++
 		rec.ticks = append(rec.ticks, p.GameState().IngameTick())
 	})
 
-	On(p, func(w events.ParserWarn) {
+	p.On(func(w events.ParserWarn) {
 		rec.warns = append(rec.warns, w)
 		rec.warnFrames = append(rec.warnFrames, p.CurrentFrame())
 	})
 
-	OnNetMessage(p, func(*msg.CDemoFullPacket) {
+	p.OnNetMessage(func(*msg.CDemoFullPacket) {
 		recordGoroutine()
 		rec.fullPacketsSeen++
 	})
@@ -673,8 +673,8 @@ func TestBrokenFullPacket_Race(t *testing.T) {
 
 	var shared []string
 
-	On(p, func(events.ParserWarn) { shared = append(shared, "warn") })
-	On(p, func(events.FrameDone) { shared = append(shared, "frame") })
+	p.On(func(events.ParserWarn) { shared = append(shared, "warn") })
+	p.On(func(events.FrameDone) { shared = append(shared, "frame") })
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.Len(t, shared, 50*5+1)
@@ -726,7 +726,7 @@ func TestStringTableHugeSizes(t *testing.T) {
 			p := newParser()
 
 			var warns []events.ParserWarn
-			On(p, func(e events.ParserWarn) { warns = append(warns, e) })
+			p.On(func(e events.ParserWarn) { warns = append(warns, e) })
 
 			w := new(stringTableWriter)
 			w.bit(true)  // increment
@@ -899,11 +899,11 @@ func asError(r any) error {
 // registerFuzzHandlers registers handlers for everything, so all events and net-messages are created and dispatched.
 // They mustn't fail (e.g. with require), that would be a handler panic.
 func registerFuzzHandlers(p *Parser) {
-	On(p, func(any) {})
-	OnNetMessage(p, func(proto.Message) {})
+	p.On(func(any) {})
+	p.OnNetMessage(func(proto.Message) {})
 
 	// Entity update handlers, which only run if a property is bound.
-	On(p, func(events.DataTablesParsed) {
+	p.On(func(events.DataTablesParsed) {
 		for _, sc := range p.ServerClasses().All() {
 			sc.OnEntityCreated(func(e *st.Entity) {
 				for _, prop := range e.Properties() {

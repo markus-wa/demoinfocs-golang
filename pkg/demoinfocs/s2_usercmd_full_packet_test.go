@@ -69,9 +69,9 @@ func parseUserCmdDemo(t *testing.T, mode option.UserCmdParsingMode, frames ...[]
 
 	var res userCmdParseResult
 
-	On(p, func(e events.UserCmd) { res.commands = append(res.commands, e) })
-	On(p, func(e events.PlayerButtonsStateUpdate) { res.buttonUpdates = append(res.buttonUpdates, e.ButtonsState) })
-	On(p, func(w events.ParserWarn) { res.warns = append(res.warns, w) })
+	p.On(func(e events.UserCmd) { res.commands = append(res.commands, e) })
+	p.On(func(e events.PlayerButtonsStateUpdate) { res.buttonUpdates = append(res.buttonUpdates, e.ButtonsState) })
+	p.On(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 
 	require.NoError(t, p.ParseToEnd(t.Context()))

@@ -34,7 +34,7 @@ func TestUserCmdWarningsReachEventHandlers(t *testing.T) {
 
 			var eventWarns, netMessageWarns []events.ParserWarn
 
-			On(p, func(w events.ParserWarn) { eventWarns = append(eventWarns, w) })
+			p.On(func(w events.ParserWarn) { eventWarns = append(eventWarns, w) })
 			p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { netMessageWarns = append(netMessageWarns, w) })
 
 			require.NoError(t, p.ParseToEnd(t.Context()))

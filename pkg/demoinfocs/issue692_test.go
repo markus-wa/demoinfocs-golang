@@ -58,13 +58,13 @@ func Test692ControllerNameIsAuthoritative(t *testing.T) {
 
 	var nameChanges []events.PlayerNameChange
 
-	demoinfocs.On(p, func(e events.PlayerNameChange) {
+	p.On(func(e events.PlayerNameChange) {
 		nameChanges = append(nameChanges, e)
 	})
 
 	steamNamesSeen := make(map[uint64]map[string]bool)
 
-	demoinfocs.On(p, func(e events.PlayerInfo) {
+	p.On(func(e events.PlayerInfo) {
 		if steamNamesSeen[e.Info.XUID] == nil {
 			steamNamesSeen[e.Info.XUID] = make(map[string]bool)
 		}
@@ -75,7 +75,7 @@ func Test692ControllerNameIsAuthoritative(t *testing.T) {
 	namesBySteamID := make(map[uint64]map[string]bool)
 	mismatches := 0
 
-	demoinfocs.On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().Playing() {
 			if pl.Entity == nil {
 				continue
@@ -126,7 +126,7 @@ func Test692NoDuplicatePlayerInPlaying(t *testing.T) {
 	seen := make(map[int]*common.Player)
 	last := -1
 
-	demoinfocs.On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		tick := p.GameState().IngameTick()
 		if tick == last {
 			return
@@ -176,13 +176,13 @@ func TestControllerSteamIDPlaceholderName(t *testing.T) {
 
 	var nameChanges []events.PlayerNameChange
 
-	demoinfocs.On(p, func(e events.PlayerNameChange) {
+	p.On(func(e events.PlayerNameChange) {
 		nameChanges = append(nameChanges, e)
 	})
 
 	placeholders := 0
 
-	demoinfocs.On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().All() {
 			if pl.IsBot || pl.Name != strconv.FormatUint(pl.SteamID64, 10) {
 				continue

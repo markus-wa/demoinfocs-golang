@@ -28,7 +28,7 @@ type Option func(*config.Config)
 
 // NetMessageCreator creates additional net-messages to be dispatched to net-message handlers.
 //
-// See also: AdditionalNetMessageCreators() & demoinfocs.OnNetMessage()
+// See also: AdditionalNetMessageCreators() & Parser.OnNetMessage()
 type NetMessageCreator = config.NetMessageCreator
 
 // UserCmdParsingMode controls how CSVCMsg_UserCommands messages are handled, see UserCmdParsing().

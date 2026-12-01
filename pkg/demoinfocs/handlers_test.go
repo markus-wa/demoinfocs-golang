@@ -15,7 +15,7 @@ func TestOn_DeliversUntilUnregistered(t *testing.T) {
 
 	var got []events.Kill
 
-	unregister := On(p, func(e events.Kill) {
+	unregister := p.On(func(e events.Kill) {
 		got = append(got, e)
 	})
 
@@ -34,8 +34,8 @@ func TestOn_InterfaceAndAny(t *testing.T) {
 		all        []any
 	)
 
-	On(p, func(e events.BombEventIf) { bombEvents = append(bombEvents, e) })
-	On(p, func(e any) { all = append(all, e) })
+	p.On(func(e events.BombEventIf) { bombEvents = append(bombEvents, e) })
+	p.On(func(e any) { all = append(all, e) })
 
 	p.eventDispatcher.Dispatch(events.BombPlanted{})
 	p.eventDispatcher.Dispatch(events.Kill{})
@@ -51,7 +51,7 @@ func TestOnNetMessage_DeliversUntilUnregistered(t *testing.T) {
 
 	var got []*msg.CNETMsg_Tick
 
-	unregister := OnNetMessage(p, func(m *msg.CNETMsg_Tick) {
+	unregister := p.OnNetMessage(func(m *msg.CNETMsg_Tick) {
 		got = append(got, m)
 	})
 
@@ -67,6 +67,6 @@ func TestOn_PointerEventPanics(t *testing.T) {
 	p := newParser()
 
 	assert.PanicsWithValue(t,
-		"demoinfocs.On: events are delivered by value, use func(events.Kill) instead of func(*events.Kill)",
-		func() { On(p, func(*events.Kill) {}) })
+		"Parser.On: events are delivered by value, use func(events.Kill) instead of func(*events.Kill)",
+		func() { p.On(func(*events.Kill) {}) })
 }

@@ -23,7 +23,7 @@ func main() {
 	defer p.Close()
 
 	// Register handler on round start to collect viewmodel settings
-	demoinfocs.On(p, func(e events.RoundStart) {
+	p.On(func(e events.RoundStart) {
 		fmt.Println("Player viewmodels:")
 
 		gs := p.GameState()

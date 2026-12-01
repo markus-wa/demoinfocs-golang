@@ -45,7 +45,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 	projectilesByUniqueID := make(map[common.UniqueID]*common.GrenadeProjectile)
 	uniqueIDsPerEvent := make(map[string]map[common.UniqueID]bool)
 
-	demoinfocs.On(p, func(e events.GrenadeEventIf) {
+	p.On(func(e events.GrenadeEventIf) {
 		base := e.Base()
 		name := fmt.Sprintf("%T", e)
 		counts[name]++
@@ -110,8 +110,8 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 		assert.Same(t, inf.Thrower(), proj.Thrower)
 	}
 
-	demoinfocs.On(p, func(e events.InfernoStart) { checkInfernoProjectile(e.Inferno, e.Projectile) })
-	demoinfocs.On(p, func(e events.InfernoExpired) { checkInfernoProjectile(e.Inferno, e.Projectile) })
+	p.On(func(e events.InfernoStart) { checkInfernoProjectile(e.Inferno, e.Projectile) })
+	p.On(func(e events.InfernoExpired) { checkInfernoProjectile(e.Inferno, e.Projectile) })
 
 	err := p.ParseToEnd(t.Context())
 	assert.NoError(t, err)

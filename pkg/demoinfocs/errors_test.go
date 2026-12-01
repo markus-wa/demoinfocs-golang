@@ -106,7 +106,7 @@ func TestHandlerPanic_EventHandler(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	demoinfocs.On(p, panickingEventHandler)
+	p.On(panickingEventHandler)
 
 	assertHandlerPanic(t, p, func() { _ = p.ParseToEnd(t.Context()) }, errUserBoom, "panickingEventHandler")
 }
@@ -116,7 +116,7 @@ func TestHandlerPanic_EventHandler_ParseNextFrame(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	demoinfocs.On(p, panickingEventHandler)
+	p.On(panickingEventHandler)
 
 	assertHandlerPanic(t, p, func() {
 		for {
@@ -140,7 +140,7 @@ func TestHandlerPanic_NetMessageHandler(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	demoinfocs.OnNetMessage(p, panickingNetMessageHandler)
+	p.OnNetMessage(panickingNetMessageHandler)
 
 	assertHandlerPanic(t, p, func() { _ = p.ParseToEnd(t.Context()) }, "net-message boom", "panickingNetMessageHandler")
 }
@@ -155,7 +155,7 @@ func TestHandlerPanic_PropertyOnUpdate(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	demoinfocs.On(p, func(events.DataTablesParsed) {
+	p.On(func(events.DataTablesParsed) {
 		p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(func(e *st.Entity) {
 			e.Property("m_iHealth").OnUpdate(panickingPropertyHandler)
 		})
@@ -176,7 +176,7 @@ func TestHandlerPanic_OnEntityCreated(t *testing.T) {
 	// also with IgnorePacketEntitiesPanic: the option only applies to decoding failures
 	for _, ignore := range []bool{false, true} {
 		p := newS2Parser(t, option.IgnorePacketEntitiesPanic(ignore))
-		demoinfocs.On(p, func(events.DataTablesParsed) {
+		p.On(func(events.DataTablesParsed) {
 			p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(panickingEntityCreatedHandler)
 		})
 
@@ -207,7 +207,7 @@ func TestHandlerPanic_ParserWarnQueuedFromParsingGoroutine(t *testing.T) {
 		t.Parallel()
 
 		p := demoinfocs.NewParser(bytes.NewReader(unknownDemoCommandDemo()))
-		demoinfocs.On(p, panickingParserWarnHandler)
+		p.On(panickingParserWarnHandler)
 
 		assertHandlerPanic(t, p, func() { _ = p.ParseToEnd(t.Context()) }, errUserBoom, "panickingParserWarnHandler")
 	})
@@ -216,7 +216,7 @@ func TestHandlerPanic_ParserWarnQueuedFromParsingGoroutine(t *testing.T) {
 		t.Parallel()
 
 		p := demoinfocs.NewParser(bytes.NewReader(unknownDemoCommandDemo()))
-		demoinfocs.On(p, panickingParserWarnHandler)
+		p.On(panickingParserWarnHandler)
 
 		assertHandlerPanic(t, p, func() { _, _ = p.ParseNextFrame() }, errUserBoom, "panickingParserWarnHandler")
 	})
@@ -229,7 +229,7 @@ func TestHandlerPanic_ParserWarnQueuedFromParsingGoroutine(t *testing.T) {
 
 		var warns []events.ParserWarn
 
-		demoinfocs.On(p, func(w events.ParserWarn) { warns = append(warns, w) })
+		p.On(func(w events.ParserWarn) { warns = append(warns, w) })
 
 		err := p.ParseToEnd(t.Context())
 		assert.ErrorIs(t, err, demoinfocs.ErrUnexpectedEndOfDemo)
@@ -305,7 +305,7 @@ func TestTruncatedDemo(t *testing.T) {
 		frames int
 	)
 
-	demoinfocs.On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		once.Do(func() { blockUntil(sr.done) })
 
 		frames++
@@ -347,7 +347,7 @@ func TestReadError(t *testing.T) {
 		t.Parallel()
 
 		p := newParser()
-		demoinfocs.On(p, func(events.RoundStart) {
+		p.On(func(events.RoundStart) {
 			panic(errBoom)
 		})
 
@@ -367,7 +367,7 @@ func TestPrecedence_PanicDuringDrainAfterReadError(t *testing.T) {
 
 	p := demoinfocs.NewParser(sr, option.MsgQueueBufferSize(1<<21))
 
-	demoinfocs.On(p, func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		blockUntil(sr.done)
 
 		panic(errUserBoom)
@@ -391,10 +391,10 @@ func TestPrecedence_CancelCauseOverDecodeError(t *testing.T) {
 
 	errStop := errors.New("stop")
 
-	demoinfocs.On(p, func(events.RoundStart) {
+	p.On(func(events.RoundStart) {
 		cancel(errStop)
 	})
-	demoinfocs.On(p, func(events.RoundStart) {
+	p.On(func(events.RoundStart) {
 		lookUpMissingProperty(p)
 	})
 
@@ -421,7 +421,7 @@ func TestHandlerPanic_InLibraryCode(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	demoinfocs.On(p, func(events.RoundStart) {
+	p.On(func(events.RoundStart) {
 		panicInLibraryCode(p)
 	})
 
@@ -471,7 +471,7 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 		p := newS2Parser(t)
 		defer p.Close()
 
-		demoinfocs.On(p, func(events.RoundStart) {
+		p.On(func(events.RoundStart) {
 			lookUpMissingProperty(p)
 		})
 
@@ -489,13 +489,13 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 
 			var packetEntitiesWarns atomic.Int64
 
-			demoinfocs.On(p, func(w events.ParserWarn) {
+			p.On(func(w events.ParserWarn) {
 				if w.Type == events.WarnTypePacketEntitiesPanic {
 					packetEntitiesWarns.Add(1)
 				}
 			})
 
-			demoinfocs.On(p, func(events.DataTablesParsed) {
+			p.On(func(events.DataTablesParsed) {
 				p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(func(e *st.Entity) {
 					e.PropertyValueMust("m_doesNotExist")
 				})
@@ -512,7 +512,7 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 func corruptPacketEntities(p *demoinfocs.Parser, nth int) {
 	var n int
 
-	demoinfocs.OnNetMessage(p, func(m *msg.CSVCMsg_PacketEntities) {
+	p.OnNetMessage(func(m *msg.CSVCMsg_PacketEntities) {
 		if !m.GetLegacyIsDelta() {
 			return
 		}
@@ -542,12 +542,12 @@ func TestPacketEntitiesDecodeError(t *testing.T) {
 			framesAfter atomic.Int64
 		)
 
-		demoinfocs.On(p, func(w events.ParserWarn) {
+		p.On(func(w events.ParserWarn) {
 			if w.Type == events.WarnTypePacketEntitiesPanic {
 				warns = append(warns, w)
 			}
 		})
-		demoinfocs.On(p, func(events.FrameDone) {
+		p.On(func(events.FrameDone) {
 			if len(warns) > 0 {
 				framesAfter.Add(1)
 			}

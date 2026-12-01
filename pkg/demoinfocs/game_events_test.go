@@ -24,7 +24,7 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 	p.gameState.ctState.Entity = stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2)))
 	eventOccurred := 0
 
-	On(p, func(e events.RoundEnd) {
+	p.On(func(e events.RoundEnd) {
 		eventOccurred++
 		assert.Equal(t, e, events.RoundEnd{
 			Winner:      common.TeamTerrorists,
@@ -324,7 +324,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 	p.gameState.infernoProjectiles[infernoID] = &common.GrenadeProjectile{WeaponInstance: molotov2}
 
 	var got []events.InfernoExpired
-	On(p, func(e events.InfernoExpired) {
+	p.On(func(e events.InfernoExpired) {
 		got = append(got, e)
 	})
 
@@ -362,11 +362,11 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 			expired   []int
 		)
 
-		On(p, func(e events.GrenadeProjectileDestroy) {
+		p.On(func(e events.GrenadeProjectileDestroy) {
 			assert.Empty(t, expired, "projectiles must be destroyed before infernos expire")
 			destroyed = append(destroyed, e.Projectile.Entity.ID())
 		})
-		On(p, func(e events.InfernoExpired) {
+		p.On(func(e events.InfernoExpired) {
 			expired = append(expired, e.Inferno.Entity.ID())
 		})
 
@@ -406,7 +406,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		}}
 
 		var expired []events.InfernoExpired
-		On(p, func(e events.InfernoExpired) {
+		p.On(func(e events.InfernoExpired) {
 			expired = append(expired, e)
 		})
 
@@ -517,7 +517,7 @@ func TestPlayerHurt_UnknownWeaponDefaultsToWorld(t *testing.T) {
 	p.currentFrame.Store(60)
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -534,7 +534,7 @@ func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T)
 	p.gameEventHandler.frameToBombExploded[p.CurrentFrame()] = true
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -550,7 +550,7 @@ func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 	p.currentFrame.Store(84)
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -587,7 +587,7 @@ func TestPlayerHurt_HealthDamageTakenIsHealthDrop(t *testing.T) {
 	victim := newPlayerWithPawnHealth(p, 42, 100)
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -612,7 +612,7 @@ func TestPlayerHurt_HealthDamageTakenFallsBackToDmgHealthWithoutTheHitPawn(t *te
 	victim := newPlayerWithPawnHealth(p, 42, 0)
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -644,7 +644,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 		Props: []stfake.Prop{stfake.P("m_iHealth", int32(30))}})
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -668,7 +668,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 	victim := newPlayerWithPawnHealth(p, 42, 50)
 
 	var got []events.PlayerHurt
-	On(p, func(e events.PlayerHurt) {
+	p.On(func(e events.PlayerHurt) {
 		got = append(got, e)
 	})
 
@@ -745,7 +745,7 @@ func TestEntityKilled_DispatchesOtherDeathForNonPlayerEntity(t *testing.T) {
 	p.gameState.entities[12] = inflictor
 
 	var got []events.OtherDeath
-	On(p, func(e events.OtherDeath) {
+	p.On(func(e events.OtherDeath) {
 		got = append(got, e)
 	})
 
@@ -771,7 +771,7 @@ func TestEntityKilled_SkipsPlayerPawns(t *testing.T) {
 		p.gameState.entities[5] = killed
 
 		var got []events.OtherDeath
-		On(p, func(e events.OtherDeath) {
+		p.On(func(e events.OtherDeath) {
 			got = append(got, e)
 		})
 
@@ -789,7 +789,7 @@ func TestEntityKilled_UnknownEntityIsSkipped(t *testing.T) {
 	p := NewParser(rand.Reader)
 
 	var got []events.OtherDeath
-	On(p, func(e events.OtherDeath) {
+	p.On(func(e events.OtherDeath) {
 		got = append(got, e)
 	})
 
@@ -820,7 +820,7 @@ func TestBombDropped_EntityIDFromEntindex(t *testing.T) {
 	p.disableMimicSource1GameEvents = true
 
 	var got []events.BombDropped
-	On(p, func(e events.BombDropped) {
+	p.On(func(e events.BombDropped) {
 		got = append(got, e)
 	})
 
@@ -840,7 +840,7 @@ func TestBombDropped_PlayerFromUserIDPawn(t *testing.T) {
 	pl := addFakeBombCarrier(p)
 
 	var got []events.BombDropped
-	On(p, func(e events.BombDropped) {
+	p.On(func(e events.BombDropped) {
 		got = append(got, e)
 	})
 
@@ -859,7 +859,7 @@ func TestBombPickup_PlayerFromUserIDPawn(t *testing.T) {
 	pl := addFakeBombCarrier(p)
 
 	var got []events.BombPickup
-	On(p, func(e events.BombPickup) {
+	p.On(func(e events.BombPickup) {
 		got = append(got, e)
 	})
 
@@ -887,7 +887,7 @@ func TestProcessInfernoFireOut_UndecodedFireProperties(t *testing.T) {
 	p.gameState.infernos[infernoID] = inf
 
 	var got []events.InfernoFireOut
-	On(p, func(e events.InfernoFireOut) {
+	p.On(func(e events.InfernoFireOut) {
 		got = append(got, e)
 	})
 

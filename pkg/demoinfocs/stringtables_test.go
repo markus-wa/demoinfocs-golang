@@ -125,7 +125,7 @@ func TestParseStringTable_EntryIndices(t *testing.T) {
 			p := newParser()
 
 			var warns []events.ParserWarn
-			On(p, func(e events.ParserWarn) { warns = append(warns, e) })
+			p.On(func(e events.ParserWarn) { warns = append(warns, e) })
 
 			w := new(stringTableWriter)
 			for _, e := range tc.entries {

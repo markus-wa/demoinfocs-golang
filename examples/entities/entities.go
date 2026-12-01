@@ -22,7 +22,7 @@ func main() {
 	p := demoinfocs.NewParser(f)
 	defer p.Close()
 
-	demoinfocs.On(p, func(events.DataTablesParsed) {
+	p.On(func(events.DataTablesParsed) {
 		p.ServerClasses().FindByName("CWeaponAWP").OnEntityCreated(func(ent *st.Entity) {
 			ent.Property("m_hOwnerEntity").OnUpdate(func(val st.PropertyValue) {
 				x := p.GameState().Participants().FindByHandle64(val.UInt64())

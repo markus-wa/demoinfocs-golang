@@ -41,7 +41,7 @@ func main() {
 		mapRadarImg image.Image
 	)
 
-	demoinfocs.OnNetMessage(p, func(msg *msg.CSVCMsg_ServerInfo) {
+	p.OnNetMessage(func(msg *msg.CSVCMsg_ServerInfo) {
 		// Get metadata for the map that the game was played on for coordinate translations
 		mapMetadata = ex.GetMapMetadata(msg.GetMapName())
 
@@ -52,7 +52,7 @@ func main() {
 	// Register handler for WeaponFire, triggered every time a shot is fired
 	var points []r2.Point
 
-	demoinfocs.On(p, func(e events.WeaponFire) {
+	p.On(func(e events.WeaponFire) {
 		// Translate positions from in-game coordinates to radar overview image pixels
 		x, y := mapMetadata.TranslateScale(e.Shooter.Position().X, e.Shooter.Position().Y)
 

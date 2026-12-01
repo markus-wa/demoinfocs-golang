@@ -31,7 +31,7 @@ func TestServerClasses_ObtainedBeforeParsingStayLive(t *testing.T) {
 
 	var pawnClass *st.ServerClass
 
-	demoinfocs.On(p, func(events.DataTablesParsed) {
+	p.On(func(events.DataTablesParsed) {
 		pawnClass = sc.FindByName("CCSPlayerPawn")
 	})
 

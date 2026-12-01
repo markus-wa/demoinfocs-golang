@@ -24,7 +24,7 @@ func (c *killCollector) handleKill(kill events.Kill) {
 func collectKills(ctx context.Context, p *demoinfocs.Parser) ([]events.Kill, error) {
 	var c killCollector
 
-	demoinfocs.On(p, c.handleKill)
+	p.On(c.handleKill)
 	err := p.ParseToEnd(ctx)
 
 	return c.kills, err

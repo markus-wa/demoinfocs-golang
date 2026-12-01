@@ -44,14 +44,14 @@ A Parser must be created with NewParser(); the zero value is not usable.
 Parser.ParseNextFrame() and Parser.ParseToEnd() can be used to parse the demo
 (the demo header is parsed automatically when parsing starts).
 
-Use On() to receive notifications about events and OnNetMessage() for net-messages.
+Use Parser.On() to receive notifications about events and Parser.OnNetMessage() for net-messages.
 
 Example (without error handling):
 
 	f, _ := os.Open("/path/to/demo.dem")
 	p := demoinfocs.NewParser(f)
 	defer p.Close()
-	demoinfocs.On(p, func(e events.BombExplode) {
+	p.On(func(e events.BombExplode) {
 		fmt.Printf("%c site went BOOM!\n", e.Site)
 	})
 	p.ParseToEnd(context.Background())
@@ -273,15 +273,15 @@ On panics if E is a pointer type, since such a handler would never be called.
 
 Example:
 
-	demoinfocs.On(p, func(e events.WeaponFired) {
+	p.On(func(e events.WeaponFired) {
 		fmt.Printf("%s fired their %s\n", e.Shooter.Name, e.Weapon)
 	})
 
 The returned function may be called from inside a handler; calling it more than once has no further effect.
 */
-func On[E any](p *Parser, h func(E)) (unregister func()) {
+func (p *Parser) On[E any](h func(E)) (unregister func()) {
 	if t := reflect.TypeFor[E](); t.Kind() == reflect.Pointer {
-		panic(fmt.Sprintf("demoinfocs.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
+		panic(fmt.Sprintf("Parser.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
 	}
 
 	id := p.eventDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
@@ -297,7 +297,7 @@ Custom net-messages can be added with option.AdditionalNetMessageCreators.
 
 See also: On
 */
-func OnNetMessage[M proto.Message](p *Parser, h func(M)) (unregister func()) {
+func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 	id := p.msgDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
 
 	return func() { p.msgDispatcher.UnregisterHandler(id) }

@@ -29,7 +29,7 @@ func ExampleParser() {
 	}
 
 	err := demoinfocs.ParseFile(context.Background(), "../../test/cs-demos/s2/s2.dem", func(p *demoinfocs.Parser) error {
-		demoinfocs.On(p, onKill)
+		p.On(onKill)
 
 		return nil
 	})

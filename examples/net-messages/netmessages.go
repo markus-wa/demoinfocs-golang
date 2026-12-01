@@ -29,7 +29,7 @@ func main() {
 	defer p.Close()
 
 	// Register handler for BSPDecal messages
-	demoinfocs.OnNetMessage(p, func(m *msg.CSVCMsg_BSPDecal) {
+	p.OnNetMessage(func(m *msg.CSVCMsg_BSPDecal) {
 		fmt.Printf("bullet decal at x=%f y=%f z=%f\n", m.Pos.GetX(), m.Pos.GetY(), m.Pos.GetZ())
 	})
 

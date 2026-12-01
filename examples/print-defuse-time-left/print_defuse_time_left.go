@@ -39,18 +39,18 @@ func main() {
 	round := 0
 	bombTimer := 40 * time.Second
 
-	demoinfocs.On(p, func(events.MatchStart) {
+	p.On(func(events.MatchStart) {
 		customBombTimer, err := p.GameState().Rules().BombTime()
 		if err == nil {
 			bombTimer = customBombTimer
 		}
 	})
 
-	demoinfocs.On(p, func(events.RoundStart) {
+	p.On(func(events.RoundStart) {
 		round++
 	})
 
-	demoinfocs.On(p, func(e events.BombPlanted) {
+	p.On(func(e events.BombPlanted) {
 		lastPlant = &Plant{
 			time:   p.CurrentTime(),
 			round:  round,
@@ -59,7 +59,7 @@ func main() {
 		}
 	})
 
-	demoinfocs.On(p, func(e events.BombDefused) {
+	p.On(func(e events.BombDefused) {
 		if lastPlant == nil {
 			fmt.Fprintf(os.Stderr, "Internal error, defuse event before any plant event at round %d\n", round)
 			return

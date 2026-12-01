@@ -26,10 +26,10 @@ func TestUniqueID_Deterministic(t *testing.T) {
 
 		var ids []common.UniqueID
 
-		demoinfocs.On(p, func(e events.WeaponFire) { ids = append(ids, e.Weapon.UniqueID()) })
-		demoinfocs.On(p, func(e events.ItemPickup) { ids = append(ids, e.Weapon.UniqueID()) })
-		demoinfocs.On(p, func(e events.GrenadeProjectileThrow) { ids = append(ids, e.Projectile.UniqueID()) })
-		demoinfocs.On(p, func(e events.InfernoStart) { ids = append(ids, e.Inferno.UniqueID()) })
+		p.On(func(e events.WeaponFire) { ids = append(ids, e.Weapon.UniqueID()) })
+		p.On(func(e events.ItemPickup) { ids = append(ids, e.Weapon.UniqueID()) })
+		p.On(func(e events.GrenadeProjectileThrow) { ids = append(ids, e.Projectile.UniqueID()) })
+		p.On(func(e events.InfernoStart) { ids = append(ids, e.Inferno.UniqueID()) })
 
 		assert.NoError(t, p.ParseToEnd(t.Context()))
 
