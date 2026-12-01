@@ -67,7 +67,7 @@ func TestRegisterInternal_PanicIsDecodeError(t *testing.T) {
 func TestRegisterInternal_NestedUserPanic(t *testing.T) {
 	p := newInternalHandlerTestParser(t)
 
-	p.RegisterEventHandler(func(internalHandlerTestEvent) {
+	p.On(func(internalHandlerTestEvent) {
 		panic("user boom")
 	})
 
@@ -110,7 +110,7 @@ func TestRegisterInternal_PropertyNotFoundInUserHandler(t *testing.T) {
 
 	pnf := &st.PropertyNotFoundError{Name: "m_x"}
 
-	p.RegisterEventHandler(func(internalHandlerTestEvent) {
+	p.On(func(internalHandlerTestEvent) {
 		panic(pnf)
 	})
 

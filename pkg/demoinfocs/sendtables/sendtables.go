@@ -14,7 +14,6 @@ import (
 type PropertyValueType int
 
 // Possible types of property values.
-// See Property.Bind()
 const (
 	ValTypeInt PropertyValueType = iota
 	ValTypeFloat32

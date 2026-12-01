@@ -1431,7 +1431,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	wepType := common.EquipmentIndexMapping[itemIndex]
 
 	if wepType == common.EqUnknown {
-		// Dispatch on the event dispatcher (the one RegisterEventHandler binds to) so consumers can
+		// Dispatch on the event dispatcher (the one On binds to) so consumers can
 		// actually receive and filter this warning, rather than the msg dispatcher.
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: fmt.Sprintf("unknown equipment with index %d", itemIndex),

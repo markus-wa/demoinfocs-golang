@@ -54,7 +54,7 @@ func main() {
 		mapRadarImg image.Image
 	)
 
-	p.RegisterNetMessageHandler(func(msg *msg.CSVCMsg_ServerInfo) {
+	p.OnNetMessage(func(msg *msg.CSVCMsg_ServerInfo) {
 		// Get metadata for the map that the game was played on for coordinate translations
 		curMap = ex.GetMapMetadata(msg.GetMapName())
 
@@ -64,7 +64,7 @@ func main() {
 
 	nadeTrajectories := make(map[common.UniqueID]*nadePath) // Trajectories of all destroyed nades
 
-	p.RegisterEventHandler(func(e events.GrenadeProjectileDestroy) {
+	p.On(func(e events.GrenadeProjectileDestroy) {
 		id := e.Projectile.UniqueID()
 
 		// Sometimes the thrower is nil, in that case we want the team to be unassigned (which is the default value)
@@ -85,7 +85,7 @@ func main() {
 
 	var infernos []*common.Inferno
 
-	p.RegisterEventHandler(func(e events.InfernoExpired) {
+	p.On(func(e events.InfernoExpired) {
 		infernos = append(infernos, e.Inferno)
 	})
 
@@ -95,7 +95,7 @@ func main() {
 		round                        = 0
 	)
 
-	p.RegisterEventHandler(func(start events.RoundEnd) {
+	p.On(func(start events.RoundEnd) {
 		// We only want the data from the first 5 rounds so the image is not too cluttered
 		// This is a very cheap way to do it. Won't work with demos that have match-restarts etc.
 		if round == 5 {

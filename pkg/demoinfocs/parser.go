@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"sync/atomic"
 	"time"
 
 	"github.com/golang/geo/r3"
 	dp "github.com/markus-wa/godispatch"
+	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
@@ -42,14 +44,14 @@ A Parser must be created with NewParser(); the zero value is not usable.
 Parser.ParseNextFrame() and Parser.ParseToEnd() can be used to parse the demo
 (the demo header is parsed automatically when parsing starts).
 
-Use Parser.RegisterEventHandler() to receive notifications about events.
+Use Parser.On() to receive notifications about events and Parser.OnNetMessage() for net-messages.
 
 Example (without error handling):
 
 	f, _ := os.Open("/path/to/demo.dem")
 	p := demoinfocs.NewParser(f)
 	defer p.Close()
-	p.RegisterEventHandler(func(e events.BombExplode) {
+	p.On(func(e events.BombExplode) {
 		fmt.Printf("%c site went BOOM!\n", e.Site)
 	})
 	p.ParseToEnd(context.Background())
@@ -65,9 +67,8 @@ so they can share state without synchronization. GameState() and the objects it 
 inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
 e.g. to show the progress in a UI.
 
-Code that depends on a Parser can be unit-tested by declaring a small interface with just the
-methods it uses (e.g. RegisterEventHandler and ParseToEnd) and passing a fake in tests,
-see examples/mocking.
+Handlers are plain functions, so the logic that reacts to events can be unit-tested by calling
+the handlers directly, without a Parser, see examples/mocking.
 */
 type Parser struct {
 	// Important fields
@@ -264,52 +265,42 @@ func (p *Parser) FrameCount() int {
 }
 
 /*
-RegisterEventHandler registers a handler for game events.
+On registers a handler for game events of type E and returns a function that removes it again.
 
-The handler must be of type func(<EventType>) where EventType is the kind of event to be handled.
-To catch all events func(any) can be used.
+Events are delivered by value: E is an event type from package events (e.g. events.Kill),
+an interface that event types implement (e.g. events.BombEventIf) or any for all events.
+On panics if E is a pointer type, since such a handler would never be called.
 
 Example:
 
-	parser.RegisterEventHandler(func(e events.WeaponFired) {
-		fmt.Printf("%s fired his %s\n", e.Shooter.Name, e.Weapon.Type)
+	p.On(func(e events.WeaponFired) {
+		fmt.Printf("%s fired their %s\n", e.Shooter.Name, e.Weapon)
 	})
 
-Parameter handler has to be of type any because Go generics only work on functions, not methods.
-
-Returns an identifier with which the handler can be removed via UnregisterEventHandler().
+The returned function may be called from inside a handler; calling it more than once has no further effect.
 */
-func (p *Parser) RegisterEventHandler(handler any) dp.HandlerIdentifier {
-	return p.eventDispatcher.RegisterHandler(handler) //nolint:forbidigo // public API, registers user handlers
-}
+func (p *Parser) On[E any](h func(E)) (unregister func()) {
+	if t := reflect.TypeFor[E](); t.Kind() == reflect.Pointer {
+		panic(fmt.Sprintf("Parser.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
+	}
 
-// UnregisterEventHandler removes a game event handler via identifier.
-//
-// The identifier is returned at registration by RegisterEventHandler().
-func (p *Parser) UnregisterEventHandler(identifier dp.HandlerIdentifier) {
-	p.eventDispatcher.UnregisterHandler(identifier)
+	id := p.eventDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
+
+	return func() { p.eventDispatcher.UnregisterHandler(id) }
 }
 
 /*
-RegisterNetMessageHandler registers a handler for net-messages.
+OnNetMessage registers a handler for net-messages of type M and returns a function that removes it again.
 
-The handler must be of type func(*<MessageType>) where MessageType is the kind of net-message to be handled.
+Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
+Custom net-messages can be added with option.AdditionalNetMessageCreators.
 
-Parameter handler has to be of type any because Go generics only work on functions, not methods.
-
-Returns an identifier with which the handler can be removed via UnregisterNetMessageHandler().
-
-See also: RegisterEventHandler()
+See also: On
 */
-func (p *Parser) RegisterNetMessageHandler(handler any) dp.HandlerIdentifier {
-	return p.msgDispatcher.RegisterHandler(handler) //nolint:forbidigo // public API, registers user handlers
-}
+func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
+	id := p.msgDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
 
-// UnregisterNetMessageHandler removes a net-message handler via identifier.
-//
-// The identifier is returned at registration by RegisterNetMessageHandler().
-func (p *Parser) UnregisterNetMessageHandler(identifier dp.HandlerIdentifier) {
-	p.msgDispatcher.UnregisterHandler(identifier)
+	return func() { p.msgDispatcher.UnregisterHandler(id) }
 }
 
 // Close closes any open resources used by the Parser (go routines, file handles).

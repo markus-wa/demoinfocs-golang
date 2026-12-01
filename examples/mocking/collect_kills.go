@@ -3,23 +3,26 @@ package mocking
 import (
 	"context"
 
-	dp "github.com/markus-wa/godispatch"
-
+	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
-// parser is the subset of *demoinfocs.Parser that collectKills needs.
-// Declaring it here (on the consumer side) lets tests pass a fake instead of a real parser.
-type parser interface {
-	RegisterEventHandler(handler any) dp.HandlerIdentifier
-	ParseToEnd(ctx context.Context) error
+// killCollector holds the logic that reacts to events.
+// Its handler is a plain method, so tests can call it directly without a parser.
+type killCollector struct {
+	kills []events.Kill
 }
 
-func collectKills(ctx context.Context, p parser) (kills []events.Kill, err error) {
-	p.RegisterEventHandler(func(kill events.Kill) {
-		kills = append(kills, kill)
-	})
-	err = p.ParseToEnd(ctx)
+func (c *killCollector) handleKill(kill events.Kill) {
+	c.kills = append(c.kills, kill)
+}
 
-	return
+// collectKills only wires the collector to the parser.
+func collectKills(ctx context.Context, p *demoinfocs.Parser) ([]events.Kill, error) {
+	var c killCollector
+
+	p.On(c.handleKill)
+	err := p.ParseToEnd(ctx)
+
+	return c.kills, err
 }

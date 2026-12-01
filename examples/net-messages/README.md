@@ -50,14 +50,14 @@ p := dem.NewParser(f, option.AdditionalNetMessageCreators(map[int]option.NetMess
 
 ## Registering net-message handlers
 
-To register a handler for net-messages `Parser.RegisterNetMessageHandler()` can be used.
+To register a handler for net-messages `Parser.OnNetMessage()` can be used. Net-messages are delivered by pointer.
 
-When using `Parser.ParseToEnd()` net-messages and events are dispatched asynchronously. To get around this you can use `Parser.ParseNextFrame()` instead.
+Net-message and event handlers run one after another on the goroutine that calls `Parser.ParseToEnd()` or `Parser.ParseNextFrame()`.
 
 Example:
 
 ```go
-p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_BSPDecal) {
+p.OnNetMessage(func(m *msg.CSVCMsg_BSPDecal) {
 	fmt.Printf("bullet decal at x=%f y=%f z=%f\n", m.Pos.X, m.Pos.Y, m.Pos.Z)
 })
 ```

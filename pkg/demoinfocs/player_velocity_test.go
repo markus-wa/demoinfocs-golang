@@ -40,7 +40,7 @@ func TestPlayerVelocity_PositionDeltaFallback(t *testing.T) {
 		last   = map[int]sample{}
 	)
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		tick := p.GameState().IngameTick()
 
 		for _, pl := range p.GameState().Participants().Playing() {
@@ -118,13 +118,13 @@ func TestPlayerVelocity_LazyPositionTracking(t *testing.T) {
 		moving       int
 	)
 
-	p.RegisterEventHandler(func(w events.ParserWarn) {
+	p.On(func(w events.ParserWarn) {
 		if w.Type == events.WarnTypeVelocityTrackingStartedLazily {
 			lazyWarnings++
 		}
 	})
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().Playing() {
 			if !pl.IsAlive() {
 				continue
@@ -171,13 +171,13 @@ func TestPlayerVelocity_DuringSnapshot(t *testing.T) {
 		diffs                  []float64 // to the velocity at the end of the frame
 	)
 
-	p.RegisterEventHandler(func(e events.WeaponFire) {
+	p.On(func(e events.WeaponFire) {
 		if e.Shooter != nil && e.Shooter.IsAlive() {
 			shots = append(shots, shot{shooter: e.Shooter, velocity: e.Shooter.Velocity()})
 		}
 	})
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		for _, s := range shots {
 			atFrameEnd := s.shooter.Velocity()
 

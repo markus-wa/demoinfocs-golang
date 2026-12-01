@@ -224,7 +224,7 @@ func TestUserCmdDispatchedCommandsAreNotModified(t *testing.T) {
 
 	var dispatched, snapshots []*msg.CSGOUserCmdPB
 
-	p.RegisterEventHandler(func(e events.UserCmd) {
+	p.On(func(e events.UserCmd) {
 		dispatched = append(dispatched, e.Command)
 		snapshots = append(snapshots, proto.Clone(e.Command).(*msg.CSGOUserCmdPB))
 	})

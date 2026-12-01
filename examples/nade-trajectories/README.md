@@ -18,11 +18,11 @@ This will create a JPEG with grenade trajectories of the first five rounds. The 
 Grenade events like `HeExplode`, `FlashExplode` or `SmokeStart` reference the projectile they're about via `GrenadeEvent.Projectile`, so you can link a throw to its effect:
 
 ```go
-p.RegisterEventHandler(func(e events.GrenadeProjectileThrow) {
+p.On(func(e events.GrenadeProjectileThrow) {
 	fmt.Println("thrown", e.Projectile.UniqueID())
 })
 
-p.RegisterEventHandler(func(e events.GrenadeEventIf) {
+p.On(func(e events.GrenadeEventIf) {
 	// nil if the projectile couldn't be resolved, see GrenadeEvent.Projectile
 	if proj := e.Base().Projectile; proj != nil {
 		fmt.Printf("%T %s\n", e, proj.UniqueID())

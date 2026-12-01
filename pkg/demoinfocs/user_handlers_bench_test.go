@@ -29,7 +29,7 @@ func BenchmarkUserPropertyHandlers(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		p := demoinfocs.NewParser(bytes.NewReader(d))
 
-		p.RegisterEventHandler(func(events.DataTablesParsed) {
+		p.On(func(events.DataTablesParsed) {
 			p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(func(e *st.Entity) {
 				for _, prop := range e.Properties() {
 					prop.OnUpdate(func(st.PropertyValue) {

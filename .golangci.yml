@@ -49,10 +49,10 @@ linters:
         - pattern: ^dispatch\.Dispatcher\.RegisterHandler$
           pkg: ^github\.com/markus-wa/godispatch$
           msg: handlers registered this way are treated as user code, use registerInternal() for the parser's own net-message handlers
-        - pattern: ^demoinfocs\.Parser\.Register(NetMessage|Event)Handler$
+        - pattern: ^demoinfocs\.Parser\.On(NetMessage)?$
           pkg: ^github\.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs$
           msg: public API for user handlers, use registerInternal() for the parser's own handlers
-        - pattern: ^sendtables\.(Property\.(OnUpdate|Bind)|Entity\.(BindProperty|OnDestroy|OnCreateFinished|OnUpdateFinished|OnPositionUpdate)|ServerClass\.OnEntityCreated)$
+        - pattern: ^sendtables\.(Property\.OnUpdate|Entity\.(OnDestroy|OnCreateFinished|OnUpdateFinished|OnPositionUpdate)|ServerClass\.OnEntityCreated)$
           pkg: ^github\.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables$
           msg: public API for user callbacks, use the st* helpers of package demoinfocs for the parser's own callbacks
     gosec:

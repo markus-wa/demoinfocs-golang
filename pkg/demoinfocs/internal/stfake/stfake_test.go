@@ -151,47 +151,6 @@ func TestUpdateUnfinished(t *testing.T) {
 	assert.Equal(t, []string{"m_a=1"}, log)
 }
 
-func TestBind(t *testing.T) {
-	e := stfake.NewEntity(1,
-		stfake.P("m_int", int32(0)),
-		stfake.P("m_bool", false),
-		stfake.P("m_float", float32(0)),
-		stfake.P("m_string", ""),
-		stfake.P("m_vec", [3]float32{}),
-	)
-
-	var (
-		i   int
-		b   bool
-		f   float32
-		f64 float64
-		s   string
-		vec r3.Vector
-	)
-
-	e.BindProperty("m_int", &i, st.ValTypeInt)
-	e.Property("m_bool").Bind(&b, st.ValTypeBoolInt)
-	e.BindProperty("m_float", &f, st.ValTypeFloat32)
-	e.BindProperty("m_float", &f64, st.ValTypeFloat64)
-	e.BindProperty("m_string", &s, st.ValTypeString)
-	e.BindProperty("m_vec", &vec, st.ValTypeVector)
-
-	stfake.Update(e,
-		stfake.P("m_int", int32(5)),
-		stfake.P("m_bool", true),
-		stfake.P("m_float", float32(2.5)),
-		stfake.P("m_string", "x"),
-		stfake.P("m_vec", [3]float32{1, 2, 3}),
-	)
-
-	assert.Equal(t, 5, i)
-	assert.True(t, b)
-	assert.Equal(t, float32(2.5), f)
-	assert.Equal(t, 2.5, f64)
-	assert.Equal(t, "x", s)
-	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, vec)
-}
-
 func TestCreate_Order(t *testing.T) {
 	p := stfake.NewParser("CFoo", "CBar")
 

@@ -288,7 +288,7 @@ func TestPrecedence_DecodeErrorOverLaterCancel(t *testing.T) {
 
 	// Called on the message-handling goroutine for the first frame,
 	// it blocks until the parsing goroutine recorded the error of the last frame and is draining the queue.
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		deadline := time.Now().Add(10 * time.Second)
 
 		for errorOf(&p.abort) == nil && time.Now().Before(deadline) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -178,4 +179,37 @@ func BenchmarkPropertyValue(b *testing.B) {
 	if sink.Any != int32(n/2) {
 		b.Fatalf("read %v, want %d", sink.Any, n/2)
 	}
+}
+
+// bind converts the property value to each PropertyValueType's Go type.
+func TestBind(t *testing.T) {
+	t.Parallel()
+
+	names := []string{"m_int", "m_bool", "m_float", "m_string", "m_vec"}
+	e := newSyntheticEntity(nil, "CTest", 1, 1, names, []any{int32(0), false, float32(0), "", [3]float32{}})
+
+	var (
+		i   int
+		b   bool
+		f   float32
+		f64 float64
+		s   string
+		vec r3.Vector
+	)
+
+	e.bindProperty("m_int", &i, ValTypeInt)
+	e.bindProperty("m_bool", &b, ValTypeBoolInt)
+	e.bindProperty("m_float", &f, ValTypeFloat32)
+	e.bindProperty("m_float", &f64, ValTypeFloat64)
+	e.bindProperty("m_string", &s, ValTypeString)
+	e.bindProperty("m_vec", &vec, ValTypeVector)
+
+	syntheticSet(e, nil, names, []any{int32(5), true, float32(2.5), "x", [3]float32{1, 2, 3}}, true, false)
+
+	assert.Equal(t, 5, i)
+	assert.True(t, b)
+	assert.Equal(t, float32(2.5), f)
+	assert.Equal(t, 2.5, f64)
+	assert.Equal(t, "x", s)
+	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, vec)
 }

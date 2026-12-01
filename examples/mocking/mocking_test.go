@@ -1,12 +1,10 @@
 package mocking
 
 import (
-	"context"
 	"errors"
-	"reflect"
 	"testing"
+	"testing/iotest"
 
-	dp "github.com/markus-wa/godispatch"
 	assert "github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
@@ -14,50 +12,18 @@ import (
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
-// The real parser must satisfy the interface, otherwise collectKills couldn't be used with it.
-var _ parser = (*demoinfocs.Parser)(nil)
-
-// fakeParser is a hand-written fake for the parser interface.
-// ParseToEnd dispatches events to the registered handlers and then returns err.
-type fakeParser struct {
-	events   []any
-	err      error
-	handlers []any
-}
-
-func (p *fakeParser) RegisterEventHandler(handler any) dp.HandlerIdentifier {
-	p.handlers = append(p.handlers, handler)
-	id := len(p.handlers)
-
-	return &id
-}
-
-func (p *fakeParser) ParseToEnd(context.Context) error {
-	for _, e := range p.events {
-		for _, h := range p.handlers {
-			hv := reflect.ValueOf(h)
-			if ev := reflect.ValueOf(e); ev.Type().AssignableTo(hv.Type().In(0)) {
-				hv.Call([]reflect.Value{ev})
-			}
-		}
-	}
-
-	return p.err
-}
-
-func TestCollectKills(t *testing.T) {
+func TestKillCollector(t *testing.T) {
 	kill1 := kill(common.EqAK47)
 	kill2 := kill(common.EqScout)
 	kill3 := kill(common.EqAUG)
-	p := &fakeParser{
-		events: []any{kill1, events.RoundEnd{}, kill2, kill3},
-	}
 
-	actual, err := collectKills(t.Context(), p)
+	var c killCollector
 
-	assert.NoError(t, err)
-	expected := []events.Kill{kill1, kill2, kill3}
-	assert.Equal(t, expected, actual)
+	c.handleKill(kill1)
+	c.handleKill(kill2)
+	c.handleKill(kill3)
+
+	assert.Equal(t, []events.Kill{kill1, kill2, kill3}, c.kills)
 }
 
 func kill(wep common.EquipmentType) events.Kill {
@@ -72,10 +38,10 @@ func kill(wep common.EquipmentType) events.Kill {
 
 func TestCollectKillsError(t *testing.T) {
 	expectedErr := errors.New("test error")
-	p := &fakeParser{err: expectedErr}
+	p := demoinfocs.NewParser(iotest.ErrReader(expectedErr))
 
 	kills, actualErr := collectKills(t.Context(), p)
 
 	assert.Nil(t, kills)
-	assert.Equal(t, expectedErr, actualErr)
+	assert.ErrorIs(t, actualErr, expectedErr)
 }

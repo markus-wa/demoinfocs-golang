@@ -20,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	dispatch "github.com/markus-wa/godispatch"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,13 +72,13 @@ func TestDemoInfoCs(t *testing.T) {
 	)
 
 	var actual bytes.Buffer
-	p.RegisterEventHandler(func(e any) {
+	p.On(func(e any) {
 		fmt.Fprintf(&actual, "%#v\n", e)
 	})
 
 	t.Log("Registering handlers")
 	gs := p.GameState()
-	p.RegisterEventHandler(func(e events.RoundEnd) {
+	p.On(func(e events.RoundEnd) {
 		var (
 			winner, loser *common.TeamState
 			winnerSide    string
@@ -117,42 +116,42 @@ func TestDemoInfoCs(t *testing.T) {
 	})
 
 	// bomb planting checks
-	p.RegisterEventHandler(func(begin events.BombPlantBegin) {
+	p.On(func(begin events.BombPlantBegin) {
 		assertions.True(begin.Player.IsPlanting, "Player started planting but IsPlanting is false")
 	})
-	p.RegisterEventHandler(func(abort events.BombPlantAborted) {
+	p.On(func(abort events.BombPlantAborted) {
 		assertions.False(abort.Player.IsPlanting, "Player aborted planting but IsPlanting is true")
 	})
-	p.RegisterEventHandler(func(planted events.BombPlanted) {
+	p.On(func(planted events.BombPlanted) {
 		assertions.False(planted.Player.IsPlanting, "Player finished planting but IsPlanting is true")
 	})
 
 	// airborne checks
 	// we don't check RoundStart or RoundFreezetimeEnd since players may spawn airborne
-	p.RegisterEventHandler(func(plantBegin events.BombPlantBegin) {
+	p.On(func(plantBegin events.BombPlantBegin) {
 		assertions.False(plantBegin.Player.IsAirborne(), "Player can't be airborne during plant")
 	})
 
 	// reload checks
-	p.RegisterEventHandler(func(reload events.WeaponReload) {
+	p.On(func(reload events.WeaponReload) {
 		assertions.True(reload.Player.IsReloading, "Player started reloading but IsReloading is false")
 	})
 
-	p.RegisterEventHandler(func(start events.RoundFreezetimeEnd) {
+	p.On(func(start events.RoundFreezetimeEnd) {
 		for _, pl := range p.GameState().Participants().All() {
 			assertions.False(pl.IsReloading, "Player can't be reloading at the start of the round")
 		}
 	})
 
 	// PlayerFlashed checks
-	p.RegisterEventHandler(func(flashed events.PlayerFlashed) {
+	p.On(func(flashed events.PlayerFlashed) {
 		if flashed.Projectile.Owner != flashed.Attacker {
 			t.Errorf("PlayerFlashed projectile.Owner != Attacker. tick=%d, owner=%s, attacker=%s\n", p.GameState().IngameTick(), flashed.Projectile.Owner, flashed.Attacker)
 		}
 	})
 
 	// Check some things at match start
-	p.RegisterEventHandler(func(events.MatchStart) {
+	p.On(func(events.MatchStart) {
 		participants := gs.Participants()
 		all := participants.All()
 		players := participants.Playing()
@@ -167,7 +166,7 @@ func TestDemoInfoCs(t *testing.T) {
 	})
 
 	// Regression test for grenade projectiles not being deleted at the end of the round (issue #42)
-	p.RegisterEventHandler(func(start events.RoundStart) {
+	p.On(func(start events.RoundStart) {
 		assertions.Len(p.GameState().GrenadeProjectiles(), 0, "expected 0 GrenadeProjectiles at the start of the round")
 		assertions.Len(p.GameState().Infernos(), 0, "expected 0 Infernos at the start of the round")
 
@@ -177,10 +176,10 @@ func TestDemoInfoCs(t *testing.T) {
 	})
 
 	// Net-message stuff
-	var netTickHandlerID dispatch.HandlerIdentifier
-	netTickHandlerID = p.RegisterNetMessageHandler(func(tick *msg.CNETMsg_Tick) {
+	var unregisterNetTick func()
+	unregisterNetTick = p.OnNetMessage(func(tick *msg.CNETMsg_Tick) {
 		t.Log("Net-message tick handled, unregistering - tick:", tick.Tick)
-		p.UnregisterNetMessageHandler(netTickHandlerID)
+		unregisterNetTick()
 	})
 
 	ts := time.Now()
@@ -219,7 +218,7 @@ func TestS2(t *testing.T) {
 	p := demoinfocs.NewParser(f, option.MsgQueueBufferSize(0))
 
 	if *update {
-		p.RegisterNetMessageHandler(func(gel *msg.CMsgSource1LegacyGameEventList) {
+		p.OnNetMessage(func(gel *msg.CMsgSource1LegacyGameEventList) {
 			lo.Must0(os.WriteFile("event-list-dump/s2_CMsgSource1LegacyGameEventList.pb.bin", lo.Must(proto.Marshal(gel)), 0600))
 		})
 	}
@@ -269,8 +268,8 @@ func TestParseToEnd_Cancel(t *testing.T) {
 		maxTicks = 100
 	)
 
-	// no UnregisterEventHandler(): cancelling must stop the FrameDone events by itself
-	p.RegisterEventHandler(func(events.FrameDone) {
+	// no unregister(): cancelling must stop the FrameDone events by itself
+	p.On(func(events.FrameDone) {
 		tix++
 		if tix == maxTicks {
 			cancel()
@@ -300,7 +299,7 @@ func TestParseToEnd_MultiCancel(t *testing.T) {
 
 	tix := 0
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		tix++
 
 		cancel()
@@ -348,8 +347,8 @@ func TestParseToEnd_ContextAlreadyDone(t *testing.T) {
 				nMsgs   int
 			)
 
-			p.RegisterEventHandler(func(any) { nEvents++ })
-			p.RegisterNetMessageHandler(func(any) { nMsgs++ })
+			p.On(func(any) { nEvents++ })
+			p.OnNetMessage(func(proto.Message) { nMsgs++ })
 
 			err := p.ParseToEnd(tc.ctx)
 			assert.ErrorIs(t, err, tc.err)
@@ -376,7 +375,7 @@ func TestParseToEnd_CancelCause(t *testing.T) {
 
 	errStop := errors.New("stop")
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		cancel(errStop)
 	})
 
@@ -406,10 +405,10 @@ func TestParseToEnd_CancelFromOtherGoroutine(t *testing.T) {
 		once        sync.Once
 	)
 
-	p.RegisterEventHandler(func(any) {
+	p.On(func(any) {
 		nEvents.Add(1)
 	})
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		once.Do(func() { close(startCancel) })
 	})
 
@@ -466,7 +465,7 @@ func TestParseToEnd_CancelDuringQueueDrain(t *testing.T) {
 
 	var once sync.Once
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		once.Do(func() {
 			select {
 			case <-rs.done:
@@ -567,7 +566,7 @@ func testDemoSet(t *testing.T, path string) {
 
 				p := demoinfocs.NewParser(f)
 
-				p.RegisterEventHandler(func(warn events.ParserWarn) {
+				p.On(func(warn events.ParserWarn) {
 					switch warn.Type {
 					case events.WarnTypeTeamSwapPlayerNil:
 						t.Log("expected known issue with team swaps occurred:", warn.Message)
@@ -638,10 +637,10 @@ func TestRoundEndDestroyOrder_Deterministic(t *testing.T) {
 
 		var order []string
 
-		p.RegisterEventHandler(func(e events.GrenadeProjectileDestroy) {
+		p.On(func(e events.GrenadeProjectileDestroy) {
 			order = append(order, fmt.Sprintf("%d destroy %d", p.GameState().IngameTick(), e.Projectile.Entity.ID()))
 		})
-		p.RegisterEventHandler(func(e events.InfernoExpired) {
+		p.On(func(e events.InfernoExpired) {
 			order = append(order, fmt.Sprintf("%d expired %d", p.GameState().IngameTick(), e.Inferno.Entity.ID()))
 		})
 
@@ -689,7 +688,7 @@ func TestGrenadeProjectileWeaponInstance(t *testing.T) {
 
 			throwsChecked := 0
 
-			p.RegisterEventHandler(func(e events.GrenadeProjectileThrow) {
+			p.On(func(e events.GrenadeProjectileThrow) {
 				throwsChecked++
 
 				wep := e.Projectile.WeaponInstance
@@ -731,7 +730,7 @@ func TestPolymorphicGameModeRules(t *testing.T) {
 
 	var activated bool
 
-	p.RegisterEventHandler(func(e events.RoundStart) {
+	p.On(func(e events.RoundStart) {
 		entity := p.GameState().Rules().Entity()
 		if entity == nil {
 			return
@@ -779,7 +778,7 @@ func TestPolymorphicGameModeRulesDeathmatch(t *testing.T) {
 
 	var checked bool
 
-	p.RegisterEventHandler(func(e events.RoundStart) {
+	p.On(func(e events.RoundStart) {
 		if checked {
 			return
 		}

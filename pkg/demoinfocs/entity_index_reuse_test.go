@@ -44,7 +44,7 @@ func testEntityIndexReuseNewEquipment(t *testing.T, demPath string) {
 	equipmentByEntity := map[entityKey]*common.Equipment{}
 	entitiesByEquipment := map[*common.Equipment]map[entityKey]bool{}
 
-	p.RegisterEventHandler(func(events.FrameDone) {
+	p.On(func(events.FrameDone) {
 		// inventories must hold the current weapon entities, not the replaced ones
 		for _, pl := range p.GameState().Participants().Playing() {
 			for entityID, w := range pl.Inventory {

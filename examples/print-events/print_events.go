@@ -22,12 +22,12 @@ func main() {
 	p := demoinfocs.NewParser(f)
 	defer p.Close()
 
-	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
+	p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {
 		fmt.Println("Map:", m.GetMapName())
 	})
 
 	// Register handler on kill events
-	p.RegisterEventHandler(func(e events.Kill) {
+	p.On(func(e events.Kill) {
 		var hs string
 		if e.IsHeadshot {
 			hs = " (HS)"
@@ -42,7 +42,7 @@ func main() {
 	})
 
 	// Register handler on round end to figure out who won
-	p.RegisterEventHandler(func(e events.RoundEnd) {
+	p.On(func(e events.RoundEnd) {
 		gs := p.GameState()
 
 		switch e.Winner { //nolint:exhaustive
@@ -58,11 +58,11 @@ func main() {
 	})
 
 	// Register handler for chat messages to print them
-	p.RegisterEventHandler(func(e events.ChatMessage) {
+	p.On(func(e events.ChatMessage) {
 		fmt.Printf("Chat - %s says: %s\n", formatPlayer(e.Sender), e.Text)
 	})
 
-	p.RegisterEventHandler(func(e events.RankUpdate) {
+	p.On(func(e events.RankUpdate) {
 		fmt.Printf("Rank Update: %d went from rank %d to rank %d, change: %f\n", e.SteamID32, e.RankOld, e.RankNew, e.RankChange)
 	})
 
