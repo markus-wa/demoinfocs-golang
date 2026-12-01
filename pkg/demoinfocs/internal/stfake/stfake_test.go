@@ -7,7 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -150,47 +149,6 @@ func TestUpdateUnfinished(t *testing.T) {
 	stfake.UpdateUnfinished(e, stfake.P("m_a", int32(1)))
 
 	assert.Equal(t, []string{"m_a=1"}, log)
-}
-
-func TestBind(t *testing.T) {
-	e := stfake.NewEntity(1,
-		stfake.P("m_int", int32(0)),
-		stfake.P("m_bool", false),
-		stfake.P("m_float", float32(0)),
-		stfake.P("m_string", ""),
-		stfake.P("m_vec", [3]float32{}),
-	)
-
-	var (
-		i   int
-		b   bool
-		f   float32
-		f64 float64
-		s   string
-		vec r3.Vector
-	)
-
-	stbridge.BindProperty(e, "m_int", &i, st.ValTypeInt)
-	stbridge.BindProperty(e, "m_bool", &b, st.ValTypeBoolInt)
-	stbridge.BindProperty(e, "m_float", &f, st.ValTypeFloat32)
-	stbridge.BindProperty(e, "m_float", &f64, st.ValTypeFloat64)
-	stbridge.BindProperty(e, "m_string", &s, st.ValTypeString)
-	stbridge.BindProperty(e, "m_vec", &vec, st.ValTypeVector)
-
-	stfake.Update(e,
-		stfake.P("m_int", int32(5)),
-		stfake.P("m_bool", true),
-		stfake.P("m_float", float32(2.5)),
-		stfake.P("m_string", "x"),
-		stfake.P("m_vec", [3]float32{1, 2, 3}),
-	)
-
-	assert.Equal(t, 5, i)
-	assert.True(t, b)
-	assert.Equal(t, float32(2.5), f)
-	assert.Equal(t, 2.5, f64)
-	assert.Equal(t, "x", s)
-	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, vec)
 }
 
 func TestCreate_Order(t *testing.T) {

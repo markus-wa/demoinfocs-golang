@@ -52,7 +52,7 @@ p := dem.NewParser(f, option.AdditionalNetMessageCreators(map[int]option.NetMess
 
 To register a handler for net-messages `demoinfocs.OnNetMessage()` can be used. Net-messages are delivered by pointer.
 
-When using `Parser.ParseToEnd()` net-messages and events are dispatched asynchronously. To get around this you can use `Parser.ParseNextFrame()` instead.
+Net-message and event handlers run one after another on the goroutine that calls `Parser.ParseToEnd()` or `Parser.ParseNextFrame()`.
 
 Example:
 
