@@ -59,13 +59,13 @@ func TestPlayerWeapons(t *testing.T) {
 	ak47 := NewEquipment(EqAK47, UniqueID(3))
 
 	pl := playerWithPawnProperties([]fakeProp{
-		{propName: myWeaponsProp, value: st.PropertyValue{Any: make([]any, 5)}},
-		{propName: myWeaponsProp + ".0000", value: st.PropertyValue{Any: uint64(30)}},
-		{propName: myWeaponsProp + ".0001", value: st.PropertyValue{Any: uint64(1)}},
-		{propName: myWeaponsProp + ".0002", value: st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)}},
-		{propName: myWeaponsProp + ".0003", value: st.PropertyValue{Any: uint64(2)}},
-		{propName: myWeaponsProp + ".0004", value: st.PropertyValue{Any: uint64(4)}}, // no weapon known
-		{propName: myWeaponsProp + ".0005", value: st.PropertyValue{Any: uint64(5)}}, // beyond the array's length
+		{propName: constants.PlayerWeaponsProp, value: st.PropertyValue{Any: make([]any, 5)}},
+		{propName: constants.PlayerWeaponsProp + ".0000", value: st.PropertyValue{Any: uint64(30)}},
+		{propName: constants.PlayerWeaponsProp + ".0001", value: st.PropertyValue{Any: uint64(1)}},
+		{propName: constants.PlayerWeaponsProp + ".0002", value: st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)}},
+		{propName: constants.PlayerWeaponsProp + ".0003", value: st.PropertyValue{Any: uint64(2)}},
+		{propName: constants.PlayerWeaponsProp + ".0004", value: st.PropertyValue{Any: uint64(4)}}, // no weapon known
+		{propName: constants.PlayerWeaponsProp + ".0005", value: st.PropertyValue{Any: uint64(5)}}, // beyond the array's length
 	})
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
 	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: NewEquipment(EqAWP, UniqueID(5)), 30: ak47}
@@ -212,9 +212,21 @@ func TestPlayer_FlashDuration(t *testing.T) {
 	assert.Zero(t, newPlayer(0).FlashDuration(), "no pawn")
 }
 
-// While controlling a bot the player is flashed through the bot's pawn (m_hPawn), not its own (m_hPlayerPawn).
-func TestPlayer_FlashDuration_ControllingBot(t *testing.T) {
-	const ownPawn, botPawn = 1, 3
+// While controlling a bot, the player is flashed, defuses, plants and reloads through the bot's pawn (m_hPawn),
+// not its own (m_hPlayerPawn).
+func TestPlayer_ControllingBot(t *testing.T) {
+	const ownPawn, botPawn, ownWeapon, botWeapon = 1, 3, 5, 6
+
+	pawn := func(id int, flashDuration float32, defusing bool, weapon uint64) *st.Entity {
+		return stfake.NewPawn(id,
+			stfake.P("m_flFlashDuration", flashDuration),
+			stfake.P("m_bIsDefusing", defusing),
+			stfake.P("m_pWeaponServices.m_hActiveWeapon", weapon),
+		)
+	}
+	weapon := func(id int, active bool) *st.Entity {
+		return stfake.NewEntity(id, stfake.P("m_bStartedArming", active), stfake.P("m_bInReload", active))
+	}
 
 	pl := &Player{
 		state: commonbridge.PlayerState{Entity: stfake.NewEntity(2,
@@ -222,12 +234,17 @@ func TestPlayer_FlashDuration_ControllingBot(t *testing.T) {
 			stfake.P("m_hPlayerPawn", uint64(ownPawn)),
 		)},
 		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{
-			ownPawn: stfake.NewPawn(ownPawn, stfake.P("m_flFlashDuration", float32(0))),
-			botPawn: stfake.NewPawn(botPawn, stfake.P("m_flFlashDuration", float32(4.5))),
+			ownPawn:   pawn(ownPawn, 0, false, ownWeapon),
+			botPawn:   pawn(botPawn, 4.5, true, botWeapon),
+			ownWeapon: weapon(ownWeapon, false),
+			botWeapon: weapon(botWeapon, true),
 		}},
 	}
 
 	assert.Equal(t, float32(4.5), pl.FlashDuration())
+	assert.True(t, pl.IsDefusing())
+	assert.True(t, pl.IsPlanting())
+	assert.True(t, pl.IsReloading())
 }
 
 func TestPlayer_FlashDurationTime_Default(t *testing.T) {

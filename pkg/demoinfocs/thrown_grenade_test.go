@@ -1,7 +1,6 @@
 package demoinfocs
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -70,13 +69,13 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 
 	props := make([]stfake.Prop, 0, 3+slots)
 	props = append(props,
-		stfake.P(playerWeaponPrefixS2, nil),
+		stfake.P(constants.PlayerWeaponsProp, nil),
 		stfake.P("m_pWeaponServices.m_hActiveWeapon", uint64(constants.InvalidEntityHandleSource2)),
 		stfake.P("m_bInBuyZone", false), // read when a weapon is destroyed
 	)
 
 	for i := range slots {
-		props = append(props, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, i), nil))
+		props = append(props, stfake.P(constants.PlayerWeaponSlotProps[i], nil))
 	}
 
 	pawn := stfake.NewPawn(id, props...)
@@ -115,12 +114,12 @@ func (gt *thrownGrenadeTest) newWeapon(id int, item uint64, pawnID int) *st.Enti
 }
 
 func (gt *thrownGrenadeTest) setSlot(slot int, handle uint64) {
-	stfake.Update(gt.pawn, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, slot), handle))
+	stfake.Update(gt.pawn, stfake.P(constants.PlayerWeaponSlotProps[slot], handle))
 }
 
 // setInventorySize updates the m_hMyWeapons array (not its elements) to the given size.
 func (gt *thrownGrenadeTest) setInventorySize(size int) {
-	stfake.Update(gt.pawn, stfake.P(playerWeaponPrefixS2, make([]any, size)))
+	stfake.Update(gt.pawn, stfake.P(constants.PlayerWeaponsProp, make([]any, size)))
 }
 
 // pullPin is what happens to the weapon when the player starts the throw (holds the attack button).

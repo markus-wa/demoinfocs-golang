@@ -607,11 +607,11 @@ func (p *Parser) unbindReplacedPlayer(player *common.Player) {
 	state := commonbridge.Player(player)
 	state.Entity = nil // EntityID is kept for reference
 
-	if !state.Connected {
+	if !state.ConnectDispatched {
 		return
 	}
 
-	state.Connected = false
+	state.ConnectDispatched = false
 
 	p.gameEventHandler.dispatch(events.PlayerDisconnected{
 		Player: player,
@@ -669,7 +669,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 
 	isDisconnection := state == 8
 	if isDisconnection {
-		commonbridge.Player(pl).Connected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		p.gameEventHandler.dispatch(events.PlayerDisconnected{
 			Player: pl,
@@ -679,7 +679,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 	}
 
 	if state != 0 {
-		commonbridge.Player(pl).Connected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		return
 	}
@@ -691,11 +691,11 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
 func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || commonbridge.Player(player).Connected || state.UInt32() != 0 {
+	if !ok || commonbridge.Player(player).ConnectDispatched || state.UInt32() != 0 {
 		return
 	}
 
-	commonbridge.Player(player).Connected = true
+	commonbridge.Player(player).ConnectDispatched = true
 
 	if player.SteamID64() != 0 {
 		p.eventDispatcher.Dispatch(events.PlayerConnect{Player: player})
@@ -800,7 +800,7 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
-		commonbridge.Player(pl).Connected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		if d := p.dirtyControllers[controllerEntity.ID()]; d != nil && d.entity == controllerEntity {
 			delete(p.dirtyControllers, controllerEntity.ID())
@@ -915,9 +915,8 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 //nolint:funlen
 func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *common.Player) {
-	const inventoryCapacity = 64
-
-	inventorySize := 64
+	slots := constants.PlayerWeaponSlotProps
+	inventorySize := len(slots)
 
 	getWep := func(wepSlotPropertyValue st.PropertyValue) (uint64, *common.Equipment) {
 		handle := wepSlotPropertyValue.UInt64()
@@ -942,8 +941,8 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 	setPlayerInventory := func() {
 		inventory := make(map[int]*common.Equipment, inventorySize)
 
-		for i := 0; i < inventorySize; i++ {
-			val := pawnEntity.Property(playerWeaponPrefixS2 + fmt.Sprintf(".%04d", i)).Value()
+		for _, slot := range slots[:min(inventorySize, len(slots))] {
+			val := pawnEntity.Property(slot).Value()
 			if val.Any == nil {
 				continue
 			}
@@ -961,13 +960,13 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		p.gameState.updateLastKnownGrenadeWeapons(pl)
 	}
 
-	stOnUpdate(pawnEntity.Property(playerWeaponPrefixS2), func(pv st.PropertyValue) {
+	stOnUpdate(pawnEntity.Property(constants.PlayerWeaponsProp), func(pv st.PropertyValue) {
 		inventorySize = len(pv.Array())
 
 		setPlayerInventory()
 	})
 
-	for i := 0; i < inventoryCapacity; i++ {
+	for i, slot := range slots {
 		updateWeapon := func(val st.PropertyValue) {
 			if val.Any == nil {
 				return
@@ -981,7 +980,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 			}
 		}
 
-		property := pawnEntity.Property(playerWeaponPrefixS2 + fmt.Sprintf(".%04d", i))
+		property := pawnEntity.Property(slot)
 		updateWeapon(property.Value())
 		stOnUpdate(property, updateWeapon)
 	}

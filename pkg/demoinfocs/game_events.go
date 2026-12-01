@@ -15,7 +15,6 @@ import (
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -794,7 +793,7 @@ func (geh gameEventHandler) playerDisconnect(data map[string]*msg.CMsgSource1Leg
 			Player: pl,
 		})
 
-		commonbridge.Player(pl).Connected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 	}
 }
 
@@ -1371,19 +1370,8 @@ func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*commo
 }
 
 // activeWeapon returns the player's active weapon if it's in the inventory, nil otherwise.
-// Unlike Player.ActiveWeapon() it doesn't panic if the pawn lacks the property.
 func (gs *GameState) activeWeapon(player *common.Player) *common.Equipment {
-	pawn := player.PlayerPawnEntity()
-	if pawn == nil {
-		return nil
-	}
-
-	val, ok := pawn.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
-	if !ok || val.Any == nil {
-		return nil
-	}
-
-	return gs.inventories[player][int(val.Handle()&constants.EntityHandleIndexMaskSource2)]
+	return gs.inventories[player][player.ActiveWeaponID()]
 }
 
 func mapGameEventData(d *msg.CMsgSource1LegacyGameEventListDescriptorT, e *msg.CMsgSource1LegacyGameEvent) map[string]*msg.CMsgSource1LegacyGameEventKeyT {

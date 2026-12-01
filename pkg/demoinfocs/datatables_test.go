@@ -1,7 +1,6 @@
 package demoinfocs
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -485,10 +484,10 @@ func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uin
 	const slots = 64
 
 	props := make([]stfake.Prop, 0, 1+slots)
-	props = append(props, stfake.P(playerWeaponPrefixS2, nil))
+	props = append(props, stfake.P(constants.PlayerWeaponsProp, nil))
 
 	for i := range slots {
-		props = append(props, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, i), nil))
+		props = append(props, stfake.P(constants.PlayerWeaponSlotProps[i], nil))
 	}
 
 	pawn := stfake.NewPawn(1, props...)
@@ -496,7 +495,7 @@ func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uin
 	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })
 
 	return func(handle uint64) {
-		stfake.Update(pawn, stfake.P(playerWeaponPrefixS2+".0000", handle))
+		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))
 	}
 }
 

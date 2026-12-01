@@ -48,7 +48,7 @@ type GameState struct {
 	thrownGrenades               map[*common.Player]map[common.EquipmentType][]*common.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                                // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*common.Player]map[common.EquipmentType]*common.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
-	inventories                  map[*common.Player]map[int]*common.Equipment                    // Weapons per player by entity-ID, following the pawn's m_hMyWeapons (see bindPlayerWeapons)
+	inventories                  map[*common.Player]map[int]*common.Equipment                    // Weapons per player by entity-ID, following the pawn's m_hMyWeapons (see bindPlayerWeapons). shortcut: entries are never deleted, like the players; delete them with the player once players are dropped
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event

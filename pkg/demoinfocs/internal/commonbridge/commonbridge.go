@@ -19,9 +19,9 @@ type PlayerState struct {
 	IsUnknown           bool
 	FlashTick           int // in-game tick at which the player was last flashed
 	ButtonsPressedState uint64
-	// Connected is set when PlayerConnect / BotConnect is dispatched for the player and cleared when it
+	// ConnectDispatched is set when PlayerConnect / BotConnect is dispatched for the player and cleared when it
 	// disconnects. Player.IsConnected() reads the controller instead.
-	Connected bool
+	ConnectDispatched bool
 }
 
 // Player returns the parser state of p, a *common.Player.

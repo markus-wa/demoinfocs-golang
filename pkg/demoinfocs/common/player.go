@@ -2,7 +2,6 @@ package common
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -175,6 +174,7 @@ func (p *Player) IsConnected() bool {
 
 // Team returns the player's team (the player controller's m_iTeamNum),
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
+// It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
 	return Team(getUInt64(p.state.Entity, "m_iTeamNum"))
 }
@@ -194,19 +194,21 @@ func (p *Player) FlashDuration() float32 {
 	return getFloat(p.controlledPawnEntity(), "m_flFlashDuration")
 }
 
-// IsDefusing returns true if the player is defusing the bomb (the pawn's m_bIsDefusing).
+// IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player controls,
+// the bot's while controlling a bot).
 func (p *Player) IsDefusing() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bIsDefusing")
+	return getBool(p.controlledPawnEntity(), "m_bIsDefusing")
 }
 
-// IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming).
+// IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, of the pawn the
+// player controls).
 // It's still true in events.BombPlanted handlers: the C4 is removed later in the same tick.
 func (p *Player) IsPlanting() bool {
 	return getBoolIfExists(p.activeWeaponEntity(), "m_bStartedArming")
 }
 
-// IsReloading returns true while the active weapon's reload animation plays (its m_bInReload),
-// for shotguns per shell.
+// IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, of the pawn the
+// player controls), for shotguns per shell.
 //
 // It's set one tick after events.WeaponReload, so it's still false in its handlers,
 // and it ends with the animation, not when the clip is refilled.
@@ -220,19 +222,28 @@ func (p *Player) ButtonsPressedState() uint64 {
 	return p.state.ButtonsPressedState
 }
 
-// activeWeaponEntity returns the entity of the active weapon, nil if there is none.
+// activeWeaponEntity returns the entity of the active weapon of the pawn the player controls, nil if there is none.
 func (p *Player) activeWeaponEntity() *st.Entity {
-	pawn := p.PlayerPawnEntity()
-	if pawn == nil {
+	handle, ok := activeWeaponHandle(p.controlledPawnEntity())
+	if !ok {
 		return nil
+	}
+
+	return p.demoInfoProvider.FindEntityByHandle(handle)
+}
+
+// activeWeaponHandle returns the handle of the pawn's active weapon, false if the pawn is nil or has none.
+func activeWeaponHandle(pawn *st.Entity) (uint64, bool) {
+	if pawn == nil {
+		return 0, false
 	}
 
 	handle, ok := pawn.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
 	if !ok || handle.Any == nil {
-		return nil
+		return 0, false
 	}
 
-	return p.demoInfoProvider.FindEntityByHandle(handle.Handle())
+	return handle.Handle(), true
 }
 
 // String returns the player's name.
@@ -328,17 +339,12 @@ This isn't very conclusive but it looks like IsFlashed isn't super reliable curr
 
 // ActiveWeaponID is used internally to set the active weapon, see ActiveWeapon()
 func (p *Player) ActiveWeaponID() int {
-	pawnEntity := p.PlayerPawnEntity()
-	if pawnEntity == nil {
+	handle, ok := activeWeaponHandle(p.PlayerPawnEntity())
+	if !ok {
 		return 0
 	}
 
-	activeWeapon, ok := pawnEntity.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
-	if !ok || activeWeapon.Any == nil {
-		return 0
-	}
-
-	return int(activeWeapon.UInt64() & constants.EntityHandleIndexMaskSource2)
+	return int(handle & constants.EntityHandleIndexMaskSource2)
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player.
@@ -346,18 +352,6 @@ func (p *Player) ActiveWeaponID() int {
 func (p *Player) ActiveWeapon() *Equipment {
 	return p.demoInfoProvider.FindWeaponByEntityID(p.ActiveWeaponID())
 }
-
-// myWeaponsProp is the pawn's array of weapon handles.
-const myWeaponsProp = "m_pWeaponServices.m_hMyWeapons"
-
-// myWeaponsSlotProps are the property names of the elements of m_hMyWeapons, which has at most 64.
-var myWeaponsSlotProps = func() (names [64]string) {
-	for i := range names {
-		names[i] = fmt.Sprintf("%s.%04d", myWeaponsProp, i)
-	}
-
-	return names
-}()
 
 // Weapons returns all weapons in the player's possession (the pawn's m_hMyWeapons), sorted by entity-ID.
 // Returns a new slice on every call, nil if the player has no pawn.
@@ -367,12 +361,12 @@ func (p *Player) Weapons() []*Equipment {
 		return nil
 	}
 
-	slots, _ := pawn.PropertyValue(myWeaponsProp)
+	slots, _ := pawn.PropertyValue(constants.PlayerWeaponsProp)
 	arr, _ := slots.Any.([]any)
-	n := min(len(arr), len(myWeaponsSlotProps))
+	n := min(len(arr), len(constants.PlayerWeaponSlotProps))
 	ids := make([]int, 0, n)
 
-	for _, slot := range myWeaponsSlotProps[:n] {
+	for _, slot := range constants.PlayerWeaponSlotProps[:n] {
 		handle, ok := pawn.PropertyValue(slot)
 		if !ok || handle.Any == nil {
 			continue
