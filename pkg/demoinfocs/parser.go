@@ -595,7 +595,7 @@ func (p demoInfoProvider) RecordingPlayerSlot() int {
 	return p.parser.recordingPlayerSlot
 }
 
-func (p demoInfoProvider) FindPlayerByHandle(handle uint64) *common.Player {
+func (p demoInfoProvider) FindPlayerByControllerHandle(handle uint64) *common.Player {
 	return p.parser.gameState.Participants().FindByControllerHandle(handle)
 }
 

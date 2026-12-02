@@ -240,3 +240,13 @@ func TestEquipmentAlternative(t *testing.T) {
 	assert.Equal(t, EqMP5, EquipmentAlternative(EqMP7))
 	assert.Equal(t, EqM4A1, EquipmentAlternative(EqM4A4))
 }
+
+func TestEquipmentTypeByItemIndex(t *testing.T) {
+	eq, ok := EquipmentTypeByItemIndex(7)
+	assert.True(t, ok)
+	assert.Equal(t, EqAK47, eq, "7 is weapon_ak47")
+
+	eq, ok = EquipmentTypeByItemIndex(999999)
+	assert.False(t, ok)
+	assert.Equal(t, EqUnknown, eq)
+}

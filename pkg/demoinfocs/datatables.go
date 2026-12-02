@@ -18,9 +18,6 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// One copy for all lookups, common.EquipmentIndexMapping() copies on every call.
-var equipmentIndexMapping = common.EquipmentIndexMapping()
-
 // Bind the attributes of the various entities to our structs on the parser
 func (p *Parser) bindEntities() {
 	p.bindTeamStates()
@@ -1372,7 +1369,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	}
 
 	itemIndex := itemIndexVal.Uint64()
-	wepType := equipmentIndexMapping[itemIndex]
+	wepType, _ := common.EquipmentTypeByItemIndex(itemIndex)
 
 	if wepType == common.EqUnknown {
 		// Dispatch on the event dispatcher (the one On binds to) so consumers can

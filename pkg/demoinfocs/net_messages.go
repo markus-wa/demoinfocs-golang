@@ -61,7 +61,7 @@ func (p *Parser) handleMessageSayText(msg *msg.CUserMessageSayText) {
 	}
 
 	p.eventDispatcher.Dispatch(events.SayText{
-		EntityIndex: int(msg.GetPlayerindex()),
+		PlayerIndex: int(msg.GetPlayerindex()),
 		IsChat:      msg.GetChat(),
 		IsChatAll:   false,
 		Text:        msg.GetText(),

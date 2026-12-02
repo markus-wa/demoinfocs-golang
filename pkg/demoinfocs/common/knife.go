@@ -2,15 +2,13 @@ package common
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 )
 
 // KnifeType identifies the concrete knife model of a piece of equipment whose
 // Type is EqKnife. It is KnifeTypeUnknown for all other equipment.
 //
-// The known names and item definition indexes are available through
-// KnifeTypes() and KnifeTypeIndexMapping().
+// See MapKnifeType() and KnifeTypeByItemIndex().
 type KnifeType int
 
 // All currently known knife types.
@@ -39,13 +37,8 @@ const (
 	KnifeTypeKukri         KnifeType = 21 // weapon_knife_kukri
 )
 
-// KnifeTypes returns a new copy of the mapping of the names of knives as they appear in game events and
-// MapEquipment (e.g. "knife_karambit") to their KnifeType on every call.
-// The names don't have the "weapon_" prefix, see MapKnifeType().
-func KnifeTypes() map[string]KnifeType {
-	return maps.Clone(knifeTypes)
-}
-
+// knifeTypes maps the names of knives as they appear in game events and
+// MapEquipment (e.g. "knife_karambit") to their KnifeType.
 var knifeTypes = map[string]KnifeType{
 	"knife":                 KnifeTypeDefault,
 	"knife_t":               KnifeTypeDefault,
@@ -71,12 +64,14 @@ var knifeTypes = map[string]KnifeType{
 	"knife_kukri":           KnifeTypeKukri,
 }
 
-// KnifeTypeIndexMapping returns a new copy of the mapping of m_iItemDefinitionIndex values of knives to their
-// KnifeType on every call.
+// KnifeTypeByItemIndex returns the KnifeType of a knife's item definition index (m_iItemDefinitionIndex).
+// Returns false as second value for other indexes.
 // The novelty knifegg (41) and ghost (80) knives are intentionally
 // not mapped and resolve to KnifeTypeUnknown.
-func KnifeTypeIndexMapping() map[uint64]KnifeType {
-	return maps.Clone(knifeTypeIndexMapping)
+func KnifeTypeByItemIndex(i uint64) (KnifeType, bool) {
+	k, ok := knifeTypeIndexMapping[i]
+
+	return k, ok
 }
 
 var knifeTypeIndexMapping = map[uint64]KnifeType{
@@ -102,11 +97,6 @@ var knifeTypeIndexMapping = map[uint64]KnifeType{
 	523: KnifeTypeTalon,
 	525: KnifeTypeSkeleton,
 	526: KnifeTypeKukri,
-}
-
-// KnifeTypeNames returns a new copy of the display names of all known knife types on every call.
-func KnifeTypeNames() map[KnifeType]string {
-	return maps.Clone(knifeTypeNames)
 }
 
 var knifeTypeNames = map[KnifeType]string{

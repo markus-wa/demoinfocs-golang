@@ -101,10 +101,16 @@ One line per breaking change, old → new.
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.
 - `common.ConvertSteamIDTxtTo32(s)` → `common.ParseSteamID32(s)`.
-- `SayText.EntIdx` / `SayText2.EntIdx` → `SayText.EntityIndex` / `SayText2.EntityIndex`.
+- `SayText.EntIdx` → `SayText.PlayerIndex`.
+- `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
+- Custom demo-info providers passed to `common.NewPlayer`, `NewEquipment`, …: `FindPlayerByHandle` → `FindPlayerByControllerHandle`.
 - `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
 - `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
-- `common.EquipmentIndexMapping`, `KnifeTypeIndexMapping`, `KnifeTypeNames`, `KnifeTypes` (mutable maps) → functions returning a copy, e.g. `common.KnifeTypes()`; custom knives can no longer be registered.
+- `common.EquipmentIndexMapping[i]` → `common.EquipmentTypeByItemIndex(i)`.
+- `common.KnifeTypeIndexMapping[i]` → `common.KnifeTypeByItemIndex(i)`.
+- `common.KnifeTypes[name]` → `common.MapKnifeType(name)`.
+- `common.KnifeTypeNames[k]` → `k.String()`.
+- Registering equipment or knives by adding to those maps → no longer possible.
 - `events.BomsiteUnknown` → `events.BombsiteUnknown`.
 - Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
 - Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns `GrenadeEventBase`); the old names stay as deprecated aliases until v7.

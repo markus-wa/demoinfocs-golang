@@ -1,6 +1,7 @@
 // Package stbridge gives other internal packages access to unexported functionality of the send-tables package:
 // internal/stfake to the send-tables parser's synthetic entities and package demoinfocs to the registration of
 // its own (internal) entity callbacks.
+// It also owns PropertyValueType and the ValType* constants, which both packages use for BindProperty.
 //
 // The send-tables package sets the hooks in its init(). They are typed with any because the
 // send-tables package imports this package, so this package can't import it back.

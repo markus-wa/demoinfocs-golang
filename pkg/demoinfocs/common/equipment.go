@@ -365,7 +365,7 @@ func (e *Equipment) Entity() *st.Entity {
 // For entity-bound equipment that hasn't been seen in a game event it's empty.
 // Use MapKnifeType() to resolve knife details from the raw name, or, if the
 // equipment is entity-bound, map the item definition index
-// (m_iItemDefinitionIndex) via KnifeTypeIndexMapping().
+// (m_iItemDefinitionIndex) via KnifeTypeByItemIndex().
 func (e *Equipment) OriginalString() string {
 	return e.state.OriginalString
 }
@@ -393,7 +393,7 @@ func (e *Equipment) Owner() *Player {
 	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle uint64) *Player {
 		// the pawn's controller is the human player while they control a bot
 		pawn := e.demoInfoProvider.FindEntityByHandle(pawnHandle)
-		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByHandle); controller != nil {
+		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByControllerHandle); controller != nil {
 			return controller
 		}
 
@@ -565,11 +565,13 @@ func EquipmentAlternative(eq EquipmentType) EquipmentType {
 	return equipmentToAlternative[eq]
 }
 
-// EquipmentIndexMapping returns a new copy of the mapping of item definition indexes (m_iItemDefinitionIndex)
-// to EquipmentType on every call.
+// EquipmentTypeByItemIndex returns the EquipmentType of an item definition index (m_iItemDefinitionIndex).
+// Returns false as second value if the index is unknown.
 // Indexes are available in the game file located at 'scripts/items/items_game.txt'.
-func EquipmentIndexMapping() map[uint64]EquipmentType {
-	return maps.Clone(equipmentIndexMapping)
+func EquipmentTypeByItemIndex(i uint64) (EquipmentType, bool) {
+	eq, ok := equipmentIndexMapping[i]
+
+	return eq, ok
 }
 
 var equipmentIndexMapping = map[uint64]EquipmentType{

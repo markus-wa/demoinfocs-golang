@@ -1113,7 +1113,7 @@ func (geh gameEventHandler) bombPickup(data map[string]*msg.CMsgSource1LegacyGam
 	})
 }
 
-// Just so we can nicely create GrenadeEvents in one line
+// nadeEvent returns the GrenadeEventBase of a grenade game-event.
 func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT, nadeType common.EquipmentType) events.GrenadeEventBase {
 	// Sometimes only the position and the entityid are present.
 	thrower := geh.playerByUserIDOrPawn(data)

@@ -551,7 +551,7 @@ func (p *Player) ControlledBot() *Player {
 
 	controllerHandler := p.state.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().Uint64()
 
-	return p.demoInfoProvider.FindPlayerByHandle(controllerHandler)
+	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandler)
 }
 
 // Health returns the player's health points, normally 0-100.
@@ -1101,7 +1101,7 @@ func (p *Player) IsGrabbingHostage() bool {
 type demoInfoProvider interface {
 	IngameTick() int   // current in-game tick, used for IsBlinded()
 	TickRate() float64 // in-game tick rate, used for Player.IsBlinded()
-	FindPlayerByHandle(handle uint64) *Player
+	FindPlayerByControllerHandle(handle uint64) *Player
 	FindPlayerByPawnHandle(handle uint64) *Player
 	FindWeaponByEntityID(id int) *Equipment
 	FindEntityByHandle(handle uint64) *st.Entity

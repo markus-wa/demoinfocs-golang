@@ -205,8 +205,8 @@ type GrenadeEvent interface {
 // Deprecated: use GrenadeEvent. GrenadeEventIf will be removed in v7.
 type GrenadeEventIf = GrenadeEvent
 
-// GrenadeEventBase contains the common attributes of nade events. Dont register
-// handlers on this tho, you want GrenadeEvent for that
+// GrenadeEventBase contains the common attributes of grenade events.
+// It's never dispatched itself: to handle all grenade events, register a handler for GrenadeEvent.
 type GrenadeEventBase struct {
 	// GrenadeType is the type of grenade the event is about.
 	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type() to tell molotovs and incendiaries apart.
@@ -352,8 +352,8 @@ const (
 	BombsiteB       Bombsite = 'B'
 )
 
-// BombEventBase contains the common attributes of bomb events. Dont register
-// handlers on this tho, you want BombEvent for that.
+// BombEventBase contains the common attributes of bomb events.
+// It's never dispatched itself: to handle all bomb events, register a handler for BombEvent.
 type BombEventBase struct {
 	Player *common.Player // Can be nil with POV demos
 	Site   Bombsite
@@ -544,10 +544,9 @@ type StringTablePlayerUpdateApplied struct {
 
 // SayText signals a chat message. It contains the raw
 // network message data for admin / console messages.
-// EntityIndex will probably always be 0
 // See ChatMessage and SayText2 for player chat messages.
 type SayText struct {
-	EntityIndex int // Not sure what this is, doesn't seem to be the entity-ID
+	PlayerIndex int // The net-message's player index, -1 if it isn't set
 	Text        string
 	IsChat      bool // Not sure, from the net-message
 	IsChatAll   bool // Seems to always be false, team chat might not be recorded
@@ -558,7 +557,7 @@ type SayText struct {
 // Team chat is generally not recorded so IsChatAll will probably always be false.
 // See SayText for admin / console messages.
 type SayText2 struct {
-	EntityIndex int      // Not sure what this is, doesn't seem to be the entity-ID
+	EntityIndex int      // Entity-ID of the sender's player controller, see ChatMessage.Sender
 	MsgName     string   // The message type, e.g. Cstrike_Chat_All for global chat
 	Params      []string // The message's parameters, for Cstrike_Chat_All parameter 1 is the player and 2 the message for example
 	IsChat      bool     // Not sure, from the net-message

@@ -24,15 +24,9 @@ func TestKnifeTypeString(t *testing.T) {
 	assert.Equal(t, "KnifeType(999)", KnifeType(999).String(), "unknown knife types should have a fallback name")
 }
 
-func TestKnifeTypeNamesReturnsCopy(t *testing.T) {
-	KnifeTypeNames()[KnifeTypeKarambit] = "changed"
-
-	assert.Equal(t, "Karambit", KnifeTypeKarambit.String(), "changing the returned map shouldn't rename knife types")
-}
-
 func TestKnifeTypeIndexMappingCompleteness(t *testing.T) {
-	// Every knife in EquipmentIndexMapping (index >= 500, excluding the novelty
-	// knifegg and knife_ghost items) should have a KnifeTypeIndexMapping entry
+	// Every knife in equipmentIndexMapping (index >= 500, excluding the novelty
+	// knifegg and knife_ghost items) should have a knifeTypeIndexMapping entry
 	// so knife details can always be resolved from the item definition index.
 	for itemIndex, eqType := range equipmentIndexMapping {
 		if eqType != EqKnife {
@@ -44,7 +38,7 @@ func TestKnifeTypeIndexMappingCompleteness(t *testing.T) {
 		}
 
 		knifeType, ok := knifeTypeIndexMapping[itemIndex]
-		assert.True(t, ok, "index %d should have a KnifeTypeIndexMapping entry", itemIndex)
+		assert.True(t, ok, "index %d should have a knifeTypeIndexMapping entry", itemIndex)
 		assert.NotEqual(t, KnifeTypeUnknown, knifeType, "index %d should map a known knife type", itemIndex)
 	}
 }
@@ -53,4 +47,16 @@ func TestKnifeTypesValues(t *testing.T) {
 	for name, knifeType := range knifeTypes {
 		assert.NotEqual(t, KnifeTypeUnknown, knifeType, "name %q should map to a known knife type", name)
 	}
+}
+
+func TestKnifeTypeByItemIndex(t *testing.T) {
+	k, ok := KnifeTypeByItemIndex(507)
+	assert.True(t, ok)
+	assert.Equal(t, KnifeTypeKarambit, k, "507 is weapon_knife_karambit")
+
+	_, ok = KnifeTypeByItemIndex(41)
+	assert.False(t, ok, "the novelty knifegg isn't mapped")
+
+	_, ok = KnifeTypeByItemIndex(7)
+	assert.False(t, ok, "7 is weapon_ak47, not a knife")
 }

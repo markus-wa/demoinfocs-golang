@@ -305,7 +305,7 @@ func (p demoInfoProviderMock) IngameTick() int {
 	return p.ingameTick
 }
 
-func (p demoInfoProviderMock) FindPlayerByHandle(handle uint64) *Player {
+func (p demoInfoProviderMock) FindPlayerByControllerHandle(handle uint64) *Player {
 	return p.playersByHandle[handle]
 }
 
