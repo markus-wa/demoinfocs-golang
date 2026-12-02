@@ -111,7 +111,7 @@ One line per breaking change, old → new.
 - `common.KnifeTypeIndexMapping[i]` → `common.KnifeTypeByItemIndex(i)`.
 - `common.KnifeTypes[name]` → `common.MapKnifeType(name)`.
 - `common.KnifeTypeNames[k]` → `k.String()`.
-- `%v`/`%s` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
+- `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
 - Registering equipment or knives by adding to those maps → no longer possible.
 - `events.BomsiteUnknown` → `events.BombsiteUnknown`.
 - Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).

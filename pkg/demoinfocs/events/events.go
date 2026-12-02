@@ -349,7 +349,7 @@ type BombEventIf = BombEvent
 
 //go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=Bombsite -trimprefix=Bombsite
 
-// Bombsite identifies a bombsite.
+// Bombsite is the type for the BombsiteXYZ constants: the site's letter as a rune ('A', 'B'), or 0 if unknown.
 type Bombsite rune
 
 // Bombsite identifiers
