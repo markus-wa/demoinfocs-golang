@@ -364,7 +364,11 @@ func (p *Player) ActiveWeapon() *Equipment {
 
 // Weapons returns all weapons in the player's possession (m_hMyWeapons of the player's own pawn, m_hPlayerPawn,
 // like ActiveWeapon()), sorted by entity-ID. So it's empty while the player controls a bot.
+// "Weapon" as in the game's CBasePlayerWeapon: guns, knife, Zeus, grenades, C4 and the Medi-Shot.
+// Never armor, helmet or defuse kit (see Armor(), HasHelmet(), HasDefuseKit()).
 // Inside events.BombPlanted handlers the planter's list may already lack the C4.
+// Called mid-packet (from an event handler), an element may be an EqUnknown placeholder with a nil Entity
+// if the pawn received the weapon before the weapon entity was created.
 // Returns a new slice on every call, nil if the player has no pawn.
 func (p *Player) Weapons() []*Equipment {
 	pawn := p.PlayerPawnEntity()
