@@ -7,6 +7,8 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=HostageState -trimprefix=HostageState
+
 // HostageState is the type for the various HostageStateXYZ constants.
 type HostageState byte
 

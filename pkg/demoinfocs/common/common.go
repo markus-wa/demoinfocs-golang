@@ -14,6 +14,8 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=Team -trimprefix=Team
+
 // Team is the type for the various TeamXYZ constants.
 type Team byte
 
@@ -383,3 +385,50 @@ const (
 	ButtonZoom          ButtonBitMask = 0x400000000
 	ButtonLookAtWeapon  ButtonBitMask = 0x800000000
 )
+
+var buttonNames = []struct {
+	button ButtonBitMask
+	name   string
+}{
+	{ButtonAttack, "Attack"},
+	{ButtonJump, "Jump"},
+	{ButtonDuck, "Duck"},
+	{ButtonForward, "Forward"},
+	{ButtonBack, "Back"},
+	{ButtonUse, "Use"},
+	{ButtonTurnLeft, "TurnLeft"},
+	{ButtonTurnRight, "TurnRight"},
+	{ButtonMoveLeft, "MoveLeft"},
+	{ButtonMoveRight, "MoveRight"},
+	{ButtonAttack2, "Attack2"},
+	{ButtonReload, "Reload"},
+	{ButtonSpeed, "Speed"},
+	{ButtonJoyAutoSprint, "JoyAutoSprint"},
+	{ButtonUseOrReload, "UseOrReload"},
+	{ButtonScore, "Score"},
+	{ButtonZoom, "Zoom"},
+	{ButtonLookAtWeapon, "LookAtWeapon"},
+}
+
+// String returns the names of the pressed buttons joined by '|', e.g. "Attack|Jump".
+// Unknown bits are appended in hex, e.g. "Duck|0x40".
+func (b ButtonBitMask) String() string {
+	if b == ButtonNone {
+		return "None"
+	}
+
+	var names []string
+
+	for _, bn := range buttonNames {
+		if b&bn.button != 0 {
+			names = append(names, bn.name)
+			b &^= bn.button
+		}
+	}
+
+	if b != 0 {
+		names = append(names, fmt.Sprintf("%#x", uint64(b)))
+	}
+
+	return strings.Join(names, "|")
+}

@@ -44,6 +44,8 @@ type RoundFreezetimeChanged struct {
 	NewIsFreezetime bool
 }
 
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=RoundEndReason -trimprefix=RoundEndReason
+
 // RoundEndReason is the type for the various RoundEndReasonXYZ constants.
 //
 // See RoundEnd.
@@ -88,6 +90,8 @@ type RoundEnd struct {
 // RoundEndOfficial signals that the round has 'officially' ended.
 // After RoundEnd and before this players are still able to walk around.
 type RoundEndOfficial struct{}
+
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=RoundMVPReason -trimprefix=MVPReason
 
 // RoundMVPReason is the type for the various MVPReasonYXZ constants.
 //
@@ -343,6 +347,9 @@ type BombEvent interface {
 // Deprecated: use BombEvent. BombEventIf will be removed in v7.
 type BombEventIf = BombEvent
 
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=Bombsite -trimprefix=Bombsite
+
+// Bombsite identifies a bombsite.
 type Bombsite rune
 
 // Bombsite identifiers
@@ -469,6 +476,8 @@ type BulletDamage struct {
 	IsNoScope       bool
 	IsAttackerInAir bool
 }
+
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=HitGroup -trimprefix=HitGroup
 
 // HitGroup is the type for the various HitGroupXYZ constants.
 //
@@ -669,6 +678,8 @@ type DataTablesParsed struct{}
 type StringTableCreated struct {
 	TableName string
 }
+
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=WarnType -trimprefix=WarnType
 
 // WarnType identifies a kind of warning for the ParserWarn event.
 type WarnType int
