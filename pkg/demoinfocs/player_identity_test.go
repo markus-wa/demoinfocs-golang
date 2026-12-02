@@ -9,6 +9,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -28,10 +29,16 @@ func newFakeController(p *Parser, id int, steamID uint64, name string) *st.Entit
 		"m_iTeamNum":      uint64(common.TeamTerrorists),
 	}
 
-	props := make([]stfake.Prop, 0, len(controllerFieldOrder))
+	props := make([]stfake.Prop, 0, len(controllerFieldOrder)+2)
 	for _, prop := range controllerFieldOrder {
 		props = append(props, stfake.P(prop, values[prop]))
 	}
+
+	// no pawn, see playerWithPawn
+	props = append(props,
+		stfake.P("m_hPawn", uint64(constants.InvalidEntityHandleSource2)),
+		stfake.P("m_hPlayerPawn", uint64(constants.InvalidEntityHandleSource2)),
+	)
 
 	return stfake.New(stfake.Spec{
 		Parser: p.stParser,
@@ -301,10 +308,14 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	require.True(t, a.IsConnected())
 	require.Equal(t, []events.PlayerConnect{{Player: a}}, evs.connects)
 
-	// the pawn's weapons, bound to A
+	// the controller's pawn and its weapons
 	knife := common.NewEquipment(nil, nil, common.EqKnife, common.UniqueID(1))
 	flash := common.NewEquipment(nil, nil, common.EqFlash, common.UniqueID(2))
-	p.gameState.inventories[a] = map[int]*common.Equipment{100: knife, 101: flash}
+	pawn := newTestPawn(p, testThrowerPawnID)
+	stfake.Set(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(100)), stfake.P(constants.PlayerWeaponSlotProps[1], uint64(101)))
+	stfake.Set(ctrl, stfake.P("m_hPawn", uint64(testThrowerPawnID)), stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)))
+	p.gameState.weapons[100], p.gameState.weapons[101] = knife, flash
+	require.Equal(t, []*common.Equipment{knife, flash}, a.Weapons())
 
 	// B takes over the slot (on the other team) while A's connection state is re-sent in the same packet
 	p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
@@ -318,8 +329,9 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	assert.Equal(t, common.TeamUnassigned, a.Team(), "the previous occupant has no controller, it mustn't get the new occupant's team")
 	assert.Equal(t, common.TeamCounterTerrorists, b.Team())
 
-	assert.Empty(t, p.gameState.inventories[a])
-	assert.Equal(t, map[int]*common.Equipment{100: knife, 101: flash}, p.gameState.inventories[b], "the pawn's weapons belong to the new occupant")
+	assert.Empty(t, a.Weapons())
+	assert.Equal(t, []*common.Equipment{knife, flash}, b.Weapons(), "the pawn's weapons belong to the new occupant")
+	assert.Same(t, b, knife.Owner(), "entity-less weapons get the new occupant as owner")
 	assert.Same(t, flash, p.gameState.lastKnownGrenadeWeapon(b, common.EqFlash), "grenade fallback (#580) for the new occupant")
 
 	assert.Equal(t, "A", a.Name(), "the previous occupant must not be renamed")

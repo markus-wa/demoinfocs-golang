@@ -22,6 +22,9 @@ func init() {
 	commonbridge.ActiveWeaponID = func(p any) int {
 		return p.(*Player).activeWeaponID()
 	}
+	commonbridge.ActingPawn = func(p any) *st.Entity {
+		return p.(*Player).actingPawn()
+	}
 	commonbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
 		ts.(*TeamState).entity = entity
 	}

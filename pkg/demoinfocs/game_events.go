@@ -1335,19 +1335,25 @@ func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.Equip
 	return wep
 }
 
-// findPlayerWeapon returns the weapon in the player's inventory that matches, nil if none does.
+// findPlayerWeapon returns the weapon of the player (see Player.Weapons()) that matches, nil if none does.
 // If several match, the active weapon is preferred, otherwise it's the one with the lowest entity ID -
-// so the choice doesn't depend on the inventory's (map) iteration order.
+// so the choice doesn't depend on the slot order.
 func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*common.Equipment) bool) *common.Equipment {
 	var (
-		found   *common.Equipment
-		foundID int
-		several bool
+		found, active *common.Equipment
+		foundID       int
+		several       bool
 	)
 
-	for entityID, wep := range gs.inventories[player] {
+	activeID := commonbridge.ActiveWeaponID(player)
+
+	for entityID, wep := range gs.playerWeapons(player) {
 		if !matches(wep) {
 			continue
+		}
+
+		if entityID == activeID {
+			active = wep
 		}
 
 		if found != nil {
@@ -1359,18 +1365,11 @@ func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*commo
 		}
 	}
 
-	if several {
-		if active := gs.activeWeapon(player); active != nil && matches(active) {
-			return active
-		}
+	if several && active != nil {
+		return active
 	}
 
 	return found
-}
-
-// activeWeapon returns the player's active weapon if it's in the inventory, nil otherwise.
-func (gs *GameState) activeWeapon(player *common.Player) *common.Equipment {
-	return gs.inventories[player][commonbridge.ActiveWeaponID(player)]
 }
 
 func mapGameEventData(d *msg.CMsgSource1LegacyGameEventListDescriptorT, e *msg.CMsgSource1LegacyGameEvent) map[string]*msg.CMsgSource1LegacyGameEventKeyT {

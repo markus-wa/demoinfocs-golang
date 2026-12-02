@@ -245,39 +245,62 @@ func TestPlayer_FlashDuration_Dead(t *testing.T) {
 	assert.True(t, pl.IsBlinded())
 }
 
-// While controlling a bot, the player is flashed, defuses, plants and reloads through the bot's pawn (m_hPawn),
-// not its own (m_hPlayerPawn).
-func TestPlayer_ControllingBot(t *testing.T) {
-	const ownPawn, botPawn, ownWeapon, botWeapon = 1, 3, 5, 6
+// During a bot take-over the human (m_hPawn = the bot's pawn, m_hPlayerPawn = its own, dead pawn) and the bot
+// (m_hPawn = an observer pawn, m_hPlayerPawn = its own pawn, the one being driven) both have the weapons and weapon
+// state of the driven pawn: CS2 credits the human for its hits and kills.
+func TestPlayer_BotTakeOver(t *testing.T) {
+	const humanPawn, botPawn, observerPawn, humanWeapon, botWeapon = 1, 3, 4, 5, 6
 
-	pawn := func(id int, flashDuration float32, defusing bool, weapon uint64) *st.Entity {
-		return stfake.NewPawn(id,
+	pawn := func(id int, flashDuration float32, defusing bool, weapon uint64, flashbangs uint64) *st.Entity {
+		props := []stfake.Prop{
 			stfake.P("m_flFlashDuration", flashDuration),
 			stfake.P("m_bIsDefusing", defusing),
 			stfake.P("m_pWeaponServices.m_hActiveWeapon", weapon),
-		)
+			stfake.P("m_pWeaponServices.m_iAmmo.0014", flashbangs),
+			stfake.P(constants.PlayerWeaponsProp, make([]any, 1)),
+			stfake.P(constants.PlayerWeaponSlotProps[0], weapon),
+		}
+
+		return stfake.NewPawn(id, props...)
 	}
-	weapon := func(id int, active bool) *st.Entity {
+	weaponEntity := func(id int, active bool) *st.Entity {
 		return stfake.NewEntity(id, stfake.P("m_bStartedArming", active), stfake.P("m_bInReload", active))
 	}
-
-	pl := &Player{
-		state: commonbridge.PlayerState{Entity: stfake.NewEntity(2,
-			stfake.P("m_hPawn", uint64(botPawn)),
-			stfake.P("m_hPlayerPawn", uint64(ownPawn)),
-		)},
-		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{
-			ownPawn:   pawn(ownPawn, 0, false, ownWeapon),
-			botPawn:   pawn(botPawn, 4.5, true, botWeapon),
-			ownWeapon: weapon(ownWeapon, false),
-			botWeapon: weapon(botWeapon, true),
-		}},
+	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(1))
+	provider := demoInfoProviderMock{
+		entitiesByHandle: map[uint64]*st.Entity{
+			humanPawn:    pawn(humanPawn, 0, false, humanWeapon, 0),
+			botPawn:      pawn(botPawn, 4.5, true, botWeapon, 2),
+			observerPawn: stfake.New(stfake.Spec{Class: "CCSObserverPawn", ID: observerPawn}),
+			humanWeapon:  weaponEntity(humanWeapon, false),
+			botWeapon:    weaponEntity(botWeapon, true),
+		},
+		weapons: map[int]*Equipment{humanWeapon: NewEquipment(nil, nil, EqKnife, UniqueID(2)), botWeapon: ak47},
+	}
+	player := func(id int, pawnHandle, playerPawnHandle uint64) *Player {
+		return &Player{
+			state: commonbridge.PlayerState{Entity: stfake.NewEntity(id,
+				stfake.P("m_hPawn", pawnHandle),
+				stfake.P("m_hPlayerPawn", playerPawnHandle),
+			)},
+			demoInfoProvider: provider,
+		}
 	}
 
-	assert.Equal(t, float32(4.5), pl.FlashDuration())
-	assert.True(t, pl.IsDefusing())
-	assert.True(t, pl.IsPlanting())
-	assert.True(t, pl.IsReloading())
+	for name, pl := range map[string]*Player{
+		"human": player(10, botPawn, humanPawn),
+		"bot":   player(11, observerPawn, botPawn),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, []*Equipment{ak47}, pl.Weapons())
+			assert.Same(t, ak47, pl.ActiveWeapon())
+			assert.Equal(t, uint64(2), pl.FlashbangCount())
+			assert.Equal(t, float32(4.5), pl.FlashDuration())
+			assert.True(t, pl.IsDefusing())
+			assert.True(t, pl.IsPlanting())
+			assert.True(t, pl.IsReloading())
+		})
+	}
 }
 
 func TestPlayer_FlashDurationTime_Default(t *testing.T) {

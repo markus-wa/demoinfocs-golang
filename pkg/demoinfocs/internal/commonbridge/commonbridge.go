@@ -1,13 +1,18 @@
 // Package commonbridge gives package demoinfocs write access to the parser state that package common keeps in
 // unexported fields, e.g. of a Player, and read access to unexported lookups, e.g. a Player's active weapon ID.
+// It also holds the entity reads both packages share, see PawnWeaponIDs().
 //
 // Package common sets the hooks in its init(). They take any because package common imports this package,
 // so this package can't import it back.
 package commonbridge
 
 import (
+	"iter"
+	"slices"
+
 	"github.com/golang/geo/r3"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -68,6 +73,47 @@ var Bomb func(b any) *BombState
 
 // ActiveWeaponID returns the entity ID of the active weapon of p, a *common.Player, 0 if it has none.
 var ActiveWeaponID func(p any) int
+
+// ActingPawn returns the pawn whose weapons are the ones of p, a *common.Player (see Player.Weapons()),
+// nil if it has none.
+var ActingPawn func(p any) *st.Entity
+
+// PawnWeaponIDs yields the entity IDs of the weapons in pawn's slots (m_hMyWeapons) in slot order, each once.
+// It yields nothing for a nil pawn and doesn't allocate.
+func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		if pawn == nil {
+			return
+		}
+
+		slots, _ := pawn.PropertyValue(constants.PlayerWeaponsProp)
+		arr, _ := slots.Any.([]any)
+
+		var (
+			seen  [len(constants.PlayerWeaponSlotProps)]int
+			nSeen int
+		)
+
+		for _, slot := range constants.PlayerWeaponSlotProps[:min(len(arr), len(constants.PlayerWeaponSlotProps))] {
+			handle, ok := pawn.PropertyValue(slot)
+			if !ok || handle.Any == nil {
+				continue
+			}
+
+			id := int(handle.Handle() & constants.EntityHandleIndexMaskSource2)
+			if id == constants.EntityHandleIndexMaskSource2 || slices.Contains(seen[:nSeen], id) {
+				continue
+			}
+
+			seen[nSeen] = id
+			nSeen++
+
+			if !yield(id) {
+				return
+			}
+		}
+	}
+}
 
 // SetTeamStateEntity sets the CCSTeam entity of ts, a *common.TeamState.
 var SetTeamStateEntity func(ts any, entity *st.Entity)

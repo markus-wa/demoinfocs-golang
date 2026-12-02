@@ -67,11 +67,23 @@ func TestGetPlayerWeapon_NilPlayer(t *testing.T) {
 	assert.Equal(t, common.EqAK47, wep.Type())
 }
 
+// playerWithWeapon returns a game state and a player whose pawn has wep in a weapon slot.
+func playerWithWeapon(wep *common.Equipment) (*GameState, *common.Player) {
+	const wepID = 300
+
+	p := newParser()
+	pawn := newTestPawn(p, testThrowerPawnID)
+	pl := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, 1)
+
+	stfake.Set(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(wepID)))
+	p.gameState.weapons[wepID] = wep
+
+	return p.gameState, pl
+}
+
 func TestGetPlayerWeapon_Found(t *testing.T) {
 	ak := common.NewEquipment(nil, nil, common.EqAK47, common.UniqueID(2))
-	pl := common.NewPlayer(nil)
-	gs := newGameState(demoInfoProvider{})
-	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
+	gs, pl := playerWithWeapon(ak)
 
 	wep := gs.getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
 
@@ -81,9 +93,7 @@ func TestGetPlayerWeapon_Found(t *testing.T) {
 
 func TestGetPlayerWeapon_NotFound(t *testing.T) {
 	ak := common.NewEquipment(nil, nil, common.EqAK47, common.UniqueID(2))
-	pl := common.NewPlayer(nil)
-	gs := newGameState(demoInfoProvider{})
-	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
+	gs, pl := playerWithWeapon(ak)
 
 	wep := gs.getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
 

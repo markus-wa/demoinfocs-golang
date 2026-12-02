@@ -82,6 +82,7 @@ One line per breaking change, old → new.
 - `pl.IsConnected` → `pl.IsConnected()`.
 - `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
+- Bot take-overs: `pl.Inventory` was only set for the player of the pawn's `m_hController` (the human; the bot being controlled kept its weapons from before the take-over). `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()` and `IsReloading()` of the human and of the bot both read the bot's pawn now.
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
 - `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.

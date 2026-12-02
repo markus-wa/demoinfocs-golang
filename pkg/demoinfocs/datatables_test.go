@@ -5,6 +5,7 @@ import (
 
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
@@ -518,23 +519,15 @@ func fakeWeaponEntity(serial int, itemIndex uint64) *st.Entity {
 // The server may create a new weapon entity at the index of one it never deleted, and assign it to a player
 // (m_hMyWeapons, read earlier in the same packet) before it's created.
 // The player's inventory must get the new weapon, not the replaced one (#601).
-// bindFakePawnWeapons binds a fake pawn's weapon slots to the player and returns a function
+// bindFakePawnWeapons returns a player whose pawn's weapon slots are bound and a function
 // that updates the first slot to the given handle.
-func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uint64)) {
-	const slots = 64
-
-	props := make([]stfake.Prop, 0, 1+slots)
-	props = append(props, stfake.P(constants.PlayerWeaponsProp, nil))
-
-	for i := range slots {
-		props = append(props, stfake.P(constants.PlayerWeaponSlotProps[i], nil))
-	}
-
-	pawn := stfake.NewPawn(1, props...)
+func bindFakePawnWeapons(p *Parser) (pl *common.Player, setSlot0 func(handle uint64)) {
+	pawn := newTestPawn(p, testThrowerPawnID)
+	pl = newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, 1)
 
 	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })
 
-	return func(handle uint64) {
+	return pl, func(handle uint64) {
 		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))
 	}
 }
@@ -565,8 +558,7 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			p.bindWeapon(oldEntity)
 			oldWeapon := p.gameState.weapons[testWeaponEntityID]
 
-			pl := common.NewPlayer(p.demoInfoProvider)
-			setSlot0 := bindFakePawnWeapons(p, pl)
+			pl, setSlot0 := bindFakePawnWeapons(p)
 
 			// 1. the pawn gets the new weapon while the old entity is still at the index
 			setSlot0(weaponHandle(serials.new))
@@ -577,7 +569,8 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			newEntity := fakeWeaponEntity(serials.new, 61) // USP-S
 			p.bindWeapon(newEntity)
 
-			wep := p.gameState.inventories[pl][testWeaponEntityID]
+			require.Len(t, pl.Weapons(), 1)
+			wep := pl.Weapons()[0]
 			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
 			assert.Equal(t, common.EqUSP, wep.Type())
 			assert.Same(t, newEntity, wep.Entity())
@@ -595,8 +588,7 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	oldEntity := fakeWeaponEntity(1, 1) // Desert Eagle
 	p.bindWeapon(oldEntity)
 
-	pl := common.NewPlayer(p.demoInfoProvider)
-	setSlot0 := bindFakePawnWeapons(p, pl)
+	pl, setSlot0 := bindFakePawnWeapons(p)
 	setSlot0(weaponHandle(1))
 
 	// 1. the old entity is destroyed (replaced) and the new one is created
@@ -610,12 +602,12 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	setSlot0(weaponHandle(1))
 
 	assert.Same(t, newWeapon, p.gameState.weapons[testWeaponEntityID], "the new weapon must not be replaced by a placeholder")
-	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
+	assert.Equal(t, []*common.Equipment{newWeapon}, pl.Weapons())
 
 	// 3. the slot is updated to the new serial
 	setSlot0(weaponHandle(2))
 
-	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
+	assert.Equal(t, []*common.Equipment{newWeapon}, pl.Weapons())
 	assert.Same(t, newEntity, newWeapon.Entity())
 	assert.Equal(t, common.EqUSP, newWeapon.Type())
 }

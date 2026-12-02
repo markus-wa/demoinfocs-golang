@@ -535,7 +535,7 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	}
 
 	if replacedInPlace != nil {
-		p.takeOverInPlace(replacedInPlace, player, controllerEntity)
+		p.takeOverInPlace(player, controllerEntity)
 	}
 
 	return player
@@ -587,13 +587,10 @@ func (p *Parser) newPlayerFromController(steamID uint64, name string, provisiona
 	return player
 }
 
-// takeOverInPlace hands a controller that was taken over in place from the previous to the new occupant.
-func (p *Parser) takeOverInPlace(previous, player *common.Player, controllerEntity *st.Entity) {
+// takeOverInPlace hands a controller that was taken over in place to its new occupant, player.
+func (p *Parser) takeOverInPlace(player *common.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
-	p.gameState.inventories[player] = p.gameState.inventories[previous]
-	delete(p.gameState.inventories, previous)
-
-	for _, wep := range p.gameState.inventories[player] {
+	for _, wep := range p.gameState.playerWeapons(player) {
 		commonbridge.Equipment(wep).Owner = player
 	}
 
@@ -933,15 +930,13 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	}
 }
 
-//nolint:funlen
+// bindPlayerWeapons keeps gs.weapons current for the pawn's weapon slots (m_hMyWeapons), which Player.Weapons() and
+// the parser's weapon lookups (GameState.playerWeapons()) read, and sets the weapons' owner to currentPlayer().
 func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *common.Player) {
-	slots := constants.PlayerWeaponSlotProps
-	inventorySize := len(slots)
-
-	getWep := func(wepSlotPropertyValue st.PropertyValue) (uint64, *common.Equipment) {
+	getWep := func(wepSlotPropertyValue st.PropertyValue) *common.Equipment {
 		handle := wepSlotPropertyValue.Uint64()
-		entityID := handle & constants.EntityHandleIndexMaskSource2
-		wep := p.gameState.weapons[int(entityID)]
+		entityID := int(handle & constants.EntityHandleIndexMaskSource2)
+		wep := p.gameState.weapons[entityID]
 
 		// If the index is re-used for a new weapon (see sendtables.Entity.Replaced()), the map may still hold the
 		// previous weapon when the pawn gets the new one before the new weapon entity is created in the same packet.
@@ -952,52 +947,31 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
 			wep = common.NewEquipment(p.demoInfoProvider, nil, common.EqUnknown, p.nextUniqueID())
-			p.gameState.weapons[int(entityID)] = wep
+			p.gameState.weapons[entityID] = wep
 		}
 
-		return entityID, wep
+		return wep
 	}
 
-	setPlayerInventory := func() {
-		inventory := make(map[int]*common.Equipment, inventorySize)
-
-		for _, slot := range slots[:min(inventorySize, len(slots))] {
-			val := pawnEntity.Property(slot).Value()
-			if val.Any == nil {
-				continue
-			}
-
-			entityID, wep := getWep(val)
-			inventory[int(entityID)] = wep
-		}
-
-		pl := currentPlayer()
-		p.gameState.inventories[pl] = inventory
-
-		// Track grenades for the fallback in bindGrenadeProjectiles (#580).
-		// Not deleted when a grenade disappears from the inventory - see
-		// updateLastKnownGrenadeWeapons.
-		p.gameState.updateLastKnownGrenadeWeapons(pl)
+	// Track grenades for the fallback in bindGrenadeProjectiles (#580).
+	// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
+	updateLastKnownGrenadeWeapons := func() {
+		p.gameState.updateLastKnownGrenadeWeapons(currentPlayer())
 	}
 
-	stOnUpdate(pawnEntity.Property(constants.PlayerWeaponsProp), func(pv st.PropertyValue) {
-		inventorySize = len(pv.Array())
-
-		setPlayerInventory()
+	stOnUpdate(pawnEntity.Property(constants.PlayerWeaponsProp), func(st.PropertyValue) {
+		updateLastKnownGrenadeWeapons()
 	})
 
-	for i, slot := range slots {
+	for _, slot := range constants.PlayerWeaponSlotProps {
 		updateWeapon := func(val st.PropertyValue) {
 			if val.Any == nil {
 				return
 			}
 
-			_, wep := getWep(val)
-			commonbridge.Equipment(wep).Owner = currentPlayer()
+			commonbridge.Equipment(getWep(val)).Owner = currentPlayer()
 
-			if i < inventorySize {
-				setPlayerInventory()
-			}
+			updateLastKnownGrenadeWeapons()
 		}
 
 		property := pawnEntity.Property(slot)

@@ -63,13 +63,13 @@ func newThrownGrenadeTest(t *testing.T) *thrownGrenadeTest {
 	return gt
 }
 
-// newTestPawn returns a pawn entity with an empty inventory, registered with the parser's entities.
+// newTestPawn returns a pawn entity with 64 empty weapon slots, registered with the parser's entities.
 func newTestPawn(p *Parser, id int) *st.Entity {
 	const slots = 64
 
 	props := make([]stfake.Prop, 0, 3+slots)
 	props = append(props,
-		stfake.P(constants.PlayerWeaponsProp, nil),
+		stfake.P(constants.PlayerWeaponsProp, make([]any, slots)),
 		stfake.P("m_pWeaponServices.m_hActiveWeapon", uint64(constants.InvalidEntityHandleSource2)),
 		stfake.P("m_bInBuyZone", false), // read when a weapon is destroyed
 	)
@@ -111,6 +111,17 @@ func (gt *thrownGrenadeTest) newWeapon(id int, item uint64, pawnID int) *st.Enti
 	gt.p.bindWeapon(wep)
 
 	return wep
+}
+
+// weapon returns the player's weapon with the given entity ID, nil if it has none.
+func (gt *thrownGrenadeTest) weapon(id int) *common.Equipment {
+	for entityID, wep := range gt.p.gameState.playerWeapons(gt.pl) {
+		if entityID == id {
+			return wep
+		}
+	}
+
+	return nil
 }
 
 func (gt *thrownGrenadeTest) setSlot(slot int, handle uint64) {
@@ -310,7 +321,7 @@ func TestThrownGrenadeWeapon_Flashbang(t *testing.T) {
 			assert.Same(t, gt.weapons[tc.want], gt.throw(t))
 
 			if tc.pickedUp {
-				assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity())
+				assert.Same(t, gt.weapons[testFlashB], gt.weapon(testFlashB).Entity())
 			}
 		})
 	}
@@ -331,21 +342,21 @@ func TestThrownGrenadeWeapon_ProjectileBeforeInventoryUpdate(t *testing.T) {
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
 
 	gt.setSlot(3, testFlashB)
-	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.inventories[gt.pl][testFlashB].Entity())
+	assert.Same(t, gt.weapons[testFlashB], gt.weapon(testFlashB).Entity())
 }
 
 // A throw that doesn't change the inventory (more of the type left) keeps the inventory weapon's OriginalString.
 func TestThrownGrenadeWeapon_InInventory(t *testing.T) {
 	gt := newThrownGrenadeTest(t)
 	gt.setSlot(3, testFlashA)
-	commonbridge.Equipment(gt.p.gameState.inventories[gt.pl][testFlashA]).OriginalString = "weapon_flashbang"
+	commonbridge.Equipment(gt.weapon(testFlashA)).OriginalString = "weapon_flashbang"
 
 	gt.p.gameState.ingameTick = 4
 	gt.release(testFlashA)
 
 	gt.p.gameState.ingameTick = 10
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t))
-	assert.Equal(t, "weapon_flashbang", gt.p.gameState.inventories[gt.pl][testFlashA].OriginalString(), "must not be overwritten")
+	assert.Equal(t, "weapon_flashbang", gt.weapon(testFlashA).OriginalString(), "must not be overwritten")
 	assert.Empty(t, gt.p.gameState.grenadeProjectiles[testProjectileID].WeaponInstance().OriginalString())
 }
 
@@ -451,7 +462,7 @@ func TestThrownGrenadeWeapon_WeaponRecreated(t *testing.T) {
 	stfake.Update(gt.weapons[testFlashA], stfake.P("m_bPinPulled", false)) // cancelled
 
 	recreated := gt.newWeapon(testFlashA, testItemFlash, testThrowerPawnID)
-	assert.Same(t, recreated, gt.p.gameState.inventories[gt.pl][testFlashA].Entity(), "same equipment, new entity")
+	assert.Same(t, recreated, gt.weapon(testFlashA).Entity(), "same equipment, new entity")
 
 	gt.p.gameState.ingameTick = 100
 	gt.setSlot(3, constants.InvalidEntityHandleSource2) // dropped
@@ -619,13 +630,13 @@ func TestThrownGrenadeWeapon_InPlaceTakeover(t *testing.T) {
 
 	previous := gt.pl
 	gt.pl = newTestPlayer(gt.p, testThrowerControllerID, testThrowerPawnID, 1)
-	gt.p.takeOverInPlace(previous, gt.pl, gt.pl.Entity())
+	gt.p.takeOverInPlace(gt.pl, gt.pl.Entity())
 
 	gt.p.gameState.ingameTick = 10
 	gt.setSlot(3, constants.InvalidEntityHandleSource2)
 
 	assert.Same(t, gt.weapons[testFlashA], gt.throw(t)) // asserts Owner == gt.pl
-	assert.Empty(t, gt.p.gameState.inventories[previous])
+	assert.Empty(t, previous.Weapons(), "the previous occupant has no controller")
 }
 
 // With several of a type in the inventory, the active one is chosen, otherwise the one with the lowest entity ID.
@@ -654,7 +665,11 @@ func TestGetPlayerWeapon_Deterministic(t *testing.T) {
 func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	p := newParser()
 
-	pawn := stfake.NewPawn(testThrowerPawnID)
+	pawn := stfake.NewPawn(testThrowerPawnID,
+		stfake.P(constants.PlayerWeaponsProp, make([]any, 2)),
+		stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)),
+		stfake.P(constants.PlayerWeaponSlotProps[1], uint64(testFlashA)),
+	)
 	p.gameState.entities[testThrowerPawnID] = pawn
 
 	pl := common.NewPlayer(p.demoInfoProvider)
@@ -665,10 +680,29 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 
 	a := common.NewEquipment(nil, nil, common.EqFlash, 1)
 	b := common.NewEquipment(nil, nil, common.EqFlash, 2)
-	p.gameState.inventories[pl] = map[int]*common.Equipment{testFlashA: a, testFlashB: b}
+	p.gameState.weapons[testFlashA], p.gameState.weapons[testFlashB] = a, b
 
 	assert.Same(t, a, p.gameState.getPlayerWeapon(pl, common.EqFlash, "", 0))
 
 	p.gameState.updateLastKnownGrenadeWeapons(pl)
 	assert.Same(t, a, p.gameState.lastKnownGrenadeWeapon(pl, common.EqFlash))
+}
+
+// updateLastKnownGrenadeWeapons runs every frame for every player, so it mustn't allocate once the player's cache
+// exists - also not with several of a type, where it reads the active weapon.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestUpdateLastKnownGrenadeWeapons_DoesNotAllocate(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector allocates")
+	}
+
+	gt := newThrownGrenadeTest(t)
+	gt.setSlot(3, testFlashB)
+	gt.setSlot(4, testFlashA)
+	gt.setSlot(5, testMolotov)
+	stfake.Set(gt.pawn, stfake.P("m_pWeaponServices.m_hActiveWeapon", uint64(testFlashB)))
+
+	assert.Zero(t, testing.AllocsPerRun(100, func() { gt.p.gameState.updateLastKnownGrenadeWeapons(gt.pl) }))
+	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, common.EqFlash).Entity(), "the active one")
 }
