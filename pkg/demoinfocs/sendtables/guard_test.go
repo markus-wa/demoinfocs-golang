@@ -92,11 +92,6 @@ func TestGuards_OnPositionUpdate(t *testing.T) {
 	e.OnPositionUpdate(func(r3.Vector) { userCallbackThatPanics() })
 
 	requireTagged(t, recoverPanic(func() { setPosition(e) }))
-
-	_, e = newGuardTestEntity()
-	e.onPositionUpdate(func(r3.Vector) { userCallbackThatPanics() })
-
-	requireUntagged(t, recoverPanic(func() { setPosition(e) }))
 }
 
 func TestGuards_OnDestroy(t *testing.T) {

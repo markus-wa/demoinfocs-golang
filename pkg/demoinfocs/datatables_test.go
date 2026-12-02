@@ -1,7 +1,6 @@
 package demoinfocs
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -9,6 +8,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -26,10 +26,6 @@ func newParser() *Parser {
 	p.header = &header{}
 
 	return p
-}
-
-func fakePlayerEntity(id int) *st.Entity {
-	return stfake.NewEntity(id)
 }
 
 func TestParser_GetClosestBombsiteFromPosition(t *testing.T) {
@@ -221,14 +217,15 @@ func addFakeBombCarrier(p *Parser) *common.Player {
 	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
 	pl := common.NewPlayer(p.demoInfoProvider)
-	pl.Entity = stfake.NewEntity(testBombControllerID,
+	state := commonbridge.Player(pl)
+	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
 	)
-	pl.EntityID = testBombControllerID
-	pl.UserID = 1
-	p.gameState.playersByUserID[pl.UserID] = pl
-	p.gameState.playersByEntityID[pl.EntityID] = pl
+	state.EntityID = testBombControllerID
+	state.UserID = 1
+	p.gameState.playersByUserID[pl.UserID()] = pl
+	p.gameState.playersByEntityID[pl.EntityID()] = pl
 
 	return pl
 }
@@ -246,6 +243,21 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 
 		assert.Equal(t, []events.BombPlanted{{BombEvent: events.BombEvent{Player: pl}}}, planted)
+	})
+
+	// the planter's CC4 is only destroyed later in the same packet
+	t.Run("nobody carries the planted bomb", func(t *testing.T) {
+		p, stParser := newBombTestParser()
+		addFakeBombCarrier(p)
+		createFakeC4(stParser, testBombPawnHandle)
+
+		var carriers []*common.Player
+		p.On(func(events.BombPlanted) { carriers = append(carriers, p.gameState.bomb.Carrier()) })
+
+		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
+
+		assert.Equal(t, []*common.Player{nil}, carriers)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 	})
 
 	// e.g. the recording starts after the plant and the planted C4 comes before the planter's pawn in the first packet
@@ -290,12 +302,12 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		setOwner, _ := createFakeC4(stParser, invalid)
 		setOwner(testBombPawnHandle)
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 
 		setOwner(invalid)
 
 		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, drops)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 	})
 
 	// e.g. the bomb comes before its owner's pawn in the first packet of the demo, then is dropped during freeze time
@@ -311,12 +323,12 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.On(func(e events.BombDropped) { drops = append(drops, e) })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 
 		pl := addFakeBombCarrier(p)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
 
 		setOwner(invalid)
@@ -336,7 +348,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.processFrameGameEvents()
 		setOwner(invalid)
 
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 		assert.Zero(t, dispatched)
 	})
 
@@ -386,17 +398,17 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		setOwner(testBombPawnHandle + 1)
 
 		assert.Empty(t, drops)
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
 		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
-		pl.Entity = stfake.NewEntity(testBombControllerID,
+		commonbridge.Player(pl).Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
 		)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 
 		setOwner(invalid)
 
@@ -418,7 +430,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		setOwner, _ := createFakeC4(stParser, invalid)
 		setOwner(invalid)
 
-		assert.Nil(t, p.gameState.bomb.Carrier)
+		assert.Nil(t, p.gameState.bomb.Carrier())
 		assert.Zero(t, dispatched)
 	})
 
@@ -435,9 +447,34 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 		p.processFrameGameEvents()
 
-		assert.Same(t, pl, p.gameState.bomb.Carrier)
+		assert.Same(t, pl, p.gameState.bomb.Carrier())
 		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
 	})
+}
+
+func TestBindBomb_Position(t *testing.T) {
+	p, stParser := newBombTestParser()
+	bomb := p.GameState().Bomb()
+	droppedPos, plantedPos := r3.Vector{X: 1}, r3.Vector{X: 2}
+
+	_, c4 := createFakeC4(stParser, uint64(constants.InvalidEntityHandleSource2))
+	stfake.Update(c4, stfake.Pos(droppedPos))
+
+	assert.Equal(t, droppedPos, bomb.Position())
+
+	planted := stfake.New(stfake.Spec{Parser: stParser, Class: "CPlantedC4", ID: 100, Props: []stfake.Prop{
+		stfake.Pos(plantedPos), stfake.P("m_hOwnerEntity", nil), stfake.P("m_nBombSite", nil),
+		stfake.P("m_bHasExploded", nil), stfake.P("m_hBombDefuser", nil), stfake.P("m_bBombDefused", nil),
+	}})
+	stfake.Create(planted)
+	stfake.Update(c4, stfake.Pos(r3.Vector{X: 1.5}))
+
+	assert.Equal(t, plantedPos, bomb.Position(), "the planted C4's position, even if the CC4 still moves")
+
+	stfake.Destroy(c4)
+	stfake.Destroy(planted)
+
+	assert.Equal(t, plantedPos, bomb.Position(), "the last position once both entities are gone")
 }
 
 func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
@@ -487,19 +524,18 @@ func bindFakePawnWeapons(p *Parser, pl *common.Player) (setSlot0 func(handle uin
 	const slots = 64
 
 	props := make([]stfake.Prop, 0, 1+slots)
-	props = append(props, stfake.P(playerWeaponPrefixS2, nil))
+	props = append(props, stfake.P(constants.PlayerWeaponsProp, nil))
 
 	for i := range slots {
-		props = append(props, stfake.P(fmt.Sprintf("%s.%04d", playerWeaponPrefixS2, i), nil))
+		props = append(props, stfake.P(constants.PlayerWeaponSlotProps[i], nil))
 	}
 
 	pawn := stfake.NewPawn(1, props...)
 
-	pl.Inventory = map[int]*common.Equipment{}
 	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })
 
 	return func(handle uint64) {
-		stfake.Update(pawn, stfake.P(playerWeaponPrefixS2+".0000", handle))
+		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))
 	}
 }
 
@@ -541,12 +577,12 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			newEntity := fakeWeaponEntity(serials.new, 61) // USP-S
 			p.bindWeapon(newEntity)
 
-			wep := pl.Inventory[testWeaponEntityID]
+			wep := p.gameState.inventories[pl][testWeaponEntityID]
 			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
-			assert.Equal(t, common.EqUSP, wep.Type)
-			assert.Same(t, newEntity, wep.Entity)
+			assert.Equal(t, common.EqUSP, wep.Type())
+			assert.Same(t, newEntity, wep.Entity())
 			assert.NotSame(t, oldWeapon, wep)
-			assert.Equal(t, common.EqDeagle, oldWeapon.Type, "the replaced weapon must not be modified")
+			assert.Equal(t, common.EqDeagle, oldWeapon.Type(), "the replaced weapon must not be modified")
 		})
 	}
 }
@@ -574,14 +610,14 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	setSlot0(weaponHandle(1))
 
 	assert.Same(t, newWeapon, p.gameState.weapons[testWeaponEntityID], "the new weapon must not be replaced by a placeholder")
-	assert.Same(t, newWeapon, pl.Inventory[testWeaponEntityID])
+	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
 
 	// 3. the slot is updated to the new serial
 	setSlot0(weaponHandle(2))
 
-	assert.Same(t, newWeapon, pl.Inventory[testWeaponEntityID])
-	assert.Same(t, newEntity, newWeapon.Entity)
-	assert.Equal(t, common.EqUSP, newWeapon.Type)
+	assert.Same(t, newWeapon, p.gameState.inventories[pl][testWeaponEntityID])
+	assert.Same(t, newEntity, newWeapon.Entity())
+	assert.Equal(t, common.EqUSP, newWeapon.Type())
 }
 
 func TestBindGameRules_RulesAreLive(t *testing.T) {

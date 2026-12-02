@@ -821,14 +821,14 @@ p.On(func(events.DataTablesParsed) {
 				prevPlayer := p.GameState().Participants().FindByHandle64(uint64(prevHandle))
 				if prevPlayer != nil {
 					if prevHandle != val.Int() {
-						prev = prevPlayer.Name + "'s"
+						prev = prevPlayer.Name() + "'s"
 					} else {
 						prev = "his dropped"
 					}
 				} else {
 					prev = "a brand new"
 				}
-				fmt.Printf("%s picked up %s AWP (#%d)\n", x.Name, prev, ent.ID())
+				fmt.Printf("%s picked up %s AWP (#%d)\n", x.Name(), prev, ent.ID())
 			}
 		})
 	})

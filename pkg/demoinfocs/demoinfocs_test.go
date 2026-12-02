@@ -117,13 +117,23 @@ func TestDemoInfoCs(t *testing.T) {
 
 	// bomb planting checks
 	p.On(func(begin events.BombPlantBegin) {
-		assertions.True(begin.Player.IsPlanting, "Player started planting but IsPlanting is false")
+		assertions.True(begin.Player.IsPlanting(), "Player started planting but IsPlanting is false")
 	})
 	p.On(func(abort events.BombPlantAborted) {
-		assertions.False(abort.Player.IsPlanting, "Player aborted planting but IsPlanting is true")
+		assertions.False(abort.Player.IsPlanting(), "Player aborted planting but IsPlanting is true")
 	})
+	// the C4 is only removed after the planted C4 is created (BombPlanted), checked at the end of the frame
+	var planter *common.Player
+
 	p.On(func(planted events.BombPlanted) {
-		assertions.False(planted.Player.IsPlanting, "Player finished planting but IsPlanting is true")
+		planter = planted.Player
+	})
+	p.On(func(events.FrameDone) {
+		if planter != nil {
+			assertions.False(planter.IsPlanting(), "Player finished planting but IsPlanting is true")
+
+			planter = nil
+		}
 	})
 
 	// airborne checks
@@ -132,21 +142,27 @@ func TestDemoInfoCs(t *testing.T) {
 		assertions.False(plantBegin.Player.IsAirborne(), "Player can't be airborne during plant")
 	})
 
-	// reload checks
-	p.On(func(reload events.WeaponReload) {
-		assertions.True(reload.Player.IsReloading, "Player started reloading but IsReloading is false")
+	// reload checks - IsReloading() is only set a tick after WeaponReload (which this demo doesn't have anyway)
+	reloadingSamples := 0
+
+	p.On(func(events.FrameDone) {
+		for _, pl := range gs.Participants().Playing() {
+			if pl.IsReloading() {
+				reloadingSamples++
+			}
+		}
 	})
 
 	p.On(func(start events.RoundFreezetimeEnd) {
 		for _, pl := range p.GameState().Participants().All() {
-			assertions.False(pl.IsReloading, "Player can't be reloading at the start of the round")
+			assertions.False(pl.IsReloading(), "Player can't be reloading at the start of the round")
 		}
 	})
 
 	// PlayerFlashed checks
 	p.On(func(flashed events.PlayerFlashed) {
-		if flashed.Projectile.Owner != flashed.Attacker {
-			t.Errorf("PlayerFlashed projectile.Owner != Attacker. tick=%d, owner=%s, attacker=%s\n", p.GameState().IngameTick(), flashed.Projectile.Owner, flashed.Attacker)
+		if flashed.Projectile.Thrower() != flashed.Attacker {
+			t.Errorf("PlayerFlashed projectile.Thrower() != Attacker. tick=%d, owner=%s, attacker=%s\n", p.GameState().IngameTick(), flashed.Projectile.Thrower(), flashed.Attacker)
 		}
 	})
 
@@ -198,6 +214,8 @@ func TestDemoInfoCs(t *testing.T) {
 	assertions.NoError(err, "error occurred in ParseToEnd()")
 
 	t.Logf("Took %s\n", time.Since(ts))
+
+	assertions.Positive(reloadingSamples, "no player was ever reloading")
 
 	assertGolden(t, assertions, "default", actual.Bytes())
 }
@@ -638,10 +656,10 @@ func TestRoundEndDestroyOrder_Deterministic(t *testing.T) {
 		var order []string
 
 		p.On(func(e events.GrenadeProjectileDestroy) {
-			order = append(order, fmt.Sprintf("%d destroy %d", p.GameState().IngameTick(), e.Projectile.Entity.ID()))
+			order = append(order, fmt.Sprintf("%d destroy %d", p.GameState().IngameTick(), e.Projectile.Entity().ID()))
 		})
 		p.On(func(e events.InfernoExpired) {
-			order = append(order, fmt.Sprintf("%d expired %d", p.GameState().IngameTick(), e.Inferno.Entity.ID()))
+			order = append(order, fmt.Sprintf("%d expired %d", p.GameState().IngameTick(), e.Inferno.Entity().ID()))
 		})
 
 		require.NoError(t, p.ParseToEnd(t.Context()))
@@ -691,11 +709,11 @@ func TestGrenadeProjectileWeaponInstance(t *testing.T) {
 			p.On(func(e events.GrenadeProjectileThrow) {
 				throwsChecked++
 
-				wep := e.Projectile.WeaponInstance
+				wep := e.Projectile.WeaponInstance()
 				if assert.NotNil(t, wep, "WeaponInstance is nil for a thrown grenade") {
-					assert.NotNil(t, wep.Entity, "WeaponInstance.Entity is nil for a thrown grenade")
-					assert.NotNil(t, wep.Owner, "WeaponInstance.Owner is nil for a thrown grenade")
-					assert.Same(t, e.Projectile.Thrower, wep.Owner, "WeaponInstance.Owner is not the thrower")
+					assert.NotNil(t, wep.Entity(), "WeaponInstance.Entity is nil for a thrown grenade")
+					assert.NotNil(t, wep.Owner(), "WeaponInstance.Owner is nil for a thrown grenade")
+					assert.Same(t, e.Projectile.Thrower(), wep.Owner(), "WeaponInstance.Owner is not the thrower")
 					assert.Equal(t, common.EqClassGrenade, wep.Class(), "WeaponInstance is not a grenade")
 				}
 			})

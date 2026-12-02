@@ -77,23 +77,23 @@ func Test692ControllerNameIsAuthoritative(t *testing.T) {
 
 	p.On(func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().Playing() {
-			if pl.Entity == nil {
+			if pl.Entity() == nil {
 				continue
 			}
 
-			if ctrlName := pl.Entity.PropertyValueMust("m_iszPlayerName").String(); pl.Name != ctrlName {
+			if ctrlName := pl.Entity().PropertyValueMust("m_iszPlayerName").String(); pl.Name() != ctrlName {
 				if mismatches == 0 {
-					t.Errorf("tick %d: player name %q != controller name %q", p.GameState().IngameTick(), pl.Name, ctrlName)
+					t.Errorf("tick %d: player name %q != controller name %q", p.GameState().IngameTick(), pl.Name(), ctrlName)
 				}
 
 				mismatches++
 			}
 
-			if namesBySteamID[pl.SteamID64] == nil {
-				namesBySteamID[pl.SteamID64] = make(map[string]bool)
+			if namesBySteamID[pl.SteamID64()] == nil {
+				namesBySteamID[pl.SteamID64()] = make(map[string]bool)
 			}
 
-			namesBySteamID[pl.SteamID64][pl.Name] = true
+			namesBySteamID[pl.SteamID64()][pl.Name()] = true
 		}
 	})
 
@@ -136,15 +136,15 @@ func Test692NoDuplicatePlayerInPlaying(t *testing.T) {
 		clear(seen)
 
 		for _, pl := range p.GameState().Participants().Playing() {
-			other, dup := seen[pl.UserID]
+			other, dup := seen[pl.UserID()]
 			if dup {
 				assert.NotSame(t, other, pl,
-					"tick %d: Playing() contains the same *Player twice under user-id %d", tick, pl.UserID)
+					"tick %d: Playing() contains the same *Player twice under user-id %d", tick, pl.UserID())
 
 				continue
 			}
 
-			seen[pl.UserID] = pl
+			seen[pl.UserID()] = pl
 		}
 	})
 
@@ -184,12 +184,12 @@ func TestControllerSteamIDPlaceholderName(t *testing.T) {
 
 	p.On(func(events.FrameDone) {
 		for _, pl := range p.GameState().Participants().All() {
-			if pl.IsBot || pl.Name != strconv.FormatUint(pl.SteamID64, 10) {
+			if pl.IsBot() || pl.Name() != strconv.FormatUint(pl.SteamID64(), 10) {
 				continue
 			}
 
 			if placeholders == 0 {
-				t.Errorf("tick %d: player %d is named after its SteamID", p.GameState().IngameTick(), pl.SteamID64)
+				t.Errorf("tick %d: player %d is named after its SteamID", p.GameState().IngameTick(), pl.SteamID64())
 			}
 
 			placeholders++

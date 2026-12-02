@@ -47,20 +47,24 @@ func testEntityIndexReuseNewEquipment(t *testing.T, demPath string) {
 	p.On(func(events.FrameDone) {
 		// inventories must hold the current weapon entities, not the replaced ones
 		for _, pl := range p.GameState().Participants().Playing() {
-			for entityID, w := range pl.Inventory {
+			for _, w := range pl.Weapons() {
+				if w.Entity() == nil {
+					continue
+				}
+
 				// destroyed weapons may linger in the inventory for a bit (e.g. a planted C4), but a live one must match
-				if live := p.GameState().Weapons()[entityID]; live != nil {
-					assert.Same(t, live, w, "%s's %s isn't the weapon with entity-ID %d (%s)", pl, w, entityID, live)
+				if live := p.GameState().Entities()[w.Entity().ID()]; live != nil {
+					assert.Same(t, live, w.Entity(), "%s's %s isn't bound to the entity with entity-ID %d", pl, w, w.Entity().ID())
 				}
 			}
 		}
 
 		for _, w := range p.GameState().Weapons() {
-			if w.Entity == nil {
+			if w.Entity() == nil {
 				continue
 			}
 
-			k := entityKey{w.Entity.ID(), w.Entity.SerialNum()}
+			k := entityKey{w.Entity().ID(), w.Entity().SerialNum()}
 			equipmentByEntity[k] = w
 
 			if entitiesByEquipment[w] == nil {

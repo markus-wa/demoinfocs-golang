@@ -7,10 +7,6 @@
 // Use internal/stfake and the typed st* helpers of package demoinfocs instead of calling the hooks directly.
 package stbridge
 
-import (
-	"github.com/golang/geo/r3"
-)
-
 // Registration hooks for the parser's own entity callbacks.
 // Unlike the public registration methods they don't tag the callbacks' panics as user-code panics (see internal/panics).
 var (
@@ -22,9 +18,6 @@ var (
 
 	// BindProperty is Entity.bindProperty(prop, variable, t) for entity *Entity and t PropertyValueType.
 	BindProperty func(entity any, prop string, variable, t any)
-
-	// OnPositionUpdate is Entity.OnPositionUpdate(handler) for entity *Entity.
-	OnPositionUpdate func(entity any, handler func(pos r3.Vector))
 
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())

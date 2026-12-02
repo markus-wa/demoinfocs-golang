@@ -3,12 +3,14 @@ package common
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/golang/geo/r3"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -26,20 +28,52 @@ const (
 // GrenadeProjectile is a grenade thrown intentionally by a player. It is used to track grenade projectile
 // positions between the time at which they are thrown and until they detonate.
 type GrenadeProjectile struct {
-	Entity         *st.Entity
-	WeaponInstance *Equipment
-	Thrower        *Player // Always seems to be the same as Owner, even if the grenade was picked up
-	Owner          *Player // Always seems to be the same as Thrower, even if the grenade was picked up
-
-	Trajectory []TrajectoryEntry // List of all known locations and the point in time of the grenade up to the current point
+	entity           *st.Entity
+	state            commonbridge.GrenadeProjectileState // parser state, set by package demoinfocs
+	demoInfoProvider demoInfoProvider
 
 	// uniqueID is used to distinguish different grenades (which potentially have the same, reused entityID) from each other.
 	uniqueID UniqueID
 }
 
+// Entity returns the projectile's game entity.
+func (g *GrenadeProjectile) Entity() *st.Entity {
+	return g.entity
+}
+
+// WeaponInstance returns the thrown grenade weapon.
+func (g *GrenadeProjectile) WeaponInstance() *Equipment {
+	wep, _ := g.state.WeaponInstance.(*Equipment)
+
+	return wep
+}
+
+// Thrower returns the player who threw the grenade, even if they picked it up from someone else.
+// If the thrower can't be resolved anymore (e.g. after a disconnect) it's the last one that could be, which may be nil.
+func (g *GrenadeProjectile) Thrower() *Player {
+	// a closure, so a nil provider (e.g. in mocks) isn't dereferenced unless there's a handle to look up
+	findThrower := func(handle uint64) *Player { return g.demoInfoProvider.FindPlayerByPawnHandle(handle) }
+
+	if thrower := playerByHandleProp(g.entity, "m_hThrower", findThrower); thrower != nil {
+		return thrower
+	}
+
+	thrower, _ := g.state.Thrower.(*Player)
+
+	return thrower
+}
+
+// Trajectory returns a copy of all known locations of the projectile and the points in time
+// up to the current point.
+func (g *GrenadeProjectile) Trajectory() []TrajectoryEntry {
+	trajectory, _ := g.state.Trajectory.([]TrajectoryEntry)
+
+	return slices.Clone(trajectory)
+}
+
 // Position returns the current position of the grenade projectile in world coordinates.
 func (g *GrenadeProjectile) Position() r3.Vector {
-	return g.Entity.Position()
+	return g.entity.Position()
 }
 
 func getVelocityComponent(entity *st.Entity, component string) (float32, bool) {
@@ -57,9 +91,9 @@ func getVelocityComponent(entity *st.Entity, component string) (float32, bool) {
 // projectile entities and this returns a zero vector. The throw kinematics are instead captured
 // at entity creation via m_vInitialVelocity / m_vInitialPosition; use those for release velocity.
 func (g *GrenadeProjectile) Velocity() r3.Vector {
-	x, okX := getVelocityComponent(g.Entity, "m_vecX")
-	y, okY := getVelocityComponent(g.Entity, "m_vecY")
-	z, okZ := getVelocityComponent(g.Entity, "m_vecZ")
+	x, okX := getVelocityComponent(g.entity, "m_vecX")
+	y, okY := getVelocityComponent(g.entity, "m_vecY")
+	z, okZ := getVelocityComponent(g.entity, "m_vecZ")
 
 	if !okX || !okY || !okZ {
 		return r3.Vector{}
@@ -74,40 +108,59 @@ func (g *GrenadeProjectile) Velocity() r3.Vector {
 
 // UniqueID returns the unique id of the grenade, see [UniqueID] for its guarantees.
 //
-// Unlike WeaponInstance.UniqueID(), which identifies the thrown weapon (and may be shared by
+// Unlike WeaponInstance().UniqueID(), which identifies the thrown weapon (and may be shared by
 // multiple throws), this identifies an individual thrown grenade. Grenade events (see events.GrenadeEvent.Projectile)
 // refer to the same projectile, so it can be used to follow a grenade from throw to effect.
 func (g *GrenadeProjectile) UniqueID() UniqueID {
 	return g.uniqueID
 }
 
-// NewGrenadeProjectile creates a grenade projectile and sets the Unique-ID.
+// NewGrenadeProjectile creates a grenade projectile for the entity and sets the Unique-ID.
+// thrower is the player who threw it, as known when the projectile is created (may be nil).
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
 //
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewGrenadeProjectile(id UniqueID) *GrenadeProjectile {
-	return &GrenadeProjectile{uniqueID: id}
+func NewGrenadeProjectile(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *GrenadeProjectile {
+	return &GrenadeProjectile{
+		entity:           entity,
+		state:            commonbridge.GrenadeProjectileState{Thrower: thrower},
+		demoInfoProvider: demoInfoProvider,
+		uniqueID:         id,
+	}
 }
 
 // Bomb tracks the bomb's position, and the player carrying it, if any.
 type Bomb struct {
-	// Intended for internal use only. Use Position() instead.
-	// Contains the last location of the dropped or planted bomb.
-	LastOnGroundPosition r3.Vector
-	Carrier              *Player
+	state commonbridge.BombState // parser state, set by package demoinfocs
 }
 
-// Position returns the current position of the bomb.
-// This is either the position of the player holding it
-// or LastOnGroundPosition if it's dropped or planted.
-func (b *Bomb) Position() r3.Vector {
-	if b.Carrier != nil {
-		return b.Carrier.Position()
+// Carrier returns the player carrying the bomb (the CC4's m_hOwnerEntity), nil if nobody carries it.
+func (b *Bomb) Carrier() *Player {
+	if b.state.C4 == nil {
+		return nil
 	}
 
-	return b.LastOnGroundPosition
+	return playerByHandleProp(b.state.C4, "m_hOwnerEntity", b.state.Provider.(demoInfoProvider).FindPlayerByPawnHandle)
+}
+
+// Position returns the current position of the bomb:
+// the planted bomb's position, the position of the player carrying it, or the position of the dropped bomb.
+func (b *Bomb) Position() r3.Vector {
+	if b.state.PlantedC4 != nil {
+		return b.state.PlantedC4.Position()
+	}
+
+	if carrier := b.Carrier(); carrier != nil {
+		return carrier.Position()
+	}
+
+	if b.state.C4 != nil {
+		return b.state.C4.Position()
+	}
+
+	return b.state.LastPosition
 }
 
 // TeamState contains a team's ID, score, clan name & country flag.
@@ -115,11 +168,18 @@ type TeamState struct {
 	team             Team
 	membersCallback  func(Team) []*Player
 	demoInfoProvider demoInfoProvider
+	entity           *st.Entity // CCSTeam, set by package demoinfocs
+	opponent         *TeamState
+}
 
-	Entity *st.Entity
+// Entity returns the team's game entity (CCSTeam), nil until it's known.
+func (ts *TeamState) Entity() *st.Entity {
+	return ts.entity
+}
 
-	// Terrorist TeamState for CTs, CT TeamState for Terrorists
-	Opponent *TeamState
+// Opponent returns the Terrorist TeamState for CTs and the CT TeamState for Terrorists.
+func (ts *TeamState) Opponent() *TeamState {
+	return ts.opponent
 }
 
 // Team returns the team for which the TeamState contains data.
@@ -129,24 +189,24 @@ func (ts *TeamState) Team() Team {
 
 // ID returns the team ID, this stays the same even after switching sides.
 func (ts *TeamState) ID() int {
-	return int(getUInt64(ts.Entity, "m_iTeamNum"))
+	return int(getUInt64(ts.entity, "m_iTeamNum"))
 }
 
 // Score returns the current score of the team (usually 0-16 without overtime).
 func (ts *TeamState) Score() int {
-	return getInt(ts.Entity, "m_iScore")
+	return getInt(ts.entity, "m_iScore")
 }
 
 // ClanName returns the team name (e.g. Fnatic).
 func (ts *TeamState) ClanName() string {
-	return getString(ts.Entity, "m_szClanTeamname")
+	return getString(ts.entity, "m_szClanTeamname")
 }
 
 // Flag returns the flag code (e.g. DE, FR, etc.).
 //
 // Watch out, in some demos this is upper-case and in some lower-case.
 func (ts *TeamState) Flag() string {
-	return getString(ts.Entity, "m_szTeamFlagImage")
+	return getString(ts.entity, "m_szTeamFlagImage")
 }
 
 // Members returns the players that are members of the team.
@@ -199,14 +259,15 @@ func (ts *TeamState) MoneySpentTotal() (value int) {
 	return
 }
 
-// NewTeamState creates a new TeamState with the given Team and members callback function.
+// NewTeamState creates a new TeamState with the given Team, members callback function and opponent.
 //
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider) TeamState {
+func NewTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider, opponent *TeamState) TeamState {
 	return TeamState{
 		team:             team,
 		membersCallback:  membersCallback,
 		demoInfoProvider: demoInfoProvider,
+		opponent:         opponent,
 	}
 }
 

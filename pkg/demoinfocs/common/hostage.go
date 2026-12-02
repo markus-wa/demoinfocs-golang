@@ -25,41 +25,46 @@ const (
 
 // Hostage represents a hostage.
 type Hostage struct {
-	Entity           *st.Entity
+	entity           *st.Entity
 	demoInfoProvider demoInfoProvider
+}
+
+// Entity returns the hostage's game entity.
+func (hostage *Hostage) Entity() *st.Entity {
+	return hostage.entity
 }
 
 // Position returns the current position of the hostage.
 func (hostage *Hostage) Position() r3.Vector {
-	if hostage.Entity == nil {
+	if hostage.entity == nil {
 		return r3.Vector{}
 	}
 
-	return hostage.Entity.Position()
+	return hostage.entity.Position()
 }
 
 // State returns the current hostage's state.
 // e.g. being untied, picked up, rescued etc.
 // See HostageState for all possible values.
 func (hostage *Hostage) State() HostageState {
-	return HostageState(getInt(hostage.Entity, "m_nHostageState"))
+	return HostageState(getInt(hostage.entity, "m_nHostageState"))
 }
 
 // Health returns the hostage's health points.
 // ! On Valve MM matches hostages are invulnerable, it will always return 100 unless "mp_hostages_takedamage" is set to 1
 func (hostage *Hostage) Health() int {
-	return getInt(hostage.Entity, "m_iHealth")
+	return getInt(hostage.entity, "m_iHealth")
 }
 
 // Leader returns the possible player leading the hostage.
 // Returns nil if the hostage is not following a player.
 func (hostage *Hostage) Leader() *Player {
-	leaderHandle := getUInt64(hostage.Entity, "m_leader")
+	leaderHandle := getUInt64(hostage.entity, "m_leader")
 	if leaderHandle != constants.InvalidEntityHandleSource2 {
 		return hostage.demoInfoProvider.FindPlayerByPawnHandle(leaderHandle)
 	}
 
-	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUInt64(hostage.Entity, "m_hHostageGrabber"))
+	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUInt64(hostage.entity, "m_hHostageGrabber"))
 }
 
 // NewHostage creates a hostage.
@@ -68,6 +73,6 @@ func (hostage *Hostage) Leader() *Player {
 func NewHostage(demoInfoProvider demoInfoProvider, entity *st.Entity) *Hostage {
 	return &Hostage{
 		demoInfoProvider: demoInfoProvider,
-		Entity:           entity,
+		entity:           entity,
 	}
 }

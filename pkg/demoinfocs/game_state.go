@@ -10,6 +10,7 @@ import (
 	"github.com/golang/geo/r3"
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -48,6 +49,7 @@ type GameState struct {
 	thrownGrenades               map[*common.Player]map[common.EquipmentType][]*common.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                                // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*common.Player]map[common.EquipmentType]*common.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
+	inventories                  map[*common.Player]map[int]*common.Equipment                    // Weapons per player by entity-ID, following the pawn's m_hMyWeapons (see bindPlayerWeapons). shortcut: entries are never deleted, like the players; delete them with the player once players are dropped
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -114,8 +116,8 @@ func (gs *GameState) handleIngameTickNumber(n ingameTickNumber) {
 }
 
 func (gs *GameState) indexPlayerBySteamID(pl *common.Player) {
-	if !pl.IsBot && pl.SteamID64 > 0 {
-		gs.playersBySteamID32[common.ConvertSteamID64To32(pl.SteamID64)] = pl
+	if pl.SteamID64() > 0 {
+		gs.playersBySteamID32[common.ConvertSteamID64To32(pl.SteamID64())] = pl
 	}
 }
 
@@ -209,8 +211,8 @@ func (gs *GameState) Infernos() map[int]*common.Inferno {
 // A weapon whose entity left the snapshot (PVS) without being deleted stays listed, with its last Owner and
 // its stale Entity, until the entity is destroyed - e.g. on GOTV demos a player's old knife after a respawn.
 // If it re-enters the PVS, it's the same Entity again (see Entity.OnEnterPVS).
-// Check Equipment.Entity != nil && !Equipment.Entity.InPVS() (or use Entity.OnLeavePVS) for what's stale.
-// Player.Inventory / Player.Weapons() follow the player's m_hMyWeapons instead.
+// Check Equipment.Entity() != nil && !Equipment.Entity().InPVS() (or use Entity.OnLeavePVS) for what's stale.
+// Player.Weapons() follows the player's m_hMyWeapons instead.
 func (gs *GameState) Weapons() map[int]*common.Equipment {
 	return gs.weapons
 }
@@ -348,12 +350,12 @@ type pendingThrow struct {
 // grenade of that type whether or not the throw was seen. Once it isn't (endGrenadeThrow), the record only
 // counts for the rest of that tick.
 func (gs *GameState) primeGrenadeThrow(pawnID int, wep *common.Equipment) {
-	gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type}] = pendingThrow{wep: wep}
+	gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}] = pendingThrow{wep: wep}
 }
 
 // isPrimedGrenadeThrow returns whether the pawn's current record for the weapon's type is the weapon and hasn't ended.
 func (gs *GameState) isPrimedGrenadeThrow(pawnID int, wep *common.Equipment) bool {
-	pending, ok := gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type}]
+	pending, ok := gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}]
 
 	return ok && pending.wep == wep && !pending.ended
 }
@@ -361,7 +363,7 @@ func (gs *GameState) isPrimedGrenadeThrow(pawnID int, wep *common.Equipment) boo
 // endGrenadeThrow records that the primed grenade weapon stopped being the pawn's: it was destroyed or its owner
 // changed. Its throw may still be attributed for grenadeThrowEndedGraceTicks, but not later.
 func (gs *GameState) endGrenadeThrow(pawnID int, wep *common.Equipment) {
-	key := pendingThrowKey{pawnID: pawnID, wepType: wep.Type}
+	key := pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}
 
 	pending, ok := gs.pendingGrenadeThrows[key]
 	if !ok || pending.wep != wep || pending.ended {
@@ -424,12 +426,12 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 	// the lowest entity ID per grenade type
 	candidates := make([]candidate, 0, 8)
 
-	for entityID, wep := range pl.Inventory {
+	for entityID, wep := range gs.inventories[pl] {
 		if wep.Class() != common.EqClassGrenade {
 			continue
 		}
 
-		i := slices.IndexFunc(candidates, func(c candidate) bool { return c.wep.Type == wep.Type })
+		i := slices.IndexFunc(candidates, func(c candidate) bool { return c.wep.Type() == wep.Type() })
 		if i < 0 {
 			candidates = append(candidates, candidate{wep: wep, entityID: entityID})
 
@@ -457,12 +459,12 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 		wep := c.wep
 
 		if c.several {
-			if active := activeWeapon(pl); active != nil && active.Type == wep.Type {
+			if active := gs.activeWeapon(pl); active != nil && active.Type() == wep.Type() {
 				wep = active
 			}
 		}
 
-		perType[wep.Type] = wep
+		perType[wep.Type()] = wep
 	}
 }
 
@@ -488,6 +490,7 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		thrownGrenades:           make(map[*common.Player]map[common.EquipmentType][]*common.Equipment),
 		pendingGrenadeThrows:     make(map[pendingThrowKey]pendingThrow),
 		lastKnownGrenadeWeapons:  make(map[*common.Player]map[common.EquipmentType]*common.Equipment),
+		inventories:              make(map[*common.Player]map[int]*common.Equipment),
 		flyingFlashbangs:         make([]*flyingFlashbang, 0),
 		lastFlash: lastFlash{
 			projectileByPlayer: make(map[*common.Player]*common.GrenadeProjectile),
@@ -498,10 +501,9 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		demoInfo: demoInfo,
 	}
 
-	gs.tState = common.NewTeamState(common.TeamTerrorists, gs.Participants().TeamMembers, gs.demoInfo)
-	gs.ctState = common.NewTeamState(common.TeamCounterTerrorists, gs.Participants().TeamMembers, gs.demoInfo)
-	gs.tState.Opponent = &gs.ctState
-	gs.ctState.Opponent = &gs.tState
+	gs.tState = common.NewTeamState(common.TeamTerrorists, gs.Participants().TeamMembers, gs.demoInfo, &gs.ctState)
+	gs.ctState = common.NewTeamState(common.TeamCounterTerrorists, gs.Participants().TeamMembers, gs.demoInfo, &gs.tState)
+	commonbridge.Bomb(&gs.bomb).Provider = gs.demoInfo
 
 	return gs
 }
@@ -586,7 +588,7 @@ func (ptcp Participants) ByUserID() map[int]*common.Player {
 	for k, v := range ptcp.playersByUserID {
 		// We need to check if the player entity hasn't been destroyed yet
 		// See https://github.com/markus-wa/demoinfocs-golang/issues/98
-		if v.IsConnected && v.Entity != nil {
+		if v.IsConnected() {
 			res[k] = v
 		}
 	}
@@ -637,7 +639,7 @@ func (ptcp Participants) All() []*common.Player {
 // demos; UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
 func sortPlayers(players []*common.Player) {
 	slices.SortFunc(players, func(a, b *common.Player) int {
-		return cmp.Or(cmp.Compare(a.SteamID64, b.SteamID64), cmp.Compare(a.UserID, b.UserID))
+		return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
 	})
 }
 
@@ -677,7 +679,7 @@ func (ptcp Participants) Connected() []*common.Player {
 func (ptcp Participants) Playing() []*common.Player {
 	res, original := ptcp.initializeSliceFromByUserID()
 	for _, p := range original {
-		if p.Team != common.TeamSpectators && p.Team != common.TeamUnassigned {
+		if p.Team() != common.TeamSpectators && p.Team() != common.TeamUnassigned {
 			res = append(res, p)
 		}
 	}
@@ -692,7 +694,7 @@ func (ptcp Participants) Playing() []*common.Player {
 func (ptcp Participants) TeamMembers(team common.Team) []*common.Player {
 	res, original := ptcp.initializeSliceFromByUserID()
 	for _, p := range original {
-		if p.Team == team {
+		if p.Team() == team {
 			res = append(res, p)
 		}
 	}
@@ -755,7 +757,7 @@ func (ptcp Participants) SpottersOf(spotted *common.Player) (spotters []*common.
 // May not behave as expected with multiple spotters.
 func (ptcp Participants) SpottedBy(spotter *common.Player) (spotted []*common.Player) {
 	for _, other := range ptcp.All() {
-		if other.Entity != nil && other.IsSpottedBy(spotter) {
+		if other.Entity() != nil && other.IsSpottedBy(spotter) {
 			spotted = append(spotted, other)
 		}
 	}

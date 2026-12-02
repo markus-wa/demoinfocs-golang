@@ -53,7 +53,9 @@ func newIdentityTestParser(t *testing.T) (*Parser, *identityEvents) {
 	t.Helper()
 
 	p := newParser()
-	p.stParser = stfake.NewParser("CCSPlayerController", "CCSPlayerPawn")
+	stParser := stfake.NewParser("CCSPlayerController", "CCSPlayerPawn")
+	stParser.OnEntity(p.onEntity) // registers the entities, e.g. for Player.IsConnected()
+	p.stParser = stParser
 	p.bindPlayers()
 
 	evs := new(identityEvents)
@@ -83,11 +85,11 @@ func TestPlayerIdentity_NameAndSteamIDFromControllerOnBind(t *testing.T) {
 
 	pl := p.gameState.playersByEntityID[4]
 	require.NotNil(t, pl)
-	assert.Equal(t, "FACEIT name", pl.Name)
-	assert.Equal(t, testSteamIDA, pl.SteamID64)
-	assert.Equal(t, 3, pl.UserID)
-	assert.False(t, pl.IsBot)
-	assert.False(t, pl.IsUnknown)
+	assert.Equal(t, "FACEIT name", pl.Name())
+	assert.Equal(t, testSteamIDA, pl.SteamID64())
+	assert.Equal(t, 3, pl.UserID())
+	assert.False(t, pl.IsBot())
+	assert.False(t, pl.IsUnknown())
 	assert.Same(t, pl, p.gameState.playersByUserID[3])
 	assert.Same(t, pl, p.gameState.playersBySteamID32[common.ConvertSteamID64To32(testSteamIDA)])
 	assert.Empty(t, evs.nameChanges)
@@ -102,17 +104,17 @@ func TestPlayerIdentity_NameFromControllerWithoutUserInfo(t *testing.T) {
 
 	pl := p.gameState.playersByEntityID[1]
 	require.NotNil(t, pl)
-	assert.Equal(t, "name", pl.Name)
-	assert.Equal(t, testSteamIDA, pl.SteamID64)
-	assert.False(t, pl.IsUnknown)
+	assert.Equal(t, "name", pl.Name())
+	assert.Equal(t, testSteamIDA, pl.SteamID64())
+	assert.False(t, pl.IsUnknown())
 
 	// userinfo arriving later maps the player to its user-ID without renaming it
 	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0})
 
 	assert.Same(t, pl, p.gameState.playersByEntityID[1])
 	assert.Same(t, pl, p.gameState.playersByUserID[0])
-	assert.Equal(t, 0, pl.UserID)
-	assert.Equal(t, "name", pl.Name)
+	assert.Equal(t, 0, pl.UserID())
+	assert.Equal(t, "name", pl.Name())
 	assert.Empty(t, evs.nameChanges)
 	require.Len(t, evs.stApplied, 1)
 	assert.Same(t, pl, evs.stApplied[0].Player)
@@ -130,14 +132,14 @@ func TestPlayerIdentity_RenameOnControllerNameUpdate(t *testing.T) {
 	stfake.Update(ctrl, stfake.P("m_iszPlayerName", "new"))
 
 	assert.Same(t, pl, p.gameState.playersByEntityID[1])
-	assert.Equal(t, "new", pl.Name)
-	assert.Equal(t, testSteamIDA, pl.SteamID64)
+	assert.Equal(t, "new", pl.Name())
+	assert.Equal(t, testSteamIDA, pl.SteamID64())
 	assert.Equal(t, []events.PlayerNameChange{{Player: pl, OldName: "old", NewName: "new"}}, evs.nameChanges)
 
 	// stale userinfo with the old name must not revert it
 	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "stale", UserID: 0})
 
-	assert.Equal(t, "new", pl.Name)
+	assert.Equal(t, "new", pl.Name())
 	assert.Len(t, evs.nameChanges, 1)
 }
 
@@ -153,7 +155,7 @@ func TestPlayerIdentity_NoNameChangeEventWhenUnchanged(t *testing.T) {
 	stfake.Update(ctrl, stfake.P("m_steamID", testSteamIDA))
 	stfake.Update(ctrl, stfake.P("m_iConnected", uint32(0)))
 
-	assert.Equal(t, "name", p.gameState.playersByEntityID[1].Name)
+	assert.Equal(t, "name", p.gameState.playersByEntityID[1].Name())
 	assert.Empty(t, evs.nameChanges)
 }
 
@@ -165,12 +167,12 @@ func TestPlayerIdentity_BotRenameDoesNotDispatchNameChange(t *testing.T) {
 	ctrl := newFakeController(p, 1, 0, "Bot A")
 	stfake.Create(ctrl)
 	bot := p.gameState.playersByEntityID[1]
-	require.True(t, bot.IsBot)
+	require.True(t, bot.IsBot())
 
 	stfake.Update(ctrl, stfake.P("m_iszPlayerName", "Bot B"))
 
 	assert.Same(t, bot, p.gameState.playersByEntityID[1])
-	assert.Equal(t, "Bot B", bot.Name)
+	assert.Equal(t, "Bot B", bot.Name())
 	assert.Empty(t, evs.nameChanges)
 }
 
@@ -186,20 +188,20 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 		p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
 
 		assert.Same(t, a, p.gameState.playersByEntityID[5])
-		assert.Equal(t, "A", a.Name)
-		assert.Equal(t, testSteamIDA, a.SteamID64)
+		assert.Equal(t, "A", a.Name())
+		assert.Equal(t, testSteamIDA, a.SteamID64())
 
 		// B connects - the controller entity is re-created for the slot
 		stfake.Create(newFakeController(p, 5, testSteamIDB, "B"))
 		b := p.gameState.playersByEntityID[5]
 
 		assert.NotSame(t, a, b)
-		assert.Equal(t, "B", b.Name)
-		assert.Equal(t, testSteamIDB, b.SteamID64)
+		assert.Equal(t, "B", b.Name())
+		assert.Equal(t, testSteamIDB, b.SteamID64())
 		assert.Same(t, b, p.gameState.playersByUserID[4])
 
-		assert.Equal(t, "A", a.Name, "the previous occupant must not be renamed")
-		assert.Equal(t, testSteamIDA, a.SteamID64, "the previous occupant's SteamID64 must not change")
+		assert.Equal(t, "A", a.Name(), "the previous occupant must not be renamed")
+		assert.Equal(t, testSteamIDA, a.SteamID64(), "the previous occupant's SteamID64 must not change")
 		assert.Empty(t, evs.nameChanges)
 	})
 
@@ -216,25 +218,25 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 		b := p.gameState.playersByEntityID[5]
 
 		assert.NotSame(t, a, b)
-		assert.Equal(t, "B", b.Name)
-		assert.Equal(t, testSteamIDB, b.SteamID64)
-		assert.True(t, b.IsConnected)
-		assert.Same(t, ctrl, b.Entity)
-		assert.Equal(t, "A", a.Name)
-		assert.Equal(t, testSteamIDA, a.SteamID64)
+		assert.Equal(t, "B", b.Name())
+		assert.Equal(t, testSteamIDB, b.SteamID64())
+		assert.True(t, b.IsConnected())
+		assert.Same(t, ctrl, b.Entity())
+		assert.Equal(t, "A", a.Name())
+		assert.Equal(t, testSteamIDA, a.SteamID64())
 		assert.Empty(t, evs.nameChanges)
 
 		// the previous occupant is disconnected & no longer reads the controller's (now B's) data
-		assert.False(t, a.IsConnected)
-		assert.Nil(t, a.Entity)
-		assert.Equal(t, 5, a.EntityID)
+		assert.False(t, a.IsConnected())
+		assert.Nil(t, a.Entity())
+		assert.Equal(t, 5, a.EntityID())
 		assert.Equal(t, []events.PlayerDisconnected{{Player: a}}, evs.disconnects)
 		assert.Equal(t, []events.PlayerConnect{{Player: a}, {Player: b}}, evs.connects)
 
 		// controller prop updates now apply to the new player
 		stfake.Update(ctrl, stfake.P("m_iTeamNum", uint64(common.TeamCounterTerrorists)))
-		assert.Equal(t, common.TeamCounterTerrorists, b.Team)
-		assert.Equal(t, common.TeamTerrorists, a.Team)
+		assert.Equal(t, common.TeamCounterTerrorists, b.Team())
+		assert.Equal(t, common.TeamUnassigned, a.Team(), "no controller")
 	})
 
 	t.Run("same person reconnecting keeps the player", func(t *testing.T) {
@@ -247,7 +249,7 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 		stfake.Create(newFakeController(p, 5, testSteamIDA, "A2"))
 
 		assert.Same(t, a, p.gameState.playersByEntityID[5])
-		assert.Equal(t, "A2", a.Name)
+		assert.Equal(t, "A2", a.Name())
 		assert.Equal(t, []events.PlayerNameChange{{Player: a, OldName: "A", NewName: "A2"}}, evs.nameChanges)
 	})
 }
@@ -271,7 +273,7 @@ func TestPlayerIdentity_PlayerInfoOnlyOnChange(t *testing.T) {
 	assert.Len(t, evs.infos, 2)
 	assert.Equal(t, info, evs.infos[1].Info)
 	assert.Len(t, evs.stApplied, 2)
-	assert.Equal(t, "name", p.gameState.playersByEntityID[1].Name, "userinfo must not rename the player")
+	assert.Equal(t, "name", p.gameState.playersByEntityID[1].Name(), "userinfo must not rename the player")
 	assert.Empty(t, evs.nameChanges)
 
 	// user-ID 0xFFFF keeps the previous user-ID - still identical
@@ -293,19 +295,16 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	stfake.Set(ctrl, stfake.P("m_iConnected", uint32(2))) // connecting
 	stfake.Create(ctrl)
 	a := p.gameState.playersByEntityID[5]
-	require.False(t, a.IsConnected)
+	require.False(t, a.IsConnected())
 
 	stfake.Update(ctrl, stfake.P("m_iConnected", uint32(0)))
-	require.True(t, a.IsConnected)
+	require.True(t, a.IsConnected())
 	require.Equal(t, []events.PlayerConnect{{Player: a}}, evs.connects)
 
 	// the pawn's weapons, bound to A
-	knife := common.NewEquipment(common.EqKnife, common.UniqueID(1))
-	knife.Owner = a
-	a.Inventory[100] = knife
-	flash := common.NewEquipment(common.EqFlash, common.UniqueID(2))
-	flash.Owner = a
-	a.Inventory[101] = flash
+	knife := common.NewEquipment(nil, nil, common.EqKnife, common.UniqueID(1))
+	flash := common.NewEquipment(nil, nil, common.EqFlash, common.UniqueID(2))
+	p.gameState.inventories[a] = map[int]*common.Equipment{100: knife, 101: flash}
 
 	// B takes over the slot (on the other team) while A's connection state is re-sent in the same packet
 	p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
@@ -316,22 +315,21 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	require.NotSame(t, a, b)
 	assert.Empty(t, p.dirtyControllers)
 
-	assert.Equal(t, common.TeamTerrorists, a.Team, "the previous occupant's team must not change")
-	assert.Equal(t, common.TeamCounterTerrorists, b.Team)
+	assert.Equal(t, common.TeamUnassigned, a.Team(), "the previous occupant has no controller, it mustn't get the new occupant's team")
+	assert.Equal(t, common.TeamCounterTerrorists, b.Team())
 
-	assert.Empty(t, a.Inventory)
-	assert.Equal(t, map[int]*common.Equipment{100: knife, 101: flash}, b.Inventory, "the pawn's weapons belong to the new occupant")
-	assert.Same(t, b, knife.Owner)
+	assert.Empty(t, p.gameState.inventories[a])
+	assert.Equal(t, map[int]*common.Equipment{100: knife, 101: flash}, p.gameState.inventories[b], "the pawn's weapons belong to the new occupant")
 	assert.Same(t, flash, p.gameState.lastKnownGrenadeWeapon(b, common.EqFlash), "grenade fallback (#580) for the new occupant")
 
-	assert.Equal(t, "A", a.Name, "the previous occupant must not be renamed")
-	assert.Equal(t, testSteamIDA, a.SteamID64)
-	assert.False(t, a.IsConnected)
-	assert.Nil(t, a.Entity)
+	assert.Equal(t, "A", a.Name(), "the previous occupant must not be renamed")
+	assert.Equal(t, testSteamIDA, a.SteamID64())
+	assert.False(t, a.IsConnected())
+	assert.Nil(t, a.Entity())
 
-	assert.Equal(t, "B", b.Name)
-	assert.Equal(t, testSteamIDB, b.SteamID64)
-	assert.True(t, b.IsConnected)
+	assert.Equal(t, "B", b.Name())
+	assert.Equal(t, testSteamIDB, b.SteamID64())
+	assert.True(t, b.IsConnected())
 	assert.Same(t, b, p.gameState.playersByUserID[4])
 
 	assert.Empty(t, evs.nameChanges)
@@ -346,20 +344,20 @@ func TestPlayerIdentity_UnknownUntilNamed(t *testing.T) {
 	stfake.Create(ctrl)
 	pl := p.gameState.playersByEntityID[1]
 
-	assert.Equal(t, "unknown", pl.Name)
-	assert.True(t, pl.IsUnknown)
+	assert.Equal(t, "unknown", pl.Name())
+	assert.True(t, pl.IsUnknown())
 
 	// the connection state alone doesn't name the player
 	stfake.Update(ctrl, stfake.P("m_iConnected", uint32(0)))
 
-	assert.Equal(t, "unknown", pl.Name)
-	assert.True(t, pl.IsUnknown, "must stay unknown until the player has a name")
+	assert.Equal(t, "unknown", pl.Name())
+	assert.True(t, pl.IsUnknown(), "must stay unknown until the player has a name")
 
 	stfake.Update(ctrl, stfake.P("m_iszPlayerName", "real"))
 
 	assert.Same(t, pl, p.gameState.playersByEntityID[1])
-	assert.Equal(t, "real", pl.Name)
-	assert.False(t, pl.IsUnknown)
+	assert.Equal(t, "real", pl.Name())
+	assert.False(t, pl.IsUnknown())
 	assert.Empty(t, evs.nameChanges, "an unknown player getting its name isn't a name change")
 }
 
@@ -376,13 +374,13 @@ func TestPlayerIdentity_SteamIDPlaceholderName(t *testing.T) {
 		stfake.Create(ctrl)
 		pl := p.gameState.playersByEntityID[1]
 
-		assert.Equal(t, "steam name", pl.Name)
-		assert.False(t, pl.IsUnknown)
+		assert.Equal(t, "steam name", pl.Name())
+		assert.False(t, pl.IsUnknown())
 
 		stfake.Update(ctrl, stfake.P("m_iszPlayerName", "FACEIT name"))
 
 		assert.Same(t, pl, p.gameState.playersByEntityID[1])
-		assert.Equal(t, "FACEIT name", pl.Name)
+		assert.Equal(t, "FACEIT name", pl.Name())
 		assert.Empty(t, evs.nameChanges, "replacing a provisional name isn't a name change")
 
 		// later renames are
@@ -398,11 +396,11 @@ func TestPlayerIdentity_SteamIDPlaceholderName(t *testing.T) {
 		stfake.Create(ctrl)
 		pl := p.gameState.playersByEntityID[1]
 
-		assert.Equal(t, placeholder, pl.Name)
+		assert.Equal(t, placeholder, pl.Name())
 
 		stfake.Update(ctrl, stfake.P("m_iszPlayerName", "real"))
 
-		assert.Equal(t, "real", pl.Name)
+		assert.Equal(t, "real", pl.Name())
 		assert.Empty(t, evs.nameChanges)
 	})
 
@@ -415,7 +413,7 @@ func TestPlayerIdentity_SteamIDPlaceholderName(t *testing.T) {
 
 		stfake.Update(ctrl, stfake.P("m_iszPlayerName", placeholder))
 
-		assert.Equal(t, "real", pl.Name)
+		assert.Equal(t, "real", pl.Name())
 		assert.Empty(t, evs.nameChanges)
 
 		stfake.Update(ctrl, stfake.P("m_iszPlayerName", "real 2"))
@@ -438,8 +436,8 @@ func TestPlayerIdentity_ControllerDestroyedInSamePacket(t *testing.T) {
 	p.flushPlayerControllerUpdates()
 
 	assert.Nil(t, p.gameState.playersByEntityID[1], "a destroyed controller must not be re-bound")
-	assert.False(t, pl.IsConnected)
-	assert.Equal(t, "A", pl.Name)
+	assert.False(t, pl.IsConnected())
+	assert.Equal(t, "A", pl.Name())
 }
 
 // A controller without userinfo creates an "unknown" player that isn't entered in playersByUserID.
@@ -452,18 +450,18 @@ func TestPlayerIdentity_DestroyedControllerKeepsUserIDOwner(t *testing.T) {
 	stfake.Create(unknownCtrl)
 	unknown := p.gameState.playersByEntityID[13]
 	require.NotNil(t, unknown)
-	require.True(t, unknown.IsUnknown)
-	require.Nil(t, p.gameState.playersByUserID[unknown.UserID])
+	require.True(t, unknown.IsUnknown())
+	require.Nil(t, p.gameState.playersByUserID[unknown.UserID()])
 
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: unknown.UserID})
+	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: unknown.UserID()})
 	stfake.Create(newFakeController(p, 1, testSteamIDA, "A"))
 	owner := p.gameState.playersByEntityID[1]
 	require.NotSame(t, unknown, owner)
-	require.Same(t, owner, p.gameState.playersByUserID[unknown.UserID])
+	require.Same(t, owner, p.gameState.playersByUserID[unknown.UserID()])
 
 	stfake.Destroy(unknownCtrl)
 
-	assert.Same(t, owner, p.gameState.playersByUserID[unknown.UserID],
+	assert.Same(t, owner, p.gameState.playersByUserID[unknown.UserID()],
 		"destroying the unknown controller must not take the user-ID's real owner with it")
 }
 
@@ -479,11 +477,11 @@ func TestPlayerIdentity_EndOfPacketBackstop(t *testing.T) {
 	// prop handlers fire, but the update-finished delegates don't
 	stfake.UpdateUnfinished(ctrl, stfake.P("m_iszPlayerName", "A2"))
 
-	assert.Equal(t, "A", pl.Name, "applied only once the controller's updates are finished")
+	assert.Equal(t, "A", pl.Name(), "applied only once the controller's updates are finished")
 
 	p.flushPlayerControllerUpdates()
 
-	assert.Equal(t, "A2", pl.Name)
+	assert.Equal(t, "A2", pl.Name())
 	assert.Empty(t, p.dirtyControllers)
 	assert.Len(t, evs.nameChanges, 1)
 }

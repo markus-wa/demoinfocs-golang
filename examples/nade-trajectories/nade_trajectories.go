@@ -69,18 +69,18 @@ func main() {
 
 		// Sometimes the thrower is nil, in that case we want the team to be unassigned (which is the default value)
 		var team common.Team
-		if e.Projectile.Thrower != nil {
-			team = e.Projectile.Thrower.Team
+		if thrower := e.Projectile.Thrower(); thrower != nil {
+			team = thrower.Team()
 		}
 
 		if nadeTrajectories[id] == nil {
 			nadeTrajectories[id] = &nadePath{
-				wep:  e.Projectile.WeaponInstance.Type,
+				wep:  e.Projectile.WeaponInstance().Type(),
 				team: team,
 			}
 		}
 
-		nadeTrajectories[id].path = e.Projectile.Trajectory
+		nadeTrajectories[id].path = e.Projectile.Trajectory()
 	})
 
 	var infernos []*common.Inferno

@@ -464,20 +464,17 @@ func (e *Entity) Position() r3.Vector {
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) {
 	// Only the user's handler is guarded, firing it is library code.
-	e.onPositionUpdate(func(pos r3.Vector) {
+	guarded := func(pos r3.Vector) {
 		defer panics.GuardUser()
 
 		h(pos)
-	})
-}
+	}
 
-// onPositionUpdate is OnPositionUpdate without tagging the handler's panics as user-code panics.
-func (e *Entity) onPositionUpdate(h func(pos r3.Vector)) {
 	pos := new(r3.Vector)
 	firePosUpdate := func(PropertyValue) {
 		newPos := e.Position()
 		if *pos != newPos {
-			h(newPos)
+			guarded(newPos)
 			*pos = newPos
 		}
 	}
@@ -704,7 +701,7 @@ func (e *Entity) leavePVS() {
 // as a re-create (reported as EntityOpUpdated|EntityOpEntered, see OnEnterPVS). It isn't called when an entity leaves the PVS
 // or is deleted, for skipped updates, or if the packet fails to parse.
 //
-// The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name, SteamID64, Team, IsConnected)
+// The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name(), SteamID64(), UserID())
 // here too, so inside a controller's own update handlers the bound Player isn't updated yet.
 func (e *Entity) OnUpdateFinished(delegate func()) {
 	e.addOnUpdateFinished(guardDelegate(delegate))

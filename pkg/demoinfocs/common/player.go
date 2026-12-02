@@ -8,6 +8,7 @@ import (
 
 	"github.com/golang/geo/r3"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -16,23 +17,7 @@ import (
 type Player struct {
 	demoInfoProvider demoInfoProvider // provider for demo info such as tick-rate or current tick
 
-	SteamID64           uint64             // 64-bit representation of the user's Steam ID. See https://developer.valvesoftware.com/wiki/SteamID
-	UserID              int                // Mostly used in game-events to address this player
-	Name                string             // In-game name as enforced by the server & shown on the scoreboard (the player controller's m_iszPlayerName). May differ from the Steam name in PlayerInfo / PlayerConnect, e.g. on FACEIT.
-	Inventory           map[int]*Equipment // All weapons / equipment the player is currently carrying. See also Weapons().
-	EntityID            int                // Usually the same as Entity.ID() but may be different between player death and re-spawn.
-	Entity              *st.Entity         // May be nil between player-death and re-spawn
-	FlashDuration       float32            // Effective blindness duration from the flashbang currently affecting the player (seconds). The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous remaining-intensity netprop.
-	FlashTick           int                // In-game tick at which the player was last flashed
-	TeamState           *TeamState         // When keeping the reference make sure you notice when the player changes teams
-	Team                Team               // Team identifier for the player (e.g. TeamTerrorists or TeamCounterTerrorists).
-	IsBot               bool               // True if this is a bot-entity. See also IsControllingBot and ControlledBot().
-	IsConnected         bool
-	IsDefusing          bool
-	IsPlanting          bool
-	IsReloading         bool
-	IsUnknown           bool   // Used to identify unknown/broken players. see https://github.com/markus-wa/demoinfocs-golang/issues/162
-	ButtonsPressedState uint64 // Pressed buttons state represented as an uint64. You can use IsPressingButton(buttonMask) to check for specific buttons.
+	state commonbridge.PlayerState // parser state, set by package demoinfocs
 
 	// positionHistory holds the pawn position after the last two entity snapshots ([0] = most recent).
 	// Used by Velocity() to derive the velocity when m_vecVelocity isn't networked.
@@ -85,11 +70,11 @@ func interpolationFrame(pawnEntity *st.Entity) any {
 }
 
 func (p *Player) PlayerPawnEntity() *st.Entity {
-	if p == nil || p.Entity == nil {
+	if p == nil || p.state.Entity == nil {
 		return nil
 	}
 
-	pawn, exists := p.Entity.PropertyValue("m_hPawn")
+	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
 	if !exists {
 		return nil
 	}
@@ -98,12 +83,32 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	playerPawn, exists := p.Entity.PropertyValue("m_hPlayerPawn")
+	playerPawn, exists := p.state.Entity.PropertyValue("m_hPlayerPawn")
 	if !exists {
 		return nil
 	}
 
-	pawnEntity := p.demoInfoProvider.FindEntityByHandle(playerPawn.Handle())
+	return p.pawnByHandle(playerPawn.Handle())
+}
+
+// controlledPawnEntity returns the pawn the player currently controls (m_hPawn), the bot's while controlling a bot.
+// The parser attributes this pawn's updates (e.g. flashes) to the player.
+func (p *Player) controlledPawnEntity() *st.Entity {
+	if p.state.Entity == nil {
+		return nil
+	}
+
+	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
+	if !exists {
+		return nil
+	}
+
+	return p.pawnByHandle(pawn.Handle())
+}
+
+// pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
+func (p *Player) pawnByHandle(handle uint64) *st.Entity {
+	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
 	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
 		return nil
 	}
@@ -111,12 +116,143 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 	return pawnEntity
 }
 
-func (p *Player) GetTeam() Team {
-	return Team(p.PlayerPawnEntity().PropertyValueMust("m_iTeamNum").UInt64())
+// Entity returns the player controller entity.
+// It's kept after the controller is destroyed (disconnect) and nil once a different person took the
+// controller over in place.
+func (p *Player) Entity() *st.Entity {
+	return p.state.Entity
 }
 
-func (p *Player) GetFlashDuration() float32 {
-	return p.PlayerPawnEntity().PropertyValueMust("m_flFlashDuration").Float()
+// EntityID returns the player controller's entity ID, see Entity().
+// It's kept when Entity() is nil.
+func (p *Player) EntityID() int {
+	return p.state.EntityID
+}
+
+// UserID returns the user-ID, mostly used in game-events to address this player.
+func (p *Player) UserID() int {
+	return p.state.UserID
+}
+
+// Name returns the in-game name as enforced by the server & shown on the scoreboard (the player controller's
+// m_iszPlayerName). May differ from the Steam name in PlayerInfo / PlayerConnect, e.g. on FACEIT.
+// Until the controller has a name, it's the name from the userinfo string table if available, else "unknown"
+// (see IsUnknown()). It's kept after the controller is destroyed.
+func (p *Player) Name() string {
+	return p.state.Name
+}
+
+// SteamID64 returns the 64-bit representation of the user's Steam ID (the player controller's m_steamID),
+// 0 for bots. It never changes for a *Player and is kept after the controller is destroyed.
+// See https://developer.valvesoftware.com/wiki/SteamID
+func (p *Player) SteamID64() uint64 {
+	return p.state.SteamID64
+}
+
+// IsBot returns true if this is a bot (the player controller's m_steamID is 0).
+// See also IsControllingBot() and ControlledBot().
+func (p *Player) IsBot() bool {
+	return p.state.SteamID64 == 0
+}
+
+// IsUnknown returns true for unknown/broken players without a name ("unknown").
+// See https://github.com/markus-wa/demoinfocs-golang/issues/162
+func (p *Player) IsUnknown() bool {
+	return p.state.IsUnknown
+}
+
+// IsConnected returns true if the player controller's m_iConnected says the player is connected.
+// It's false once the controller is destroyed, and while the controller has no m_iConnected value.
+func (p *Player) IsConnected() bool {
+	ctl := p.state.Entity
+	if ctl == nil || p.demoInfoProvider.FindEntityByID(ctl.ID()) != ctl {
+		return false
+	}
+
+	v, ok := ctl.PropertyValue("m_iConnected")
+	connected, _ := v.Any.(uint32)
+
+	return ok && v.Any != nil && connected == 0
+}
+
+// Team returns the player's team (the player controller's m_iTeamNum),
+// e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
+// It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
+func (p *Player) Team() Team {
+	return Team(getUInt64(p.state.Entity, "m_iTeamNum"))
+}
+
+// TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
+// When keeping the reference make sure you notice when the player changes teams.
+func (p *Player) TeamState() *TeamState {
+	return p.demoInfoProvider.TeamState(p.Team())
+}
+
+// FlashDuration returns the effective blindness duration from the flashbang currently affecting the player in
+// seconds (m_flFlashDuration of the pawn the player controls, the bot's while controlling a bot, else - e.g. when
+// dead and controlling an observer pawn - of the player's own pawn).
+// The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
+// remaining-intensity netprop.
+// See also IsBlinded() and FlashDurationTimeRemaining().
+func (p *Player) FlashDuration() float32 {
+	pawn := p.controlledPawnEntity()
+	if pawn == nil {
+		pawn = p.PlayerPawnEntity()
+	}
+
+	return getFloat(pawn, "m_flFlashDuration")
+}
+
+// IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player controls,
+// the bot's while controlling a bot).
+func (p *Player) IsDefusing() bool {
+	return getBool(p.controlledPawnEntity(), "m_bIsDefusing")
+}
+
+// IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, of the pawn the
+// player controls).
+// It's still true in events.BombPlanted handlers: the C4 is removed later in the same tick.
+func (p *Player) IsPlanting() bool {
+	return getBoolIfExists(p.activeWeaponEntity(), "m_bStartedArming")
+}
+
+// IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, of the pawn the
+// player controls), for shotguns per shell.
+//
+// It's set one tick after events.WeaponReload, so it's still false in its handlers,
+// and it ends with the animation, not when the clip is refilled.
+func (p *Player) IsReloading() bool {
+	return getBoolIfExists(p.activeWeaponEntity(), "m_bInReload")
+}
+
+// ButtonsPressedState returns the pressed buttons state represented as an uint64.
+// You can use IsPressingButton(buttonMask) to check for specific buttons.
+func (p *Player) ButtonsPressedState() uint64 {
+	return p.state.ButtonsPressedState
+}
+
+// activeWeaponEntity returns the entity of the active weapon of the pawn the player controls, nil if there is none.
+func (p *Player) activeWeaponEntity() *st.Entity {
+	handle, ok := activeWeaponHandle(p.controlledPawnEntity())
+	if !ok {
+		return nil
+	}
+
+	return p.demoInfoProvider.FindEntityByHandle(handle)
+}
+
+// activeWeaponHandle returns the handle of the pawn's active weapon, false if the pawn is nil or has none.
+func activeWeaponHandle(pawn *st.Entity) (uint64, bool) {
+	if pawn == nil {
+		return 0, false
+	}
+
+	handle, ok := pawn.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
+	if !ok || handle.Any == nil {
+		return 0, false
+	}
+
+	return handle.Handle(), true
 }
 
 // String returns the player's name.
@@ -126,13 +262,13 @@ func (p *Player) String() string {
 		return "(nil)"
 	}
 
-	return p.Name
+	return p.state.Name
 }
 
 // SteamID32 converts SteamID64 to the 32-bit SteamID variant and returns the result.
 // See https://developer.valvesoftware.com/wiki/SteamID
 func (p *Player) SteamID32() uint32 {
-	return ConvertSteamID64To32(p.SteamID64)
+	return ConvertSteamID64To32(p.state.SteamID64)
 }
 
 // IsAlive returns true if the player is alive.
@@ -146,11 +282,11 @@ func (p *Player) IsAlive() bool {
 		return pawnEntity.PropertyValueMust("m_lifeState").UInt64() == 0
 	}
 
-	return getBool(p.Entity, "m_bPawnIsAlive")
+	return getBool(p.state.Entity, "m_bPawnIsAlive")
 }
 
 // IsBlinded returns true if the player is currently flashed.
-// This is more accurate than 'FlashDuration != 0' as it also takes into account FlashTick, DemoHeader.TickRate() and GameState.IngameTick().
+// This is more accurate than 'FlashDuration() != 0' as it also takes into account when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
 func (p *Player) IsBlinded() bool {
 	return p.FlashDurationTimeRemaining() > 0
 }
@@ -173,11 +309,11 @@ func (p *Player) FlashDurationTime() time.Duration {
 }
 
 func (p *Player) flashDurationTimeFull() time.Duration {
-	return time.Duration(float32(time.Second) * p.FlashDuration)
+	return time.Duration(float32(time.Second) * p.FlashDuration())
 }
 
 // FlashDurationTimeRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
-// It takes into consideration FlashDuration, FlashTick, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into consideration FlashDuration(), when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
 func (p *Player) FlashDurationTimeRemaining() time.Duration {
 	// In case the demo header is broken
 	tickRate := p.demoInfoProvider.TickRate()
@@ -185,7 +321,7 @@ func (p *Player) FlashDurationTimeRemaining() time.Duration {
 		return p.flashDurationTimeFull()
 	}
 
-	timeSinceFlash := time.Duration(float64(p.demoInfoProvider.IngameTick()-p.FlashTick) / tickRate * float64(time.Second))
+	timeSinceFlash := time.Duration(float64(p.demoInfoProvider.IngameTick()-p.state.FlashTick) / tickRate * float64(time.Second))
 	remaining := p.flashDurationTimeFull() - timeSinceFlash
 
 	if remaining < 0 {
@@ -212,17 +348,12 @@ This isn't very conclusive but it looks like IsFlashed isn't super reliable curr
 
 // ActiveWeaponID is used internally to set the active weapon, see ActiveWeapon()
 func (p *Player) ActiveWeaponID() int {
-	pawnEntity := p.PlayerPawnEntity()
-	if pawnEntity == nil {
+	handle, ok := activeWeaponHandle(p.PlayerPawnEntity())
+	if !ok {
 		return 0
 	}
 
-	activeWeapon, ok := pawnEntity.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
-	if !ok || activeWeapon.Any == nil {
-		return 0
-	}
-
-	return int(activeWeapon.UInt64() & constants.EntityHandleIndexMaskSource2)
+	return int(handle & constants.EntityHandleIndexMaskSource2)
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player.
@@ -231,19 +362,44 @@ func (p *Player) ActiveWeapon() *Equipment {
 	return p.demoInfoProvider.FindWeaponByEntityID(p.ActiveWeaponID())
 }
 
-// Weapons returns all weapons in the player's possession.
-// Contains all entries from Player.Inventory but as a slice instead of a map, sorted by entity-ID.
+// Weapons returns all weapons in the player's possession (m_hMyWeapons of the player's own pawn, m_hPlayerPawn,
+// like ActiveWeapon()), sorted by entity-ID. So it's empty while the player controls a bot.
+// "Weapon" as in the game's CBasePlayerWeapon: guns, knife, Zeus, grenades, C4 and the Medi-Shot.
+// Never armor, helmet or defuse kit (see Armor(), HasHelmet(), HasDefuseKit()).
+// Inside events.BombPlanted handlers the planter's list may already lack the C4.
+// Called mid-packet (from an event handler), an element may be an EqUnknown placeholder with a nil Entity
+// if the pawn received the weapon before the weapon entity was created.
+// Returns a new slice on every call, nil if the player has no pawn.
 func (p *Player) Weapons() []*Equipment {
-	ids := make([]int, 0, len(p.Inventory))
-	for id := range p.Inventory {
-		ids = append(ids, id)
+	pawn := p.PlayerPawnEntity()
+	if pawn == nil {
+		return nil
+	}
+
+	slots, _ := pawn.PropertyValue(constants.PlayerWeaponsProp)
+	arr, _ := slots.Any.([]any)
+	n := min(len(arr), len(constants.PlayerWeaponSlotProps))
+	ids := make([]int, 0, n)
+
+	for _, slot := range constants.PlayerWeaponSlotProps[:n] {
+		handle, ok := pawn.PropertyValue(slot)
+		if !ok || handle.Any == nil {
+			continue
+		}
+
+		if id := int(handle.Handle() & constants.EntityHandleIndexMaskSource2); id != constants.EntityHandleIndexMaskSource2 {
+			ids = append(ids, id)
+		}
 	}
 
 	slices.Sort(ids)
 
 	res := make([]*Equipment, 0, len(ids))
-	for _, id := range ids {
-		res = append(res, p.Inventory[id])
+
+	for _, id := range slices.Compact(ids) {
+		if wep := p.demoInfoProvider.FindWeaponByEntityID(id); wep != nil {
+			res = append(res, wep)
+		}
 	}
 
 	return res
@@ -268,7 +424,7 @@ func (p *Player) FlashbangCount() uint64 {
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 func (p *Player) IsSpottedBy(other *Player) bool {
-	if p.Entity == nil {
+	if p.state.Entity == nil {
 		return false
 	}
 
@@ -277,7 +433,7 @@ func (p *Player) IsSpottedBy(other *Player) bool {
 		return false
 	}
 
-	clientSlot := other.EntityID - 1
+	clientSlot := other.state.EntityID - 1
 	bit := uint(clientSlot)
 
 	var mask *st.Property
@@ -383,17 +539,17 @@ func (p *Player) HasHelmet() bool {
 // IsControllingBot returns true if the player is currently controlling a bot.
 // See also ControlledBot().
 func (p *Player) IsControllingBot() bool {
-	return getBool(p.Entity, "m_bControllingBot")
+	return getBool(p.state.Entity, "m_bControllingBot")
 }
 
 // ControlledBot returns the player instance of the bot that the player is controlling, if any.
 // Returns nil if the player is not controlling a bot.
 func (p *Player) ControlledBot() *Player {
-	if p.Entity == nil {
+	if p.state.Entity == nil {
 		return nil
 	}
 
-	controllerHandler := p.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().UInt64()
+	controllerHandler := p.state.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().UInt64()
 
 	return p.demoInfoProvider.FindPlayerByHandle(controllerHandler)
 }
@@ -423,24 +579,24 @@ func (p *Player) Armor() int {
 // 11 -> Premier mode
 // 12 -> Classic Competitive
 func (p *Player) RankType() int {
-	return getInt(p.Entity, "m_iCompetitiveRankType")
+	return getInt(p.state.Entity, "m_iCompetitiveRankType")
 }
 
 // Rank returns the current rank of the player for the current RankType.
 // CS:GO demos -> from 0 to 18 (0 = unranked/unknown, 18 = Global Elite)
 // CS2 demos -> Number representation of the player's rank.
 func (p *Player) Rank() int {
-	return getInt(p.Entity, "m_iCompetitiveRanking")
+	return getInt(p.state.Entity, "m_iCompetitiveRanking")
 }
 
 // CompetitiveWins returns the amount of competitive wins the player has for the current RankType.
 func (p *Player) CompetitiveWins() int {
-	return getInt(p.Entity, "m_iCompetitiveWins")
+	return getInt(p.state.Entity, "m_iCompetitiveWins")
 }
 
 // Money returns the amount of money in the player's bank.
 func (p *Player) Money() int {
-	return getInt(p.Entity, "m_pInGameMoneyServices.m_iAccount")
+	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iAccount")
 }
 
 // EquipmentValueCurrent returns the current value of equipment in the player's inventory.
@@ -565,7 +721,7 @@ func (p *Player) isVelocityNetworked(pawnEntity *st.Entity) bool {
 func (p *Player) isRecordingPlayer() bool {
 	slot := p.demoInfoProvider.RecordingPlayerSlot()
 
-	return slot >= 0 && p.EntityID-1 == slot
+	return slot >= 0 && p.state.EntityID-1 == slot
 }
 
 // maxVelocity is the default value of the sv_maxvelocity convar, the maximum velocity (per axis, in
@@ -647,7 +803,7 @@ func (p *Player) recordFramePosition() (keep bool) {
 
 	p.recordedTick = tick
 
-	if p.Entity == nil || p.demoInfoProvider.FindEntityByID(p.Entity.ID()) != p.Entity {
+	if p.state.Entity == nil || p.demoInfoProvider.FindEntityByID(p.state.Entity.ID()) != p.state.Entity {
 		p.positionHistory = [2]positionSample{}
 		p.trackingPosition = false
 
@@ -804,12 +960,12 @@ func (p *Player) Flags() PlayerFlags {
 
 // ClanTag returns the player's individual clan tag (Steam Groups etc.).
 func (p *Player) ClanTag() string {
-	return getString(p.Entity, "m_szClan")
+	return getString(p.state.Entity, "m_szClan")
 }
 
 // CrosshairCode returns the player's crosshair code or an empty string if there isn't one.
 func (p *Player) CrosshairCode() string {
-	return getString(p.Entity, "m_szCrosshairCodes")
+	return getString(p.state.Entity, "m_szCrosshairCodes")
 }
 
 // ViewmodelOffset returns the player's viewmodel offset as a 3D vector (X, Y, Z).
@@ -840,12 +996,12 @@ func (p *Player) ViewmodelFOV() float32 {
 
 // Ping returns the players latency to the game server.
 func (p *Player) Ping() int {
-	return int(getUInt64(p.Entity, "m_iPing"))
+	return int(getUInt64(p.state.Entity, "m_iPing"))
 }
 
 // Score returns the players score as shown on the scoreboard.
 func (p *Player) Score() int {
-	return getInt(p.Entity, "m_iScore")
+	return getInt(p.state.Entity, "m_iScore")
 }
 
 var (
@@ -861,36 +1017,40 @@ var (
 // Returns ErrDataNotAvailable if the resource entity does not exist (it may exist later during parsing).
 // Returns ErrNotSupportedByDemo if the demo does not support player colors (e.g. very old demos).
 func (p *Player) ColorOrErr() (Color, error) {
-	if p.Entity == nil {
+	if p.state.Entity == nil {
 		return 0, ErrDataNotAvailable
 	}
 
-	return Color(p.Entity.PropertyValueMust("m_iCompTeammateColor").Int()), nil
+	return Color(p.state.Entity.PropertyValueMust("m_iCompTeammateColor").Int()), nil
 }
 
 // Kills returns the amount of kills the player has as shown on the scoreboard.
 func (p *Player) Kills() int {
-	return getInt(p.Entity, "m_pActionTrackingServices.m_iKills")
+	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iKills")
 }
 
 // Deaths returns the amount of deaths the player has as shown on the scoreboard.
 func (p *Player) Deaths() int {
-	return getInt(p.Entity, "m_pActionTrackingServices.m_iDeaths")
+	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iDeaths")
 }
 
 // Assists returns the amount of assists the player has as shown on the scoreboard.
 func (p *Player) Assists() int {
-	return getInt(p.Entity, "m_pActionTrackingServices.m_iAssists")
+	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iAssists")
 }
 
 // MVPs returns the amount of Most-Valuable-Player awards the player has as shown on the scoreboard.
 func (p *Player) MVPs() int {
-	return getInt(p.Entity, "m_iMVPs")
+	return getInt(p.state.Entity, "m_iMVPs")
 }
 
 // TotalDamage returns the total health damage done by the player.
 func (p *Player) TotalDamage() int {
-	value := p.Entity.PropertyValueMust("m_pActionTrackingServices.m_iDamage")
+	if p.state.Entity == nil {
+		return 0
+	}
+
+	value := p.state.Entity.PropertyValueMust("m_pActionTrackingServices.m_iDamage")
 	if value.Any == nil {
 		return 0
 	}
@@ -900,7 +1060,11 @@ func (p *Player) TotalDamage() int {
 
 // UtilityDamage returns the total damage done by the player with grenades.
 func (p *Player) UtilityDamage() int {
-	value := p.Entity.PropertyValueMust("m_pActionTrackingServices.m_iUtilityDamage")
+	if p.state.Entity == nil {
+		return 0
+	}
+
+	value := p.state.Entity.PropertyValueMust("m_pActionTrackingServices.m_iUtilityDamage")
 	if value.Any == nil {
 		return 0
 	}
@@ -911,17 +1075,17 @@ func (p *Player) UtilityDamage() int {
 // IsPressingButton returns true if the player is currently pressing the given button.
 // ! "Button" doesn't refer to the key on the keyboard/mouse but rather to an in-game action such as "move forward", "attack", "jump", etc.
 func (p *Player) IsPressingButton(buttonBitMask ButtonBitMask) bool {
-	return (p.ButtonsPressedState & uint64(buttonBitMask)) != 0
+	return (p.state.ButtonsPressedState & uint64(buttonBitMask)) != 0
 }
 
 // MoneySpentTotal returns the total amount of money the player has spent in the current match.
 func (p *Player) MoneySpentTotal() int {
-	return getInt(p.Entity, "m_pInGameMoneyServices.m_iTotalCashSpent")
+	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iTotalCashSpent")
 }
 
 // MoneySpentThisRound returns the amount of money the player has spent in the current round.
 func (p *Player) MoneySpentThisRound() int {
-	return getInt(p.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
+	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
 }
 
 // LastPlaceName returns the string value of the player's position.
@@ -956,14 +1120,15 @@ type demoInfoProvider interface {
 	// until it returns false.
 	// lazy is true if tracking was started by a Velocity() call rather than by the config.
 	TrackFramePosition(record func() (keep bool), lazy bool)
+	// TeamState returns the state of the given team, nil unless it's TeamTerrorists or TeamCounterTerrorists.
+	TeamState(team Team) *TeamState
 }
 
-// NewPlayer creates a *Player with an initialized equipment map.
+// NewPlayer creates a *Player.
 //
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
 func NewPlayer(demoInfoProvider demoInfoProvider) *Player {
 	pl := &Player{
-		Inventory:        make(map[int]*Equipment),
 		demoInfoProvider: demoInfoProvider,
 	}
 

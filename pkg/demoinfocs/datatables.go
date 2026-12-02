@@ -12,6 +12,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -34,12 +35,10 @@ func (p *Parser) bindBomb() {
 	// Track bomb when it is dropped on the ground or being held by a player
 	scC4 := p.stParser.ServerClasses().FindByName("CC4")
 	stOnEntityCreated(scC4, func(bombEntity *st.Entity) {
-		stOnPositionUpdate(bombEntity, func(pos r3.Vector) {
-			bomb.LastOnGroundPosition = pos
-		})
+		commonbridge.Bomb(bomb).C4 = bombEntity
 
 		// the last carrier of this C4, so repeated owner updates with the same value don't dispatch BombPickup again.
-		// Per C4 rather than bomb.Carrier: the next round's C4 is a new entity, and its first holder gets a BombPickup
+		// Per C4 rather than bomb.Carrier(): the next round's C4 is a new entity, and its first holder gets a BombPickup
 		// even if the same player carried the previous one.
 		var pickedUpBy *common.Player
 
@@ -51,7 +50,6 @@ func (p *Parser) bindBomb() {
 			}
 
 			pickedUpBy = carrier
-			bomb.Carrier = carrier
 		}
 
 		stOnUpdate(bombEntity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
@@ -75,9 +73,9 @@ func (p *Parser) bindBomb() {
 			}
 
 			// passing the bomb to a player that isn't known yet isn't a drop
-			if dropped && bomb.Carrier != nil && !p.disableMimicSource1GameEvents {
+			if dropped && pickedUpBy != nil && !p.disableMimicSource1GameEvents {
 				p.eventDispatcher.Dispatch(events.BombDropped{
-					Player:   bomb.Carrier,
+					Player:   pickedUpBy,
 					EntityID: bombEntity.ID(),
 				})
 			}
@@ -109,7 +107,6 @@ func (p *Parser) bindBomb() {
 					return
 				}
 
-				planter.IsPlanting = true
 				p.gameState.currentPlanter = planter
 
 				siteNumber := p.gameState.currentPlanter.PlayerPawnEntity().PropertyValueMust("m_nWhichBombZone").Int()
@@ -133,30 +130,31 @@ func (p *Parser) bindBomb() {
 					})
 				}
 			} else if p.gameState.currentPlanter != nil {
-				p.gameState.currentPlanter.IsPlanting = false
 				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
 			}
 		})
 
 		stOnDestroy(bombEntity, func() {
 			// the bomb was re-created (e.g. round restart) while it was being planted
-			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil && p.gameState.currentPlanter.IsPlanting {
-				p.gameState.currentPlanter.IsPlanting = false
+			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil &&
+				bombEntity.PropertyValueMust("m_bStartedArming").BoolVal() {
 				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
 			}
 
 			p.gameState.currentPlanter = nil
+
+			p.removeBombEntity(bombEntity)
 		})
 	})
 
 	// Track bomb when it has been planted
 	scPlantedC4 := p.stParser.ServerClasses().FindByName("CPlantedC4")
 	stOnEntityCreated(scPlantedC4, func(bombEntity *st.Entity) {
-		// Player can't hold the bomb when it has been planted
-		p.gameState.bomb.Carrier = nil
-		p.gameState.currentPlanter = nil
+		commonbridge.Bomb(bomb).PlantedC4 = bombEntity
+		// the planter's CC4 is only destroyed later in the same packet, nobody carries the planted bomb
+		commonbridge.Bomb(bomb).C4 = nil
 
-		bomb.LastOnGroundPosition = bombEntity.Position()
+		p.gameState.currentPlanter = nil
 
 		ownerProp := bombEntity.PropertyValueMust("m_hOwnerEntity")
 
@@ -164,10 +162,6 @@ func (p *Parser) bindBomb() {
 
 		findPlanter := func(handle uint64) {
 			planter = p.gameState.Participants().FindByPawnHandle(handle)
-
-			if planter != nil {
-				planter.IsPlanting = false
-			}
 		}
 
 		// the planter's pawn may not be known yet, e.g. when the recording started after the plant
@@ -333,8 +327,28 @@ func (p *Parser) bindBomb() {
 
 		stOnDestroy(bombEntity, func() {
 			p.gameState.currentDefuser = nil
+
+			p.removeBombEntity(bombEntity)
 		})
 	})
+}
+
+// removeBombEntity unsets the destroyed CC4 or CPlantedC4 from the bomb, keeping its position for Bomb.Position().
+func (p *Parser) removeBombEntity(entity *st.Entity) {
+	bomb := &p.gameState.bomb
+	state := commonbridge.Bomb(bomb)
+
+	if entity != state.C4 && entity != state.PlantedC4 {
+		return
+	}
+
+	state.LastPosition = bomb.Position()
+
+	if entity == state.C4 {
+		state.C4 = nil
+	} else {
+		state.PlantedC4 = nil
+	}
 }
 
 func (p *Parser) bindTeamStates() {
@@ -359,7 +373,7 @@ func (p *Parser) bindTeamStates() {
 		}
 
 		if s != nil {
-			s.Entity = entity
+			commonbridge.SetTeamStateEntity(s, entity)
 
 			// Register updates
 			var (
@@ -479,10 +493,10 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	// The controller entity is usually re-created when that happens, but may also be updated in place.
 	var replacedInPlace *common.Player
 
-	if player != nil && player.SteamID64 != steamID {
+	if player != nil && player.SteamID64() != steamID {
 		delete(p.provisionalNames, player)
 
-		if player.Entity == controllerEntity {
+		if player.Entity() == controllerEntity {
 			replacedInPlace = player
 			p.unbindReplacedPlayer(player)
 		}
@@ -493,24 +507,25 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	name, provisional := playerNameFromController(name, steamID, isBot, rp)
 
 	if player == nil {
-		player = p.newPlayerFromController(controllerEntity, steamID, name, provisional)
+		player = p.newPlayerFromController(steamID, name, provisional)
 	} else {
 		p.setPlayerName(player, name, isBot, provisional)
 	}
 
+	state := commonbridge.Player(player)
+
 	if name != "" {
-		player.IsUnknown = false
-	} else if player.Name == "" {
+		state.IsUnknown = false
+	} else if state.Name == "" {
 		// see #162: some demos since November 2019 have connected players without a name,
 		// GOTV calls them "unknown" too.
-		player.Name = "unknown"
-		player.IsUnknown = true
+		state.Name = "unknown"
+		state.IsUnknown = true
 	}
 
-	player.UserID = userID
-	player.Entity = controllerEntity
-	player.EntityID = controllerEntityID
-	player.IsBot = isBot
+	state.UserID = userID
+	state.Entity = controllerEntity
+	state.EntityID = controllerEntityID
 
 	p.gameState.playersByEntityID[controllerEntityID] = player
 
@@ -556,18 +571,14 @@ func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool)
 	return rp
 }
 
-func (p *Parser) newPlayerFromController(controllerEntity *st.Entity, steamID uint64, name string, provisional bool) *common.Player {
+func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *common.Player {
 	player := common.NewPlayer(p.demoInfoProvider)
-	player.SteamID64 = steamID
-	player.Name = name
+	state := commonbridge.Player(player)
+	state.SteamID64 = steamID
+	state.Name = name
 
 	if provisional && name != "" {
 		p.provisionalNames[player] = struct{}{}
-	}
-
-	if team, ok := controllerEntity.PropertyValue("m_iTeamNum"); ok {
-		player.Team = common.Team(team.UInt64())
-		player.TeamState = p.gameState.Team(player.Team)
 	}
 
 	p.gameState.indexPlayerBySteamID(player)
@@ -578,10 +589,11 @@ func (p *Parser) newPlayerFromController(controllerEntity *st.Entity, steamID ui
 // takeOverInPlace hands a controller that was taken over in place from the previous to the new occupant.
 func (p *Parser) takeOverInPlace(previous, player *common.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
-	player.Inventory, previous.Inventory = previous.Inventory, make(map[int]*common.Equipment)
+	p.gameState.inventories[player] = p.gameState.inventories[previous]
+	delete(p.gameState.inventories, previous)
 
-	for _, wep := range player.Inventory {
-		wep.Owner = player
+	for _, wep := range p.gameState.inventories[player] {
+		commonbridge.Equipment(wep).Owner = player
 	}
 
 	p.gameState.updateLastKnownGrenadeWeapons(player)
@@ -611,24 +623,24 @@ func isSteamIDPlaceholderName(name string, steamID uint64) bool {
 // unbindReplacedPlayer detaches a player from a controller that was taken over in place by a different
 // person, so the stale *Player neither stays connected nor reads the new occupant's entity data.
 func (p *Parser) unbindReplacedPlayer(player *common.Player) {
-	player.Entity = nil // EntityID is kept for reference
+	state := commonbridge.Player(player)
+	state.Entity = nil // EntityID is kept for reference
 
-	if !player.IsConnected {
+	if !state.ConnectDispatched {
 		return
 	}
 
-	player.IsConnected = false
+	state.ConnectDispatched = false
 
 	p.gameEventHandler.dispatch(events.PlayerDisconnected{
 		Player: player,
 	})
 }
 
-// dirtyPlayerController is a player controller whose identity, team or connection state changed
+// dirtyPlayerController is a player controller whose identity or connection state changed
 // in the entity packet currently being applied.
 type dirtyPlayerController struct {
 	entity            *st.Entity
-	teamChanged       bool
 	connectionChanged bool
 }
 
@@ -666,11 +678,6 @@ func (p *Parser) flushPlayerController(controllerEntityID int) {
 
 	pl := p.getOrCreatePlayerFromControllerEntity(d.entity)
 
-	if d.teamChanged {
-		pl.Team = common.Team(d.entity.PropertyValueMust("m_iTeamNum").UInt64())
-		pl.TeamState = p.gameState.Team(pl.Team)
-	}
-
 	if d.connectionChanged {
 		p.applyControllerConnectionState(pl, d.entity)
 	}
@@ -681,7 +688,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 
 	isDisconnection := state == 8
 	if isDisconnection {
-		pl.IsConnected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		p.gameEventHandler.dispatch(events.PlayerDisconnected{
 			Player: pl,
@@ -691,7 +698,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 	}
 
 	if state != 0 {
-		pl.IsConnected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		return
 	}
@@ -703,13 +710,13 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
 func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || player.IsConnected || state.UInt32() != 0 {
+	if !ok || commonbridge.Player(player).ConnectDispatched || state.UInt32() != 0 {
 		return
 	}
 
-	player.IsConnected = true
+	commonbridge.Player(player).ConnectDispatched = true
 
-	if player.SteamID64 != 0 {
+	if player.SteamID64() != 0 {
 		p.eventDispatcher.Dispatch(events.PlayerConnect{Player: player})
 	} else {
 		p.eventDispatcher.Dispatch(events.BotConnect{Player: player})
@@ -727,17 +734,19 @@ func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provis
 		delete(p.provisionalNames, player)
 	}
 
-	if name == "" || player.Name == name {
+	state := commonbridge.Player(player)
+
+	if name == "" || state.Name == name {
 		return
 	}
 
-	if provisional && !wasProvisional && !player.IsUnknown {
+	if provisional && !wasProvisional && !state.IsUnknown {
 		return
 	}
 
-	oldName := player.Name
-	wasUnknown := player.IsUnknown
-	player.Name = name
+	oldName := state.Name
+	wasUnknown := state.IsUnknown
+	state.Name = name
 
 	if provisional {
 		p.provisionalNames[player] = struct{}{}
@@ -745,7 +754,7 @@ func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provis
 
 	// A renamed bot controller is treated as the same bot without dispatching an event, and a player
 	// getting its first real name (from unknown or a provisional name) isn't a name change either.
-	if isBot || player.IsBot || wasUnknown || wasProvisional {
+	if isBot || player.IsBot() || wasUnknown || wasProvisional {
 		return
 	}
 
@@ -788,9 +797,9 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 	}
 
 	// The controller's name & SteamID are the source of truth for the player's identity.
-	// Prop update handlers fire per field in field-path order (m_iTeamNum, m_iConnected, m_iszPlayerName,
-	// m_steamID), so reacting to each of them directly would see a half-applied update when a different
-	// person takes over a slot - e.g. renaming the previous occupant to the new name or changing its team.
+	// Prop update handlers fire per field in field-path order (m_iConnected, m_iszPlayerName, m_steamID),
+	// so reacting to each of them directly would see a half-applied update when a different person takes
+	// over a slot - e.g. renaming the previous occupant to the new name.
 	// The handlers only mark the controller dirty; the changes are applied once all of the controller's
 	// updates in the packet are.
 	stOnUpdateFinished(controllerEntity, func() {
@@ -808,13 +817,9 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 		p.markPlayerControllerDirty(controllerEntity).connectionChanged = true
 	})
 
-	stOnUpdate(controllerEntity.Property("m_iTeamNum"), func(st.PropertyValue) {
-		p.markPlayerControllerDirty(controllerEntity).teamChanged = true
-	})
-
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
-		pl.IsConnected = false
+		commonbridge.Player(pl).ConnectDispatched = false
 
 		if d := p.dirtyControllers[controllerEntity.ID()]; d != nil && d.entity == controllerEntity {
 			delete(p.dirtyControllers, controllerEntity.ID())
@@ -826,8 +831,8 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 
 		// A controller without userinfo creates an "unknown" player that's never entered in
 		// playersByUserID - its user-ID can belong to another, connected player.
-		if p.gameState.playersByUserID[pl.UserID] == pl {
-			delete(p.gameState.playersByUserID, pl.UserID)
+		if p.gameState.playersByUserID[pl.UserID()] == pl {
+			delete(p.gameState.playersByUserID, pl.UserID())
 		}
 	})
 }
@@ -875,38 +880,18 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		}
 
 		if val.Float() == 0 {
-			pl.FlashTick = 0
+			commonbridge.Player(pl).FlashTick = 0
 		} else {
-			pl.FlashTick = p.gameState.ingameTick
+			commonbridge.Player(pl).FlashTick = p.gameState.ingameTick
 		}
 
-		pl.FlashDuration = val.Float()
-
-		if pl.FlashDuration > 0 && len(p.gameState.flyingFlashbangs) > 0 {
+		if val.Float() > 0 && len(p.gameState.flyingFlashbangs) > 0 {
 			// The detonation (projectile OnDestroy) and these m_flFlashDuration updates arrive in the
 			// same frame but in an unspecified order, so we can't yet know which projectile caused
 			// this. Buffer the flashed pawn and pair it with the flashbang that detonated this frame
 			// at the end of the frame (see processFlyingFlashbangs).
-			p.gameState.flashedEntitiesThisFrame = append(p.gameState.flashedEntitiesThisFrame, pl.EntityID)
+			p.gameState.flashedEntitiesThisFrame = append(p.gameState.flashedEntitiesThisFrame, pl.EntityID())
 		}
-	})
-
-	stOnUpdate(pawnEntity.Property("m_pWeaponServices.m_hActiveWeapon"), func(val st.PropertyValue) {
-		pl := getPlayerFromPawnEntity(pawnEntity)
-		if pl == nil {
-			return
-		}
-
-		pl.IsReloading = false
-	})
-
-	stOnUpdate(pawnEntity.Property("m_bIsDefusing"), func(val st.PropertyValue) {
-		pl := getPlayerFromPawnEntity(pawnEntity)
-		if pl == nil {
-			return
-		}
-
-		pl.IsDefusing = val.BoolVal()
 	})
 
 	spottedByMaskProp := pawnEntity.Property("m_bSpottedByMask.0000")
@@ -937,7 +922,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			}
 
 			state := val.UInt64()
-			pl.ButtonsPressedState = state
+			commonbridge.Player(pl).ButtonsPressedState = state
 
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       pl,
@@ -949,16 +934,8 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 //nolint:funlen
 func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *common.Player) {
-	const inventoryCapacity = 64
-
-	inventorySize := 64
-
-	type eq struct {
-		*common.Equipment
-		entityID int
-	}
-
-	playerInventory := make(map[int]eq)
+	slots := constants.PlayerWeaponSlotProps
+	inventorySize := len(slots)
 
 	getWep := func(wepSlotPropertyValue st.PropertyValue) (uint64, *common.Equipment) {
 		handle := wepSlotPropertyValue.UInt64()
@@ -969,11 +946,11 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		// previous weapon when the pawn gets the new one before the new weapon entity is created in the same packet.
 		// The other way around (new weapon created first) the pawn may still reference the previous serial in
 		// slots that haven't been updated yet, so only a newer serial makes the entry stale.
-		isStale := wep != nil && wep.Entity != nil && isNewerSerial(handleSerial(handle), wep.Entity.SerialNum())
+		isStale := wep != nil && wep.Entity() != nil && isNewerSerial(handleSerial(handle), wep.Entity().SerialNum())
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = common.NewEquipment(common.EqUnknown, p.nextUniqueID())
+			wep = common.NewEquipment(p.demoInfoProvider, nil, common.EqUnknown, p.nextUniqueID())
 			p.gameState.weapons[int(entityID)] = wep
 		}
 
@@ -983,8 +960,8 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 	setPlayerInventory := func() {
 		inventory := make(map[int]*common.Equipment, inventorySize)
 
-		for i := 0; i < inventorySize; i++ {
-			val := pawnEntity.Property(playerWeaponPrefixS2 + fmt.Sprintf(".%04d", i)).Value()
+		for _, slot := range slots[:min(inventorySize, len(slots))] {
+			val := pawnEntity.Property(slot).Value()
 			if val.Any == nil {
 				continue
 			}
@@ -994,7 +971,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		}
 
 		pl := currentPlayer()
-		pl.Inventory = inventory
+		p.gameState.inventories[pl] = inventory
 
 		// Track grenades for the fallback in bindGrenadeProjectiles (#580).
 		// Not deleted when a grenade disappears from the inventory - see
@@ -1002,45 +979,27 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		p.gameState.updateLastKnownGrenadeWeapons(pl)
 	}
 
-	stOnUpdate(pawnEntity.Property(playerWeaponPrefixS2), func(pv st.PropertyValue) {
+	stOnUpdate(pawnEntity.Property(constants.PlayerWeaponsProp), func(pv st.PropertyValue) {
 		inventorySize = len(pv.Array())
 
 		setPlayerInventory()
 	})
 
-	for i := 0; i < inventoryCapacity; i++ {
+	for i, slot := range slots {
 		updateWeapon := func(val st.PropertyValue) {
 			if val.Any == nil {
 				return
 			}
 
-			entityID, wep := getWep(val)
-			pl := currentPlayer()
-			wep.Owner = pl
-
-			entityWasCreated := entityID != constants.EntityHandleIndexMaskSource2
+			_, wep := getWep(val)
+			commonbridge.Equipment(wep).Owner = currentPlayer()
 
 			if i < inventorySize {
-				if entityWasCreated {
-					existingWeapon, exists := playerInventory[i]
-					if exists {
-						delete(pl.Inventory, existingWeapon.entityID)
-					}
-
-					pl.Inventory[int(entityID)] = wep
-					playerInventory[i] = eq{
-						Equipment: wep,
-						entityID:  int(entityID),
-					}
-				} else {
-					delete(pl.Inventory, int(entityID))
-				}
-
 				setPlayerInventory()
 			}
 		}
 
-		property := pawnEntity.Property(playerWeaponPrefixS2 + fmt.Sprintf(".%04d", i))
+		property := pawnEntity.Property(slot)
 		updateWeapon(property.Value())
 		stOnUpdate(property, updateWeapon)
 	}
@@ -1107,15 +1066,27 @@ func equipmentTypeFromProjectileClass(className string) common.EquipmentType {
 func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 	entityID := entity.ID()
 
-	proj := common.NewGrenadeProjectile(p.nextUniqueID())
-	proj.Entity = entity
+	id := p.nextUniqueID()
+
+	var thrower *common.Player
+
+	if ownerEntVal := entity.PropertyValueMust("m_hOwnerEntity"); ownerEntVal.Any != nil {
+		thrower = p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
+	}
+
+	proj := common.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, id)
 	p.gameState.grenadeProjectiles[entityID] = proj
 
-	ownerEntVal := entity.PropertyValueMust("m_hOwnerEntity")
-	if ownerEntVal.Any != nil {
-		player := p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
-		proj.Thrower = player
-		proj.Owner = player
+	addTrajectoryEntry := func() {
+		state := commonbridge.GrenadeProjectile(proj)
+		trajectory, _ := state.Trajectory.([]common.TrajectoryEntry)
+		trajectory = append(trajectory, common.TrajectoryEntry{
+			Tick:     p.gameState.ingameTick,
+			Position: proj.Position(),
+			FrameID:  p.CurrentFrame(),
+			Time:     p.CurrentTime(),
+		})
+		state.Trajectory = trajectory
 	}
 
 	var wep common.EquipmentType
@@ -1152,45 +1123,29 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 			}
 		}
 
-		wepInstance := p.thrownGrenadeWeapon(proj.Thrower, throwerPawnID(entity), wep)
-
 		// copy the weapon so it doesn't get overwritten by a new entity in parser.weapons
-		wepCopy := *wepInstance
-		wepCopy.OriginalString = ""
+		wepCopy := *p.thrownGrenadeWeapon(proj.Thrower(), throwerPawnID(entity), wep)
+		wepState := commonbridge.Equipment(&wepCopy)
+		wepState.OriginalString = ""
+		wepState.Projectile = proj // its Owner() is the thrower
+		commonbridge.GrenadeProjectile(proj).WeaponInstance = &wepCopy
 
-		// the inventory weapon's owner may be unknown if it was never updated since the
-		// parser started (e.g. mid-round GOTV start) - the thrower is always known here though
-		if proj.Thrower != nil {
-			wepCopy.Owner = proj.Thrower
-		}
+		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
-		proj.WeaponInstance = &wepCopy
+		p.gameEventHandler.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
 
-		unassert.NotNilf(proj.WeaponInstance, "couldn't find grenade instance for player")
-
-		if proj.WeaponInstance != nil {
-			unassert.NotNilf(proj.WeaponInstance.Owner, "thrownGrenadeWeapon() returned weapon instance with Owner=nil")
-		}
-
-		p.gameEventHandler.addThrownGrenade(proj.Thrower, proj.WeaponInstance)
-
-		if proj.WeaponInstance.Type == common.EqFlash {
+		if proj.WeaponInstance().Type() == common.EqFlash {
 			p.gameState.flyingFlashbangs = append(p.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
 			})
 		}
 
-		proj.Trajectory = append(proj.Trajectory, common.TrajectoryEntry{
-			Tick:     p.gameState.ingameTick,
-			Position: proj.Position(),
-			FrameID:  p.CurrentFrame(),
-			Time:     p.CurrentTime(),
-		})
+		addTrajectoryEntry()
 
 		if !p.disableMimicSource1GameEvents {
 			p.eventDispatcher.Dispatch(events.WeaponFire{
-				Shooter: proj.Owner,
-				Weapon:  proj.WeaponInstance,
+				Shooter: proj.Thrower(),
+				Weapon:  proj.WeaponInstance(),
 			})
 		}
 
@@ -1200,23 +1155,18 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 	})
 
 	stOnDestroy(entity, func() {
-		proj.Trajectory = append(proj.Trajectory, common.TrajectoryEntry{
-			Tick:     p.gameState.ingameTick,
-			Position: proj.Position(),
-			FrameID:  p.CurrentFrame(),
-			Time:     p.CurrentTime(),
-		})
+		addTrajectoryEntry()
 
 		// a replaced projectile (e.g. round restart) didn't detonate
 		if wep == common.EqFlash && !p.disableMimicSource1GameEvents && !isEntityReplaced(entity) {
 			p.gameEventHandler.dispatch(events.FlashExplode{
 				GrenadeEvent: events.GrenadeEvent{
 					GrenadeType:     common.EqFlash,
-					Grenade:         proj.WeaponInstance,
+					Grenade:         proj.WeaponInstance(),
 					Projectile:      proj,
 					Position:        proj.Position(),
-					Thrower:         proj.Thrower,
-					GrenadeEntityID: proj.Entity.ID(),
+					Thrower:         proj.Thrower(),
+					GrenadeEntityID: entity.ID(),
 				},
 			})
 
@@ -1236,21 +1186,15 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		p.nadeProjectileDestroyed(proj)
 	})
 
-	// @micvbang: not quite sure what the difference between Thrower and Owner is.
+	// the last player m_hThrower resolved to, for Thrower() once it doesn't resolve anymore
 	stOnUpdate(entity.Property("m_hThrower"), func(val st.PropertyValue) {
 		if val.Any == nil {
 			return
 		}
 
-		proj.Thrower = p.demoInfoProvider.FindPlayerByPawnHandle(val.Handle())
-	})
-
-	stOnUpdate(entity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
-		if val.Any == nil {
-			return
+		if thrower := p.demoInfoProvider.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
+			commonbridge.GrenadeProjectile(proj).Thrower = thrower
 		}
-
-		proj.Owner = p.gameState.Participants().FindByPawnHandle(val.Handle())
 	})
 
 	// Some demos don't have this property as it seems
@@ -1269,12 +1213,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 				})
 			}
 
-			proj.Trajectory = append(proj.Trajectory, common.TrajectoryEntry{
-				Tick:     p.gameState.ingameTick,
-				Position: proj.Position(),
-				FrameID:  p.CurrentFrame(),
-				Time:     p.CurrentTime(),
-			})
+			addTrajectoryEntry()
 		})
 	}
 }
@@ -1294,13 +1233,13 @@ func (p *Parser) thrownGrenadeWeapon(thrower *common.Player, pawnID int, wepType
 
 	// No usable priming: the weapon's updates weren't networked (e.g. out of the recording's PVS), or the record
 	// ended too long ago (e.g. the projectile entity entered a POV recording's PVS late). The inventory's weapon of the type.
-	wepInstance := getPlayerWeapon(thrower, wepType, "", id)
+	wepInstance := p.gameState.getPlayerWeapon(thrower, wepType, "", id)
 
 	// The weapon may also have left the inventory before the projectile entity was created (#580), or with the
 	// throw on POV demos where the projectile entity entered the PVS later. Then getPlayerWeapon() returns a new
 	// one without an entity, so fall back to the last-known weapon of that type.
-	if wepInstance.Entity == nil {
-		if lastKnownWep := p.gameState.lastKnownGrenadeWeapon(thrower, wepInstance.Type); lastKnownWep != nil {
+	if wepInstance.Entity() == nil {
+		if lastKnownWep := p.gameState.lastKnownGrenadeWeapon(thrower, wepInstance.Type()); lastKnownWep != nil {
 			wepInstance = lastKnownWep
 		}
 	}
@@ -1325,7 +1264,7 @@ func throwerPawnID(entity *st.Entity) int {
 func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
 	// If the grenade projectile entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
-	if _, exists := p.gameState.grenadeProjectiles[proj.Entity.ID()]; !exists {
+	if _, exists := p.gameState.grenadeProjectiles[proj.Entity().ID()]; !exists {
 		return
 	}
 
@@ -1333,27 +1272,28 @@ func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
 		Projectile: proj,
 	})
 
-	delete(p.gameState.grenadeProjectiles, proj.Entity.ID())
+	delete(p.gameState.grenadeProjectiles, proj.Entity().ID())
 
 	// A replaced projectile (its index was re-used, e.g. on a round restart) didn't detonate - it won't flash
 	// anybody, spawn an inferno or expire.
-	replaced := isEntityReplaced(proj.Entity)
+	replaced := isEntityReplaced(proj.Entity())
+	wepType := proj.WeaponInstance().Type()
 
-	if proj.WeaponInstance.Type == common.EqFlash && !replaced {
-		p.gameState.lastFlash.projectileByPlayer[proj.Owner] = proj
+	if wepType == common.EqFlash && !replaced {
+		p.gameState.lastFlash.projectileByPlayer[proj.Thrower()] = proj
 	}
 
 	// We delete from the Owner.ThrownGrenades (only if not inferno or smoke, because they will be deleted when they expire)
-	isInferno := proj.WeaponInstance.Type == common.EqMolotov || proj.WeaponInstance.Type == common.EqIncendiary
-	isSmoke := proj.WeaponInstance.Type == common.EqSmoke
-	isDecoy := proj.WeaponInstance.Type == common.EqDecoy
+	isInferno := wepType == common.EqMolotov || wepType == common.EqIncendiary
+	isSmoke := wepType == common.EqSmoke
+	isDecoy := wepType == common.EqDecoy
 
 	if replaced || (!isInferno && !isSmoke && !isDecoy) {
-		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance)
+		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance())
 	}
 
 	if isInferno && !replaced {
-		if ownerVal := proj.Entity.PropertyValueMust("m_hOwnerEntity"); ownerVal.Any != nil {
+		if ownerVal := proj.Entity().PropertyValueMust("m_hOwnerEntity"); ownerVal.Any != nil {
 			p.linkInfernoProjectile(pendingInfernoLink{
 				frame:       p.CurrentFrame(),
 				ownerHandle: ownerVal.Handle(),
@@ -1413,7 +1353,7 @@ func (p *Parser) linkInfernoProjectile(link pendingInfernoLink) {
 	}
 }
 
-//nolint:funlen,gocognit
+//nolint:funlen
 func (p *Parser) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
 	itemIndexVal := entity.PropertyValueMust("m_iItemDefinitionIndex")
@@ -1443,14 +1383,13 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	}
 
 	equipment, exists := p.gameState.weapons[entityID]
-	if !exists {
-		equipment = common.NewEquipment(wepType, p.nextUniqueID())
-		p.gameState.weapons[entityID] = equipment
+	if exists {
+		state := commonbridge.Equipment(equipment)
+		state.Entity, state.Type = entity, int(wepType)
 	} else {
-		equipment.Type = wepType
+		equipment = common.NewEquipment(p.demoInfoProvider, entity, wepType, p.nextUniqueID())
+		p.gameState.weapons[entityID] = equipment
 	}
-
-	equipment.Entity = entity
 
 	// Used to detect when a player has been refunded for a weapon
 	// This happens when:
@@ -1469,13 +1408,12 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 		owner := p.GameState().Participants().FindByPawnHandle(val.Handle())
 		if owner == nil {
-			equipment.Owner = nil
 			return
 		}
 
 		oldOwnerMoney = owner.Money()
 
-		stOnUpdate(owner.Entity.Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
+		stOnUpdate(owner.Entity().Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
 			lastMoneyUpdateTick = p.gameState.ingameTick
 			currentMoney := owner.Money()
 			lastMoneyIncreased = currentMoney > oldOwnerMoney
@@ -1495,7 +1433,6 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 		}
 
 		lastMoneyIncreased = false
-		equipment.Owner = nil
 
 		// the entry may already belong to the weapon entity replacing this one (see bindPlayerWeapons)
 		if p.gameState.weapons[entityID] == equipment {
@@ -1520,7 +1457,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 			}
 
 			if shooter == nil {
-				shooter = equipment.Owner
+				shooter = equipment.Owner()
 			}
 
 			if shooter != nil && val.Float() > 0 {
@@ -1531,12 +1468,6 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 			}
 		})
 	}
-
-	stOnUpdate(entity.Property("m_iClip1"), func(val st.PropertyValue) {
-		if equipment.Owner != nil {
-			equipment.Owner.IsReloading = false
-		}
-	})
 
 	if equipment.Class() == common.EqClassGrenade {
 		p.bindGrenadeThrowPriming(entity, equipment)
@@ -1648,23 +1579,23 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 func (p *Parser) infernoExpired(inf *common.Inferno) {
 	// If the inferno entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
-	if _, exists := p.gameState.infernos[inf.Entity.ID()]; !exists {
+	if _, exists := p.gameState.infernos[inf.Entity().ID()]; !exists {
 		return
 	}
 
-	proj := p.gameState.infernoProjectiles[inf.Entity.ID()]
+	proj := p.gameState.infernoProjectiles[inf.Entity().ID()]
 
 	p.eventDispatcher.Dispatch(events.InfernoExpired{
 		Inferno:    inf,
 		Projectile: proj,
 	})
 
-	delete(p.gameState.infernos, inf.Entity.ID())
-	delete(p.gameState.infernoFireStates, inf.Entity.ID())
-	delete(p.gameState.infernoProjectiles, inf.Entity.ID())
+	delete(p.gameState.infernos, inf.Entity().ID())
+	delete(p.gameState.infernoFireStates, inf.Entity().ID())
+	delete(p.gameState.infernoProjectiles, inf.Entity().ID())
 
-	if proj != nil && proj.WeaponInstance != nil {
-		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance)
+	if proj != nil && proj.WeaponInstance() != nil {
+		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance())
 	} else {
 		p.gameEventHandler.deleteThrownGrenade(inf.Thrower(), common.EqIncendiary)
 	}

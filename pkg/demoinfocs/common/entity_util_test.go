@@ -5,8 +5,20 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
+
+// The invalid handle (e.g. of a dropped weapon's owner) is never a player, so it isn't looked up.
+func TestPlayerByHandleProp_InvalidHandle(t *testing.T) {
+	entity := entityWithProperty("m_hOwnerEntity", st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)})
+
+	assert.Nil(t, playerByHandleProp(entity, "m_hOwnerEntity", func(uint64) *Player {
+		t.Error("find must not be called for the invalid handle")
+
+		return nil
+	}))
+}
 
 func TestGetFloat_Nil(t *testing.T) {
 	assert.Zero(t, getFloat(nil, "test"))

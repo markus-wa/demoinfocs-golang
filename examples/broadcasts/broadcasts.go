@@ -108,14 +108,14 @@ func formatPlayer(p *common.Player) string {
 		return "?"
 	}
 
-	switch p.Team { //nolint:exhaustive
+	switch p.Team() { //nolint:exhaustive
 	case common.TeamTerrorists:
-		return "[T]" + p.Name
+		return "[T]" + p.Name()
 	case common.TeamCounterTerrorists:
-		return "[CT]" + p.Name
+		return "[CT]" + p.Name()
 	}
 
-	return p.Name
+	return p.Name()
 }
 
 func checkError(err error) {

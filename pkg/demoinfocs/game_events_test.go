@@ -10,6 +10,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -20,8 +21,8 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
 
-	p.gameState.tState.Entity = stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1)))
-	p.gameState.ctState.Entity = stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2)))
+	commonbridge.SetTeamStateEntity(&p.gameState.tState, stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1))))
+	commonbridge.SetTeamStateEntity(&p.gameState.ctState, stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2))))
 	eventOccurred := 0
 
 	p.On(func(e events.RoundEnd) {
@@ -60,55 +61,51 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 }
 
 func TestGetPlayerWeapon_NilPlayer(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqAK47, "", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "", common.UniqueID(1))
 
 	assert.NotNil(t, wep)
-	assert.Equal(t, common.EqAK47, wep.Type)
+	assert.Equal(t, common.EqAK47, wep.Type())
 }
 
 func TestGetPlayerWeapon_Found(t *testing.T) {
-	ak := &common.Equipment{Type: common.EqAK47}
-	pl := &common.Player{
-		Inventory: map[int]*common.Equipment{
-			1: ak,
-		},
-	}
+	ak := common.NewEquipment(nil, nil, common.EqAK47, common.UniqueID(2))
+	pl := common.NewPlayer(nil)
+	gs := newGameState(demoInfoProvider{})
+	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
 
-	wep := getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
+	wep := gs.getPlayerWeapon(pl, common.EqAK47, "ak47", common.UniqueID(1))
 
 	assert.True(t, wep == ak)
-	assert.Equal(t, "ak47", wep.OriginalString)
+	assert.Equal(t, "ak47", wep.OriginalString())
 }
 
 func TestGetPlayerWeapon_NotFound(t *testing.T) {
-	ak := &common.Equipment{Type: common.EqAK47}
-	pl := &common.Player{
-		Inventory: map[int]*common.Equipment{
-			1: ak,
-		},
-	}
+	ak := common.NewEquipment(nil, nil, common.EqAK47, common.UniqueID(2))
+	pl := common.NewPlayer(nil)
+	gs := newGameState(demoInfoProvider{})
+	gs.inventories[pl] = map[int]*common.Equipment{1: ak}
 
-	wep := getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
+	wep := gs.getPlayerWeapon(pl, common.EqM4A1, "", common.UniqueID(1))
 
-	assert.Equal(t, common.EqM4A1, wep.Type)
+	assert.Equal(t, common.EqM4A1, wep.Type())
 }
 
 func TestGetPlayerWeapon_OriginalString(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqKnife, "knife_karambit", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqKnife, "knife_karambit", common.UniqueID(1))
 
-	assert.Equal(t, common.EqKnife, wep.Type)
-	assert.Equal(t, "knife_karambit", wep.OriginalString)
+	assert.Equal(t, common.EqKnife, wep.Type())
+	assert.Equal(t, "knife_karambit", wep.OriginalString())
 }
 
 func TestGetPlayerWeapon_OriginalString_NonKnife(t *testing.T) {
-	wep := getPlayerWeapon(nil, common.EqAK47, "ak47", common.UniqueID(1))
+	wep := newGameState(demoInfoProvider{}).getPlayerWeapon(nil, common.EqAK47, "ak47", common.UniqueID(1))
 
-	assert.Equal(t, "ak47", wep.OriginalString)
+	assert.Equal(t, "ak47", wep.OriginalString())
 }
 
 func TestAddThrownGrenade_NilPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
@@ -120,7 +117,7 @@ func TestAddThrownGrenade_NilPlayer(t *testing.T) {
 func TestAddThrownGrenade(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
@@ -133,9 +130,9 @@ func TestAddThrownGrenade(t *testing.T) {
 
 func TestGetThrownGrenade_NilPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
-	wep := p.gameEventHandler.getThrownGrenade(nil, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(nil, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -144,9 +141,9 @@ func TestGetThrownGrenade_NotFound(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
 
-	he := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
 
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -154,12 +151,12 @@ func TestGetThrownGrenade_NotFound(t *testing.T) {
 func TestGetThrownGrenade_Found(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	p.gameEventHandler.addThrownGrenade(pl, he)
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type)
+	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
 
-	assert.Equal(t, wep.Type, he.Type)
+	assert.Equal(t, wep.Type(), he.Type())
 	assert.Equal(t, wep, he)
 }
 
@@ -170,9 +167,9 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	provider := demoInfoProvider{parser: p}
 
 	playerA := common.NewPlayer(provider)
-	playerA.SteamID64 = 1
+	commonbridge.Player(playerA).SteamID64 = 1
 	playerB := common.NewPlayer(provider)
-	playerB.SteamID64 = 2
+	commonbridge.Player(playerB).SteamID64 = 2
 
 	// Add players to the game state indexed by entity ID so FindPlayerByHandle can find them.
 	p.gameState.playersByEntityID[1] = playerA
@@ -181,39 +178,39 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
 	// FindPlayerByHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
-	playerA.Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	playerB.Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
+	commonbridge.Player(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	commonbridge.Player(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 
-	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	smoke := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	// Should not panic or infinite loop - returns nil since no grenade was added
-	wep := p.gameEventHandler.getThrownGrenade(playerA, smoke.Type)
+	wep := p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
 	assert.Nil(t, wep)
 
 	// Should find a grenade stored for playerB when searching via playerA
 	p.gameEventHandler.addThrownGrenade(playerB, smoke)
-	wep = p.gameEventHandler.getThrownGrenade(playerA, smoke.Type)
+	wep = p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
 	assert.Equal(t, smoke, wep)
 
 	// Should also find a grenade stored for playerA when searching via playerB (different grenade type)
 	p.gameEventHandler.addThrownGrenade(playerA, he)
-	wep = p.gameEventHandler.getThrownGrenade(playerB, he.Type)
+	wep = p.gameEventHandler.getThrownGrenade(playerB, he.Type())
 	assert.Equal(t, he, wep)
 }
 
 func TestDeleteThrownGrenade_NilPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	// Do nothing, we just keep sure it doesn't crash
-	p.gameEventHandler.deleteThrownGrenade(nil, he.Type)
+	p.gameEventHandler.deleteThrownGrenade(nil, he.Type())
 }
 
 func TestDeleteThrownGrenade_NotFound(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
@@ -229,7 +226,7 @@ func TestDeleteThrownGrenade_NotFound(t *testing.T) {
 func TestDeleteThrownGrenade_Found(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
@@ -237,7 +234,7 @@ func TestDeleteThrownGrenade_Found(t *testing.T) {
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
 
-	p.gameEventHandler.deleteThrownGrenade(pl, he.Type)
+	p.gameEventHandler.deleteThrownGrenade(pl, he.Type())
 
 	assert.Empty(t, p.gameState.thrownGrenades[pl])
 }
@@ -247,8 +244,8 @@ func TestDeleteThrownGrenade_Found(t *testing.T) {
 func TestThrownGrenade_MostRecentFirst(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he1 := common.NewEquipment(common.EqHE, common.UniqueID(1))
-	he2 := common.NewEquipment(common.EqHE, common.UniqueID(2))
+	he1 := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
+	he2 := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(2))
 
 	p.gameEventHandler.addThrownGrenade(pl, he1)
 	p.gameEventHandler.addThrownGrenade(pl, he2)
@@ -264,9 +261,9 @@ func TestThrownGrenade_MostRecentFirst(t *testing.T) {
 func TestRemoveThrownGrenade(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	smoke1 := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
-	smoke2 := common.NewEquipment(common.EqSmoke, common.UniqueID(2))
-	he := common.NewEquipment(common.EqHE, common.UniqueID(3))
+	smoke1 := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
+	smoke2 := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(2))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(3))
 
 	p.gameEventHandler.addThrownGrenade(pl, smoke1)
 	p.gameEventHandler.addThrownGrenade(pl, smoke2)
@@ -291,10 +288,10 @@ func TestRemoveThrownGrenade(t *testing.T) {
 // (e.g. the projectile's thrower changed or the event has no thrower).
 func TestRemoveThrownGrenade_StoredForOtherPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
-	thrower := &common.Player{Name: "thrower"}
-	other := &common.Player{Name: "other"}
-	smokeOther := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
-	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(2))
+	thrower := namedPlayer("thrower")
+	other := namedPlayer("other")
+	smokeOther := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
+	smoke := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(2))
 
 	p.gameEventHandler.addThrownGrenade(other, smokeOther)
 	p.gameEventHandler.addThrownGrenade(thrower, smoke)
@@ -309,8 +306,8 @@ func TestRemoveThrownGrenade_StoredForOtherPlayer(t *testing.T) {
 func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	molotov1 := common.NewEquipment(common.EqMolotov, common.UniqueID(1))
-	molotov2 := common.NewEquipment(common.EqMolotov, common.UniqueID(2))
+	molotov1 := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(1))
+	molotov2 := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(2))
 
 	p.gameEventHandler.addThrownGrenade(pl, molotov1)
 	p.gameEventHandler.addThrownGrenade(pl, molotov2)
@@ -321,7 +318,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 
 	inf := common.NewInferno(p.demoInfoProvider, infEntity, nil, common.UniqueID(3))
 	p.gameState.infernos[infernoID] = inf
-	p.gameState.infernoProjectiles[infernoID] = &common.GrenadeProjectile{WeaponInstance: molotov2}
+	p.gameState.infernoProjectiles[infernoID] = newTestProjectile(4, nil, molotov2)
 
 	var got []events.InfernoExpired
 	p.On(func(e events.InfernoExpired) {
@@ -331,7 +328,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 	p.infernoExpired(inf)
 
 	assert.Len(t, got, 1)
-	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance)
+	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance())
 	assert.Equal(t, []*common.Equipment{molotov1}, p.gameState.thrownGrenades[pl][common.EqMolotov])
 	assert.Empty(t, p.gameState.infernoProjectiles)
 }
@@ -346,15 +343,13 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 		pl := &common.Player{}
 
 		for i, id := range ids {
-			he := common.NewEquipment(common.EqHE, common.UniqueID(i))
-			proj := newTestProjectile(uint64(i), pl, he)
-			proj.Entity = stfake.NewEntity(id)
-			p.gameState.grenadeProjectiles[id] = proj
+			he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(i))
+			p.gameState.grenadeProjectiles[id] = newTestProjectile(id, pl, he)
 
 			infID := id + 1000
-			molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(100+i))
+			molotov := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(100+i))
 			p.gameState.infernos[infID] = common.NewInferno(p.demoInfoProvider, stfake.NewEntity(infID), nil, common.UniqueID(200+i))
-			p.gameState.infernoProjectiles[infID] = &common.GrenadeProjectile{WeaponInstance: molotov}
+			p.gameState.infernoProjectiles[infID] = newTestProjectile(2000+i, nil, molotov)
 		}
 
 		var (
@@ -364,10 +359,10 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 
 		p.On(func(e events.GrenadeProjectileDestroy) {
 			assert.Empty(t, expired, "projectiles must be destroyed before infernos expire")
-			destroyed = append(destroyed, e.Projectile.Entity.ID())
+			destroyed = append(destroyed, e.Projectile.Entity().ID())
 		})
 		p.On(func(e events.InfernoExpired) {
-			expired = append(expired, e.Inferno.Entity.ID())
+			expired = append(expired, e.Inferno.Entity().ID())
 		})
 
 		p.gameEventHandler.clearGrenadeProjectiles()
@@ -392,10 +387,8 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		pl := &common.Player{}
 
 		for i, id := range []int{40, 12, 77} {
-			molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(i))
-			proj := newTestProjectile(uint64(i), pl, molotov)
-			proj.Entity = stfake.NewEntity(id, stfake.P("m_hOwnerEntity", ownerHandle))
-			p.gameState.grenadeProjectiles[id] = proj
+			molotov := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(i))
+			p.gameState.grenadeProjectiles[id] = newTestProjectile(id, pl, molotov, stfake.P("m_hOwnerEntity", ownerHandle))
 		}
 
 		p.gameState.infernos[infernoID] = common.NewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, common.UniqueID(100))
@@ -413,7 +406,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		p.gameEventHandler.clearGrenadeProjectiles()
 
 		if assert.Len(t, expired, 1) && assert.NotNil(t, expired[0].Projectile) {
-			assert.Equal(t, 12, expired[0].Projectile.Entity.ID())
+			assert.Equal(t, 12, expired[0].Projectile.Entity().ID())
 		}
 	}
 }
@@ -424,15 +417,15 @@ func TestDeleteThrownGrenade_ControlledBot(t *testing.T) {
 	provider := demoInfoProvider{parser: p}
 
 	human := common.NewPlayer(provider)
-	human.SteamID64 = 1
+	commonbridge.Player(human).SteamID64 = 1
 	bot := common.NewPlayer(provider)
-	bot.SteamID64 = 0
+	commonbridge.Player(bot).SteamID64 = 0
 
 	p.gameState.playersByEntityID[2] = bot
-	human.Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	bot.Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
+	commonbridge.Player(human).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	commonbridge.Player(bot).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
 
-	smoke := common.NewEquipment(common.EqSmoke, common.UniqueID(1))
+	smoke := common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(1))
 	p.gameEventHandler.addThrownGrenade(bot, smoke)
 
 	assert.Same(t, smoke, p.gameEventHandler.getThrownGrenade(human, common.EqSmoke))
@@ -446,7 +439,7 @@ func TestDeleteThrownGrenade_ControlledBot(t *testing.T) {
 func TestDeleteThrownGrenade_MolotovReportedAsIncendiary(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	molotov := common.NewEquipment(common.EqMolotov, common.UniqueID(1))
+	molotov := common.NewEquipment(nil, nil, common.EqMolotov, common.UniqueID(1))
 
 	p.gameEventHandler.addThrownGrenade(pl, molotov)
 	p.gameEventHandler.deleteThrownGrenade(pl, common.EqIncendiary)
@@ -460,7 +453,7 @@ func TestGetEquipmentInstance_NotGrenade(t *testing.T) {
 
 	wep := p.gameEventHandler.getEquipmentInstance(pl, common.EqAK47, "")
 
-	assert.Equal(t, common.EqAK47, wep.Type)
+	assert.Equal(t, common.EqAK47, wep.Type())
 }
 
 func TestGetEquipmentInstance_Grenade_NotThrown(t *testing.T) {
@@ -475,10 +468,10 @@ func TestGetEquipmentInstance_Grenade_NotThrown(t *testing.T) {
 func TestGetEquipmentInstance_Grenade_Thrown(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &common.Player{}
-	he := common.NewEquipment(common.EqHE, common.UniqueID(1))
+	he := common.NewEquipment(nil, nil, common.EqHE, common.UniqueID(1))
 
 	p.gameEventHandler.addThrownGrenade(pl, he)
-	wep := p.gameEventHandler.getEquipmentInstance(pl, he.Type, "")
+	wep := p.gameEventHandler.getEquipmentInstance(pl, he.Type(), "")
 
 	assert.Equal(t, he, wep)
 }
@@ -525,7 +518,7 @@ func TestPlayerHurt_UnknownWeaponDefaultsToWorld(t *testing.T) {
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqWorld, got[0].Weapon.Type)
+	assert.Equal(t, common.EqWorld, got[0].Weapon.Type())
 }
 
 func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T) {
@@ -542,7 +535,7 @@ func TestPlayerHurt_UnknownWeaponUsesBombWhenBombExplodedThisFrame(t *testing.T)
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqBomb, got[0].Weapon.Type)
+	assert.Equal(t, common.EqBomb, got[0].Weapon.Type())
 }
 
 func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
@@ -558,7 +551,7 @@ func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 
 	assert.Len(t, got, 1)
 	assert.NotNil(t, got[0].Weapon)
-	assert.Equal(t, common.EqAK47, got[0].Weapon.Type)
+	assert.Equal(t, common.EqAK47, got[0].Weapon.Type())
 }
 
 // newPlayerWithPawnHealth registers a victim whose pawn reports the given (start-of-tick) health.
@@ -573,8 +566,8 @@ func newPlayerWithPawnHealth(p *Parser, userID int, health int) *common.Player {
 	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
 
 	victim := common.NewPlayer(demoInfoProvider{parser: p})
-	victim.Entity = controller
-	victim.UserID = userID
+	commonbridge.Player(victim).Entity = controller
+	commonbridge.Player(victim).UserID = userID
 	p.gameState.playersByUserID[userID] = victim
 
 	return victim
@@ -592,7 +585,7 @@ func TestPlayerHurt_HealthDamageTakenIsHealthDrop(t *testing.T) {
 	})
 
 	// On many server builds a hit can remove dmg_health+1 HP (fractional damage).
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(73)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(26)
@@ -616,7 +609,7 @@ func TestPlayerHurt_HealthDamageTakenFallsBackToDmgHealthWithoutTheHitPawn(t *te
 		got = append(got, e)
 	})
 
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(73)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(27)
@@ -648,7 +641,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 		got = append(got, e)
 	})
 
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["userid_pawn"] = &msg.CMsgSource1LegacyGameEventKeyT{ValLong: proto.Int32(hitPawnHandle)}
 	data["health"].ValByte = proto.Int32(0)        // the hit pawn died
 	data["dmg_health"].ValShort = proto.Int32(100) // ...so dmg_health includes 70 over-damage
@@ -673,7 +666,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 	})
 
 	// First hit: non-fatal, dmg_health 14 but victim drops from 50 to 35.
-	data := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data["health"].ValByte = proto.Int32(35)
 	data["armor"].ValByte = proto.Int32(50)
 	data["dmg_health"].ValShort = proto.Int32(14)
@@ -682,7 +675,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 
 	// Second hit, same tick: fatal (health 0). Must be measured from the victim's HP right
 	// before it (35), not the start-of-tick value (50) which would over-report.
-	data2 := playerHurtEventData(int32(victim.UserID), 1, "ak47")
+	data2 := playerHurtEventData(int32(victim.UserID()), 1, "ak47")
 	data2["health"].ValByte = proto.Int32(0)
 	data2["armor"].ValByte = proto.Int32(50)
 	data2["dmg_health"].ValShort = proto.Int32(100)

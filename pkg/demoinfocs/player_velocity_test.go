@@ -45,7 +45,7 @@ func TestPlayerVelocity_PositionDeltaFallback(t *testing.T) {
 
 		for _, pl := range p.GameState().Participants().Playing() {
 			if !pl.IsAlive() {
-				delete(last, pl.EntityID)
+				delete(last, pl.EntityID())
 
 				continue
 			}
@@ -55,7 +55,7 @@ func TestPlayerVelocity_PositionDeltaFallback(t *testing.T) {
 			speeds = append(speeds, speed)
 
 			pos := pl.Position()
-			if prev, ok := last[pl.EntityID]; ok && tick > prev.tick {
+			if prev, ok := last[pl.EntityID()]; ok && tick > prev.tick {
 				delta := pos.Sub(prev.pos)
 				rawSpeed := math.Hypot(delta.X, delta.Y) / (float64(tick-prev.tick) / p.TickRate())
 
@@ -64,7 +64,7 @@ func TestPlayerVelocity_PositionDeltaFallback(t *testing.T) {
 				}
 			}
 
-			last[pl.EntityID] = sample{pos: pos, tick: tick}
+			last[pl.EntityID()] = sample{pos: pos, tick: tick}
 		}
 	})
 

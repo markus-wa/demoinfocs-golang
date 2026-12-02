@@ -10,6 +10,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
@@ -64,8 +65,8 @@ func parseUserCmdDemo(t *testing.T, mode option.UserCmdParsingMode, frames ...[]
 	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 	pl := common.NewPlayer(p.demoInfoProvider)
-	pl.EntityID = userCmdTestSlot + 1
-	p.gameState.playersByEntityID[pl.EntityID] = pl
+	commonbridge.Player(pl).EntityID = userCmdTestSlot + 1
+	p.gameState.playersByEntityID[pl.EntityID()] = pl
 
 	var res userCmdParseResult
 

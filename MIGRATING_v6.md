@@ -46,10 +46,10 @@ One line per breaking change, old → new.
 - `msg.E_*` option extensions → removed.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Player.Health()` → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
-- `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID`.
+- `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.
 - `BombPlanted` / `BombExplode` when the planter's pawn arrives after the planted C4: dispatched at C4 creation with a nil `Player` → at the end of the frame, with the planter if it resolves.
-- `Player.Name` / `SteamID64`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
-- `Player.IsBot`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
+- `Player.Name()` / `SteamID64()`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
+- `Player.IsBot()`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
 - A slot taken over by someone else: same `*Player` → a new `*Player`; the previous one gets `PlayerDisconnected`.
 - `PlayerNameChange`: dispatched on userinfo changes → on `CCSPlayerController` name changes, not for placeholder names (empty / SteamID64).
 - `PlayerInfo` / `StringTablePlayerUpdateApplied`: on every re-send → only when a slot's info changes.
@@ -74,3 +74,23 @@ One line per breaking change, old → new.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
+- `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
+- `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
+- `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`.
+- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
+- `pl.IsConnected` → `pl.IsConnected()`.
+- `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
+- `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
+- `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
+- `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.
+- Custom demo-info providers passed to `common.NewPlayer`, `NewTeamState`, … → also implement `TeamState(common.Team) *common.TeamState`.
+- `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
+- `eq.Owner()` of a destroyed weapon: nil → its last owner.
+- `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
+- `proj.Entity`, `proj.WeaponInstance`, `proj.Trajectory` → `proj.Entity()`, `proj.WeaponInstance()`, `proj.Trajectory()` (a copy).
+- `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
+- `bomb.LastOnGroundPosition` → `bomb.Position()`.
+- `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
+- `common.NewEquipment(wep, id)` → `NewEquipment(demoInfoProvider, entity, wep, id)`.
+- `common.NewGrenadeProjectile(id)` → `NewGrenadeProjectile(demoInfoProvider, entity, thrower, id)`.
+- `common.NewTeamState(team, members, demoInfoProvider)` → `NewTeamState(team, members, demoInfoProvider, opponent)`.

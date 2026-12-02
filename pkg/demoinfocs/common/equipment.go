@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -275,6 +276,20 @@ func initEqElementToName() {
 	eqElementToName[EqHelmet] = "Kevlar + Helmet"
 	eqElementToName[EqDefuseKit] = "Defuse Kit"
 	eqElementToName[EqKnife] = "Knife"
+	eqElementToName[EqZoneRepulsor] = "Repulsor Device"
+	eqElementToName[EqShield] = "Ballistic Shield"
+	eqElementToName[EqHeavyAssaultSuit] = "Heavy Assault Suit"
+	eqElementToName[EqNightVision] = "Night Vision Goggles"
+	eqElementToName[EqHealthShot] = "Medi-Shot"
+	eqElementToName[EqTacticalAwarenessGrenade] = "Tactical Awareness Grenade"
+	eqElementToName[EqFists] = "Bare Hands"
+	eqElementToName[EqBreachCharge] = "Breach Charge"
+	eqElementToName[EqTablet] = "Tablet"
+	eqElementToName[EqAxe] = "Axe"
+	eqElementToName[EqHammer] = "Hammer"
+	eqElementToName[EqWrench] = "Wrench"
+	eqElementToName[EqSnowball] = "Snowball"
+	eqElementToName[EqBumpMine] = "Bump Mine"
 	eqElementToName[EqUnknown] = "UNKNOWN"
 }
 
@@ -326,36 +341,77 @@ const (
 // Equipment is a weapon / piece of equipment belonging to a player.
 // This also includes the skin and some additional data.
 type Equipment struct {
-	Type EquipmentType // The type of weapon which the equipment instantiates.
-	// The game entity instance.
-	// For the WeaponInstance of a thrown grenade this may be an entity that was just
-	// destroyed: CS2 may remove the weapon from the thrower's inventory, and destroy its
-	// entity, in the packet that creates the projectile entity, before the projectile is created.
-	Entity *st.Entity
-	// The player carrying the equipment, not necessarily the buyer.
-	// It's kept while the entity is out of the snapshot (left the PVS without being deleted), see st.Entity.InPVS().
-	Owner *Player
-	// Holds the original string of the weapon / equipment.
-	// E.g. the raw weapon name as provided by game events like 'knife_karambit' or 'ak47'.
-	// For entity-bound equipment that hasn't been seen in a game event it's empty.
-	// Use MapKnifeType() to resolve knife details from the raw name, or, if the
-	// equipment is entity-bound, map the item definition index
-	// (m_iItemDefinitionIndex) via KnifeTypeIndexMapping.
-	OriginalString string
+	state            commonbridge.EquipmentState // parser state, set by package demoinfocs
+	demoInfoProvider demoInfoProvider
+	uniqueID         UniqueID
+}
 
-	uniqueID UniqueID
+// Type returns the type of weapon which the equipment instantiates.
+func (e *Equipment) Type() EquipmentType {
+	return EquipmentType(e.state.Type)
+}
+
+// Entity returns the game entity instance, nil for equipment that only exists in game events.
+//
+// For the WeaponInstance() of a thrown grenade this may be an entity that was just
+// destroyed: CS2 may remove the weapon from the thrower's inventory, and destroy its
+// entity, in the packet that creates the projectile entity, before the projectile is created.
+func (e *Equipment) Entity() *st.Entity {
+	return e.state.Entity
+}
+
+// OriginalString returns the original string of the weapon / equipment.
+// E.g. the raw weapon name as provided by game events like 'knife_karambit' or 'ak47'.
+// For entity-bound equipment that hasn't been seen in a game event it's empty.
+// Use MapKnifeType() to resolve knife details from the raw name, or, if the
+// equipment is entity-bound, map the item definition index
+// (m_iItemDefinitionIndex) via KnifeTypeIndexMapping.
+func (e *Equipment) OriginalString() string {
+	return e.state.OriginalString
+}
+
+// Owner returns the player carrying the equipment, not necessarily the buyer.
+// If the carrier is a bot that a human player has taken over, it's the human player.
+// For the WeaponInstance() of a grenade projectile it's the projectile's Thrower(), if known.
+// Without entity it's the player whose weapon slot holds the equipment, if any.
+//
+// It's read from the entity (m_hOwnerEntity), so it keeps the last owner while the entity is out of the snapshot
+// (left the PVS without being deleted, see st.Entity.InPVS()) and after the entity was destroyed.
+func (e *Equipment) Owner() *Player {
+	if proj, ok := e.state.Projectile.(*GrenadeProjectile); ok {
+		if thrower := proj.Thrower(); thrower != nil {
+			return thrower
+		}
+	}
+
+	if e.state.Entity == nil {
+		owner, _ := e.state.Owner.(*Player)
+
+		return owner
+	}
+
+	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle uint64) *Player {
+		// the pawn's controller is the human player while they control a bot
+		pawn := e.demoInfoProvider.FindEntityByHandle(pawnHandle)
+		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByHandle); controller != nil {
+			return controller
+		}
+
+		// the pawn may have lost its controller (e.g. after a disconnect) while the player still references it
+		return e.demoInfoProvider.FindPlayerByPawnHandle(pawnHandle)
+	})
 }
 
 // String returns a human readable name for the equipment.
 // E.g. 'AK-47', 'UMP-45', 'Smoke Grenade' etc.
 func (e *Equipment) String() string {
-	return e.Type.String()
+	return e.Type().String()
 }
 
 // Class returns the class of the equipment.
 // E.g. pistol, smg, heavy etc.
 func (e *Equipment) Class() EquipmentClass {
-	return e.Type.Class()
+	return e.Type().Class()
 }
 
 // UniqueID returns the unique id of the equipment element, see [UniqueID] for its guarantees.
@@ -375,10 +431,10 @@ func (e *Equipment) AmmoInMagazine() int {
 	switch {
 	case e.Class() == EqClassGrenade || e.Class() == EqClassEquipment:
 		return 1
-	case e.Entity == nil:
+	case e.state.Entity == nil:
 		return 0
 	default:
-		ammo, ok := e.Entity.PropertyValue("m_iClip1")
+		ammo, ok := e.state.Entity.PropertyValue("m_iClip1")
 		if !ok {
 			return -1
 		}
@@ -393,11 +449,11 @@ func (e *Equipment) AmmoInMagazine() int {
 // It looks like the prop is not present with Source 2 and we don't need it anymore to retrieve the ammo reserve as
 // there is a new dedicated prop "m_pReserveAmmo".
 func (e *Equipment) AmmoType() int {
-	if e.Entity == nil {
+	if e.state.Entity == nil {
 		return 0
 	}
 
-	value, ok := e.Entity.PropertyValue("LocalWeaponData.m_iPrimaryAmmoType")
+	value, ok := e.state.Entity.PropertyValue("LocalWeaponData.m_iPrimaryAmmoType")
 	if !ok {
 		return 0
 	}
@@ -408,11 +464,11 @@ func (e *Equipment) AmmoType() int {
 // ZoomLevel returns how far the player has zoomed in on the weapon.
 // Only weapons with scopes have a valid zoom level.
 func (e *Equipment) ZoomLevel() ZoomLevel {
-	if e.Entity == nil {
+	if e.state.Entity == nil {
 		return 0
 	}
 
-	value, ok := e.Entity.PropertyValue("m_zoomLevel")
+	value, ok := e.state.Entity.PropertyValue("m_zoomLevel")
 	if !ok {
 		return 0
 	}
@@ -430,11 +486,11 @@ func (e *Equipment) ZoomLevel() ZoomLevel {
 // MP9 = 2) rather than a round count; pre-patch demos still report rounds. The value itself is
 // correct for both - only the interpretation differs by demo era.
 func (e *Equipment) AmmoReserve() int {
-	if e.Entity == nil {
+	if e.state.Entity == nil {
 		return 0
 	}
 
-	prop := e.Entity.Property("m_pReserveAmmo.0000")
+	prop := e.state.Entity.Property("m_pReserveAmmo.0000")
 	if prop != nil && prop.Value().Any != nil {
 		return prop.Value().Int()
 	}
@@ -444,19 +500,19 @@ func (e *Equipment) AmmoReserve() int {
 	}
 
 	// if the property doesn't exist we return 0 by default
-	val, _ := e.Entity.PropertyValue("m_iPrimaryReserveAmmoCount")
+	val, _ := e.state.Entity.PropertyValue("m_iPrimaryReserveAmmoCount")
 
 	return val.Int()
 }
 
 // RecoilIndex returns the weapon's recoil index
 func (e *Equipment) RecoilIndex() float32 {
-	if e.Entity == nil {
+	if e.state.Entity == nil {
 		return 0
 	}
 
 	// if the property doesn't exist we return 0 by default
-	val, _ := e.Entity.PropertyValue("m_flRecoilIndex")
+	val, _ := e.state.Entity.PropertyValue("m_flRecoilIndex")
 
 	return val.Float()
 }
@@ -464,12 +520,12 @@ func (e *Equipment) RecoilIndex() float32 {
 // Silenced returns true if weapon is silenced.
 func (e *Equipment) Silenced() bool {
 	// If entity is nil returns false.
-	if e.Entity == nil {
+	if e.state.Entity == nil {
 		return false
 	}
 
 	// Entities whose class does not declare m_bSilencerOn (e.g. equipment items) get a nil property.
-	prop := e.Entity.Property("m_bSilencerOn")
+	prop := e.state.Entity.Property("m_bSilencerOn")
 	if prop == nil {
 		return false
 	}
@@ -477,14 +533,19 @@ func (e *Equipment) Silenced() bool {
 	return prop.Value().BoolVal()
 }
 
-// NewEquipment creates a new Equipment and sets the UniqueID.
+// NewEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)
+// and sets the UniqueID.
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
 //
 // For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewEquipment(wep EquipmentType, id UniqueID) *Equipment {
-	return &Equipment{Type: wep, uniqueID: id}
+func NewEquipment(demoInfoProvider demoInfoProvider, entity *st.Entity, wep EquipmentType, id UniqueID) *Equipment {
+	return &Equipment{
+		state:            commonbridge.EquipmentState{Entity: entity, Type: int(wep)},
+		demoInfoProvider: demoInfoProvider,
+		uniqueID:         id,
+	}
 }
 
 var equipmentToAlternative = map[EquipmentType]EquipmentType{

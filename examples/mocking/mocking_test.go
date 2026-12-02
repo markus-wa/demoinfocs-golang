@@ -27,7 +27,7 @@ func TestKillCollector(t *testing.T) {
 }
 
 func kill(wep common.EquipmentType) events.Kill {
-	eq := common.NewEquipment(wep, common.UniqueID(1))
+	eq := common.NewEquipment(nil, nil, wep, common.UniqueID(1))
 
 	return events.Kill{
 		Killer: new(common.Player),

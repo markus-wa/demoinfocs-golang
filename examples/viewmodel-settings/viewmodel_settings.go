@@ -41,7 +41,7 @@ func main() {
 			fov := player.ViewmodelFOV()
 
 			fmt.Printf("%s: Viewmodel Offset=(%.1f, %.1f, %.1f), FOV=%.1f\n",
-				player.Name, offset.X, offset.Y, offset.Z, fov)
+				player.Name(), offset.X, offset.Y, offset.Z, fov)
 		}
 
 		fmt.Println() // Empty line for readability

@@ -49,8 +49,7 @@ func putMsgBuf(bp *[]byte) {
 }
 
 const (
-	playerWeaponPrefixS2 = "m_pWeaponServices.m_hMyWeapons"
-	gameRulesPrefixS2    = "m_pGameRules"
+	gameRulesPrefixS2 = "m_pGameRules"
 )
 
 const (

@@ -1,6 +1,8 @@
 // Package constants contains constants that are used internally across the demoinfocs library.
 package constants
 
+import "fmt"
+
 // Various constants that are used internally.
 const (
 	EntityHandleSerialNumberBits = 10
@@ -15,3 +17,15 @@ const (
 // (m_vecVelocity.m_vec* properties); older demos declare these properties, but don't populate them on GOTV
 // demos and only populate them correctly for the recording player on POV demos.
 const NetworkProtocolAnimGraph2 = 14089
+
+// PlayerWeaponsProp is the player pawn's array of weapon handles.
+const PlayerWeaponsProp = "m_pWeaponServices.m_hMyWeapons"
+
+// PlayerWeaponSlotProps are the property names of the elements of PlayerWeaponsProp, which has at most 64.
+var PlayerWeaponSlotProps = func() (names [64]string) {
+	for i := range names {
+		names[i] = fmt.Sprintf("%s.%04d", PlayerWeaponsProp, i)
+	}
+
+	return names
+}()

@@ -25,14 +25,14 @@ type derivedVelocityStats struct {
 func (s *derivedVelocityStats) add(pl *common.Player, v r3.Vector) {
 	s.maxSpeed = max(s.maxSpeed, math.Hypot(v.X, v.Y))
 
-	positions := s.positions[pl.EntityID]
+	positions := s.positions[pl.EntityID()]
 	positions = append(positions, pl.Position())
 
 	if len(positions) > 5 {
 		positions = positions[1:]
 	}
 
-	s.positions[pl.EntityID] = positions
+	s.positions[pl.EntityID()] = positions
 
 	// clearly moving: more than 8 units over the last 4 frames
 	if len(positions) == 5 && positions[4].Sub(positions[0]).Norm() > 8 {
@@ -80,7 +80,7 @@ func TestPlayerVelocity_POV(t *testing.T) {
 
 			v := pl.Velocity()
 
-			if pl.EntityID-1 != recordingSlot {
+			if pl.EntityID()-1 != recordingSlot {
 				others.add(pl, v)
 
 				continue
