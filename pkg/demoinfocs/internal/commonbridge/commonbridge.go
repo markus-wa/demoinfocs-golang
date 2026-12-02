@@ -115,5 +115,9 @@ func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
 	}
 }
 
+// InitTeamStates initializes t and ct, *common.TeamState, as each other's opponents, with the members callback
+// members, a func(common.Team) []*common.Player, and demoInfo, the common.demoInfoProvider.
+var InitTeamStates func(t, ct, members, demoInfo any)
+
 // SetTeamStateEntity sets the CCSTeam entity of ts, a *common.TeamState.
 var SetTeamStateEntity func(ts any, entity *st.Entity)

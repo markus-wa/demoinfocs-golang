@@ -276,10 +276,8 @@ func (ts *TeamState) MoneySpentTotal() int {
 	return value
 }
 
-// NewTeamState creates a new TeamState with the given Team, members callback function and opponent.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider, opponent *TeamState) TeamState {
+// newTeamState creates a new TeamState with the given Team, members callback function and opponent.
+func newTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider, opponent *TeamState) TeamState {
 	return TeamState{
 		team:             team,
 		membersCallback:  membersCallback,

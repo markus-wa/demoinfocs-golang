@@ -86,7 +86,7 @@ One line per breaking change, old → new.
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
 - `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.
-- Custom demo-info providers passed to `common.NewPlayer`, `NewTeamState`, … → also implement `TeamState(common.Team) *common.TeamState`.
+- Custom demo-info providers passed to `common.NewPlayer`, `NewEquipment`, … → also implement `TeamState(common.Team) *common.TeamState`.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
@@ -96,7 +96,7 @@ One line per breaking change, old → new.
 - `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
 - `common.NewEquipment(wep, id)` → `NewEquipment(demoInfoProvider, entity, wep, id)`.
 - `common.NewGrenadeProjectile(id)` → `NewGrenadeProjectile(demoInfoProvider, entity, thrower, id)`.
-- `common.NewTeamState(team, members, demoInfoProvider)` → `NewTeamState(team, members, demoInfoProvider, opponent)`.
+- `common.NewTeamState` → unexported; team states come from the parser: `GameState().Team(team)`.
 - `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
 - `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.

@@ -25,6 +25,12 @@ func init() {
 	commonbridge.ActingPawn = func(p any) *st.Entity {
 		return p.(*Player).actingPawn()
 	}
+	commonbridge.InitTeamStates = func(t, ct, members, demoInfo any) {
+		tState, ctState := t.(*TeamState), ct.(*TeamState)
+		membersCallback, provider := members.(func(Team) []*Player), demoInfo.(demoInfoProvider)
+		*tState = newTeamState(TeamTerrorists, membersCallback, provider, ctState)
+		*ctState = newTeamState(TeamCounterTerrorists, membersCallback, provider, tState)
+	}
 	commonbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
 		ts.(*TeamState).entity = entity
 	}

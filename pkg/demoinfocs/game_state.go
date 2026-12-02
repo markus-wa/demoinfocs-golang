@@ -534,8 +534,7 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		demoInfo: demoInfo,
 	}
 
-	gs.tState = common.NewTeamState(common.TeamTerrorists, gs.Participants().TeamMembers, gs.demoInfo, &gs.ctState)
-	gs.ctState = common.NewTeamState(common.TeamCounterTerrorists, gs.Participants().TeamMembers, gs.demoInfo, &gs.tState)
+	commonbridge.InitTeamStates(&gs.tState, &gs.ctState, gs.Participants().TeamMembers, gs.demoInfo)
 	commonbridge.Bomb(&gs.bomb).Provider = gs.demoInfo
 
 	return gs

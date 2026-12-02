@@ -122,8 +122,8 @@ func TestGrenadeProjectile_Velocity_Unavailable(t *testing.T) {
 }
 
 func TestTeamState_Team(t *testing.T) {
-	tState := NewTeamState(TeamTerrorists, nil, demoInfoProviderMock{}, nil)
-	ctState := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
+	tState := newTeamState(TeamTerrorists, nil, demoInfoProviderMock{}, nil)
+	ctState := newTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, TeamTerrorists, tState.Team())
 	assert.Equal(t, TeamCounterTerrorists, ctState.Team())
@@ -131,7 +131,7 @@ func TestTeamState_Team(t *testing.T) {
 
 func TestTeamState_Members(t *testing.T) {
 	members := []*Player{new(Player), new(Player)}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, members, state.Members())
 }
@@ -144,7 +144,7 @@ func TestTeamState_EquipmentValueCurrent(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.CurrentEquipmentValue())
 }
@@ -157,7 +157,7 @@ func TestTeamState_EquipmentValueRoundStart(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.RoundStartEquipmentValue())
 }
@@ -170,7 +170,7 @@ func TestTeamState_EquipmentValueFreezeTimeEnd(t *testing.T) {
 
 	dip := demoInfoProviderMock{}
 
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
 	assert.Equal(t, 300, state.FreezeTimeEndEquipmentValue())
 }
@@ -180,7 +180,7 @@ func TestTeamState_MoneySpentThisRound(t *testing.T) {
 		playerWithProperty("m_pInGameMoneyServices.m_iCashSpentThisRound", st.PropertyValue{Any: int32(100)}),
 		playerWithProperty("m_pInGameMoneyServices.m_iCashSpentThisRound", st.PropertyValue{Any: int32(200)}),
 	}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, 300, state.MoneySpentThisRound())
 }
@@ -190,7 +190,7 @@ func TestTeamState_MoneySpentTotal(t *testing.T) {
 		playerWithProperty("m_pInGameMoneyServices.m_iTotalCashSpent", st.PropertyValue{Any: int32(100)}),
 		playerWithProperty("m_pInGameMoneyServices.m_iTotalCashSpent", st.PropertyValue{Any: int32(200)}),
 	}
-	state := NewTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
+	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, 300, state.MoneySpentTotal())
 }
