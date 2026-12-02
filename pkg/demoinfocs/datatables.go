@@ -953,12 +953,6 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 		return wep
 	}
 
-	// Track grenades for the fallback in bindGrenadeProjectiles (#580).
-	// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
-	stOnUpdate(pawnEntity.Property(constants.PlayerWeaponsProp), func(st.PropertyValue) {
-		p.gameState.updateLastKnownGrenadeWeapons(currentPlayer())
-	})
-
 	for _, slot := range constants.PlayerWeaponSlotProps {
 		updateWeapon := func(val st.PropertyValue) {
 			if val.Any == nil {
@@ -967,6 +961,8 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 
 			commonbridge.Equipment(getWep(val)).Owner = currentPlayer()
 
+			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
+			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
 			p.gameState.updateLastKnownGrenadeWeapons(currentPlayer())
 		}
 

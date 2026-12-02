@@ -1336,40 +1336,45 @@ func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.Equip
 }
 
 // findPlayerWeapon returns the weapon of the player (see Player.Weapons()) that matches, nil if none does.
-// If several match, the active weapon is preferred, otherwise it's the one with the lowest entity ID -
-// so the choice doesn't depend on the slot order.
+// If several match, the choice is weaponPick's.
 func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*common.Equipment) bool) *common.Equipment {
-	var (
-		found, active *common.Equipment
-		foundID       int
-		several       bool
-	)
-
-	activeID := commonbridge.ActiveWeaponID(player)
+	var pick weaponPick
 
 	for entityID, wep := range gs.playerWeapons(player) {
-		if !matches(wep) {
-			continue
-		}
-
-		if entityID == activeID {
-			active = wep
-		}
-
-		if found != nil {
-			several = true
-		}
-
-		if found == nil || entityID < foundID {
-			found, foundID = wep, entityID
+		if matches(wep) {
+			pick.add(entityID, wep)
 		}
 	}
 
-	if several && active != nil {
+	return pick.weapon(gs.activeWeapon(player), matches)
+}
+
+// weaponPick chooses among a player's weapons that match: if several match, the active weapon is preferred,
+// otherwise it's the one with the lowest entity ID - so the choice doesn't depend on the slot order.
+type weaponPick struct {
+	lowest   *common.Equipment
+	lowestID int
+	several  bool
+}
+
+func (pick *weaponPick) add(entityID int, wep *common.Equipment) {
+	if pick.lowest != nil {
+		pick.several = true
+	}
+
+	if pick.lowest == nil || entityID < pick.lowestID {
+		pick.lowest, pick.lowestID = wep, entityID
+	}
+}
+
+// weapon returns the choice, nil if nothing was added. active is the player's active weapon (nil if none),
+// matches whether it's one of the added weapons' kind.
+func (pick weaponPick) weapon(active *common.Equipment, matches func(*common.Equipment) bool) *common.Equipment {
+	if pick.several && active != nil && matches(active) {
 		return active
 	}
 
-	return found
+	return pick.lowest
 }
 
 func mapGameEventData(d *msg.CMsgSource1LegacyGameEventListDescriptorT, e *msg.CMsgSource1LegacyGameEvent) map[string]*msg.CMsgSource1LegacyGameEventKeyT {
