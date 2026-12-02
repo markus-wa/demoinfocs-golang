@@ -9,3 +9,7 @@ The in-package `stateBinder` that binds the game state to the demo's entities, s
 
 **Family**:
 One group of binding methods on the state binder, per entity kind: rules, team states, bomb sites, players, weapons/grenades, bomb, hostages.
+
+**Acting pawn**:
+The pawn a player acts through: the pawn it controls (`m_hPawn`) if that's a player pawn, else its own. During a bot take-over the human and the bot share the bot's pawn, so both have its weapons.
+_Avoid_: controlled pawn (that's also an observer pawn while dead)

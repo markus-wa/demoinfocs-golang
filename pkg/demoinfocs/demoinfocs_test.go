@@ -44,6 +44,9 @@ const (
 	// type, which has fields of its own — the only way to exercise the
 	// polymorphic type's sub-fields end to end.
 	s2DMDemPath = demSetPathS2 + "/deathmatch_sv.dem"
+
+	// s2BotTakeOverDemPath is a CS2 demo with 14 bot take-overs (5eplay, nuke), from bot_takeover.7z.
+	s2BotTakeOverDemPath = demSetPathS2 + "/bot_takeover.dem"
 )
 
 var concurrentDemos = flag.Int("concurrentdemos", 2, "The `number` of current demos")

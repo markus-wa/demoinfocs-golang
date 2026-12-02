@@ -3,6 +3,7 @@ package demoinfocs
 import (
 	"cmp"
 	"errors"
+	"iter"
 	"slices"
 	"strconv"
 	"time"
@@ -49,7 +50,6 @@ type GameState struct {
 	thrownGrenades               map[*common.Player]map[common.EquipmentType][]*common.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                                // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*common.Player]map[common.EquipmentType]*common.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
-	inventories                  map[*common.Player]map[int]*common.Equipment                    // Weapons per player by entity-ID, following the pawn's m_hMyWeapons (see bindPlayerWeapons). shortcut: entries are never deleted, like the players; delete them with the player once players are dropped
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -432,26 +432,37 @@ func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType common.EquipmentType
 func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 	type candidate struct {
 		wep      *common.Equipment
+		active   *common.Equipment // the active weapon if it's of the type
 		entityID int
 		several  bool
 	}
 
 	// the lowest entity ID per grenade type
 	candidates := make([]candidate, 0, 8)
+	activeID := commonbridge.ActiveWeaponID(pl)
 
-	for entityID, wep := range gs.inventories[pl] {
+	for entityID, wep := range gs.playerWeapons(pl) {
 		if wep.Class() != common.EqClassGrenade {
 			continue
 		}
 
+		var active *common.Equipment
+		if entityID == activeID {
+			active = wep
+		}
+
 		i := slices.IndexFunc(candidates, func(c candidate) bool { return c.wep.Type() == wep.Type() })
 		if i < 0 {
-			candidates = append(candidates, candidate{wep: wep, entityID: entityID})
+			candidates = append(candidates, candidate{wep: wep, active: active, entityID: entityID})
 
 			continue
 		}
 
 		candidates[i].several = true
+
+		if active != nil {
+			candidates[i].active = active
+		}
 
 		if entityID < candidates[i].entityID {
 			candidates[i].wep, candidates[i].entityID = wep, entityID
@@ -471,13 +482,23 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 	for _, c := range candidates {
 		wep := c.wep
 
-		if c.several {
-			if active := gs.activeWeapon(pl); active != nil && active.Type() == wep.Type() {
-				wep = active
-			}
+		if c.several && c.active != nil {
+			wep = c.active
 		}
 
 		perType[wep.Type()] = wep
+	}
+}
+
+// playerWeapons yields the entity ID and weapon of each of the player's weapons (see Player.Weapons()), in slot order.
+// It doesn't allocate.
+func (gs *GameState) playerWeapons(pl *common.Player) iter.Seq2[int, *common.Equipment] {
+	return func(yield func(int, *common.Equipment) bool) {
+		for entityID := range commonbridge.PawnWeaponIDs(commonbridge.ActingPawn(pl)) {
+			if wep := gs.weapons[entityID]; wep != nil && !yield(entityID, wep) {
+				return
+			}
+		}
 	}
 }
 
@@ -503,7 +524,6 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		thrownGrenades:           make(map[*common.Player]map[common.EquipmentType][]*common.Equipment),
 		pendingGrenadeThrows:     make(map[pendingThrowKey]pendingThrow),
 		lastKnownGrenadeWeapons:  make(map[*common.Player]map[common.EquipmentType]*common.Equipment),
-		inventories:              make(map[*common.Player]map[int]*common.Equipment),
 		flyingFlashbangs:         make([]*flyingFlashbang, 0),
 		lastFlash: lastFlash{
 			projectileByPlayer: make(map[*common.Player]*common.GrenadeProjectile),

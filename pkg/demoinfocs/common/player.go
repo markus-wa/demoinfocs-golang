@@ -91,19 +91,23 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 	return p.pawnByHandle(playerPawn.Handle())
 }
 
-// controlledPawnEntity returns the pawn the player currently controls (m_hPawn), the bot's while controlling a bot.
-// The parser attributes this pawn's updates (e.g. flashes) to the player.
-func (p *Player) controlledPawnEntity() *st.Entity {
-	if p.state.Entity == nil {
+// actingPawn returns the pawn the player acts through: the pawn the player controls (m_hPawn) if it's a player
+// pawn - the bot's while controlling a bot - else the player's own pawn (PlayerPawnEntity(), e.g. while dead and
+// controlling an observer pawn). So during a bot take-over the human and the bot both act through the bot's pawn:
+// CS2 credits the human for its hits and kills, mimicked events.WeaponFire names the bot.
+// Its weapons and weapon state are the player's, see Weapons().
+func (p *Player) actingPawn() *st.Entity {
+	if p == nil || p.state.Entity == nil {
 		return nil
 	}
 
-	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
-	if !exists {
-		return nil
+	if pawn, exists := p.state.Entity.PropertyValue("m_hPawn"); exists && pawn.Any != nil {
+		if pawnEntity := p.pawnByHandle(pawn.Handle()); pawnEntity != nil {
+			return pawnEntity
+		}
 	}
 
-	return p.pawnByHandle(pawn.Handle())
+	return p.PlayerPawnEntity()
 }
 
 // pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
@@ -189,35 +193,29 @@ func (p *Player) TeamState() *TeamState {
 }
 
 // FlashDuration returns the effective blindness duration from the flashbang currently affecting the player in
-// seconds (m_flFlashDuration of the pawn the player controls, the bot's while controlling a bot, else - e.g. when
-// dead and controlling an observer pawn - of the player's own pawn).
+// seconds (m_flFlashDuration of the pawn the player acts through: the bot's while controlling a bot, the player's
+// own pawn while dead).
 // The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
 // remaining-intensity netprop.
 // See also IsBlinded() and FlashDurationTimeRemaining().
 func (p *Player) FlashDuration() float32 {
-	pawn := p.controlledPawnEntity()
-	if pawn == nil {
-		pawn = p.PlayerPawnEntity()
-	}
-
-	return getFloat(p.demoInfoProvider, pawn, "m_flFlashDuration")
+	return getFloat(p.demoInfoProvider, p.actingPawn(), "m_flFlashDuration")
 }
 
-// IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player controls,
+// IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player acts through,
 // the bot's while controlling a bot).
 func (p *Player) IsDefusing() bool {
-	return getBool(p.demoInfoProvider, p.controlledPawnEntity(), "m_bIsDefusing")
+	return getBool(p.demoInfoProvider, p.actingPawn(), "m_bIsDefusing")
 }
 
-// IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, of the pawn the
-// player controls).
+// IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, see ActiveWeapon()).
 // It's still true in events.BombPlanted handlers: the C4 is removed later in the same tick.
 func (p *Player) IsPlanting() bool {
 	return getBoolIfExists(p.activeWeaponEntity(), "m_bStartedArming")
 }
 
-// IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, of the pawn the
-// player controls), for shotguns per shell.
+// IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, see ActiveWeapon()),
+// for shotguns per shell.
 //
 // It's set one tick after events.WeaponReload, so it's still false in its handlers,
 // and it ends with the animation, not when the clip is refilled.
@@ -231,9 +229,9 @@ func (p *Player) ButtonsPressedState() uint64 {
 	return p.state.ButtonsPressedState
 }
 
-// activeWeaponEntity returns the entity of the active weapon of the pawn the player controls, nil if there is none.
+// activeWeaponEntity returns the entity of the player's active weapon, nil if there is none.
 func (p *Player) activeWeaponEntity() *st.Entity {
-	handle, ok := activeWeaponHandle(p.controlledPawnEntity())
+	handle, ok := activeWeaponHandle(p.actingPawn())
 	if !ok {
 		return nil
 	}
@@ -348,7 +346,7 @@ This isn't very conclusive but it looks like IsFlashed isn't super reliable curr
 
 // activeWeaponID returns the entity ID of the player's active weapon, 0 if there is none.
 func (p *Player) activeWeaponID() int {
-	handle, ok := activeWeaponHandle(p.PlayerPawnEntity())
+	handle, ok := activeWeaponHandle(p.actingPawn())
 	if !ok {
 		return 0
 	}
@@ -356,14 +354,16 @@ func (p *Player) activeWeaponID() int {
 	return int(handle & constants.EntityHandleIndexMaskSource2)
 }
 
-// ActiveWeapon returns the currently active / equipped weapon of the player.
+// ActiveWeapon returns the currently active / equipped weapon of the player (m_hActiveWeapon of the pawn the player
+// acts through, like Weapons()).
 // ! Can be nil
 func (p *Player) ActiveWeapon() *Equipment {
 	return p.demoInfoProvider.FindWeaponByEntityID(p.activeWeaponID())
 }
 
-// Weapons returns all weapons in the player's possession (m_hMyWeapons of the player's own pawn, m_hPlayerPawn,
-// like ActiveWeapon()), sorted by entity-ID. So it's empty while the player controls a bot.
+// Weapons returns all weapons in the player's possession, sorted by entity-ID: m_hMyWeapons of the pawn the player
+// acts through, the bot's while controlling a bot. A bot being controlled has the same weapons: CS2 credits the
+// human for the bot pawn's hits and kills, mimicked events.WeaponFire names the bot.
 // "Weapon" as in the game's CBasePlayerWeapon: guns, knife, Zeus, grenades, C4 and the Medi-Shot.
 // Never armor, helmet or defuse kit (see Armor(), HasHelmet(), HasDefuseKit()).
 // Inside events.BombPlanted handlers the planter's list may already lack the C4.
@@ -371,32 +371,15 @@ func (p *Player) ActiveWeapon() *Equipment {
 // if the pawn received the weapon before the weapon entity was created.
 // Returns a new slice on every call, nil if the player has no pawn.
 func (p *Player) Weapons() []*Equipment {
-	pawn := p.PlayerPawnEntity()
+	pawn := p.actingPawn()
 	if pawn == nil {
 		return nil
 	}
 
-	slots, _ := pawn.PropertyValue(constants.PlayerWeaponsProp)
-	arr, _ := slots.Any.([]any)
-	n := min(len(arr), len(constants.PlayerWeaponSlotProps))
-	ids := make([]int, 0, n)
-
-	for _, slot := range constants.PlayerWeaponSlotProps[:n] {
-		handle, ok := pawn.PropertyValue(slot)
-		if !ok || handle.Any == nil {
-			continue
-		}
-
-		if id := int(handle.Handle() & constants.EntityHandleIndexMaskSource2); id != constants.EntityHandleIndexMaskSource2 {
-			ids = append(ids, id)
-		}
-	}
-
-	slices.Sort(ids)
-
+	ids := slices.Sorted(commonbridge.PawnWeaponIDs(pawn))
 	res := make([]*Equipment, 0, len(ids))
 
-	for _, id := range slices.Compact(ids) {
+	for _, id := range ids {
 		if wep := p.demoInfoProvider.FindWeaponByEntityID(id); wep != nil {
 			res = append(res, wep)
 		}
@@ -407,7 +390,7 @@ func (p *Player) Weapons() []*Equipment {
 
 // FlashbangCount returns the amount of flashbangs the player currently has in his inventory.
 func (p *Player) FlashbangCount() uint64 {
-	pawn := p.PlayerPawnEntity()
+	pawn := p.actingPawn()
 	if pawn == nil {
 		return 0
 	}

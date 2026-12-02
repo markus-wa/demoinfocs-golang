@@ -8,10 +8,10 @@ out=${1:-coverage.txt}
 shift || true
 
 scripts_dir=$(dirname "$0")
-$scripts_dir/download-test-data.sh s2.7z deathmatch.7z
+$scripts_dir/download-test-data.sh s2.7z deathmatch.7z bot_takeover.7z
 
-# don't cover test helpers and generated protobuf code
-coverpkg_ignore='/(msg|internal/stfake|internal/stbridge|internal/fuzzcheck)'
+# don't cover test helpers, dev tools and generated protobuf code
+coverpkg_ignore='/(msg|internal/stfake|internal/stbridge|internal/fuzzcheck|internal/tools)'
 coverpkg=$(go list ./... | grep -v -E ${coverpkg_ignore} | awk -vORS=, '{ print $1 }' | sed 's/,$/\n/')
 
 # -timeout 30m because the CI is slow
