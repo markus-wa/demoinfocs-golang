@@ -245,6 +245,21 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		assert.Equal(t, []events.BombPlanted{{BombEvent: events.BombEvent{Player: pl}}}, planted)
 	})
 
+	// the planter's CC4 is only destroyed later in the same packet
+	t.Run("nobody carries the planted bomb", func(t *testing.T) {
+		p, stParser := newBombTestParser()
+		addFakeBombCarrier(p)
+		createFakeC4(stParser, testBombPawnHandle)
+
+		var carriers []*common.Player
+		p.On(func(events.BombPlanted) { carriers = append(carriers, p.gameState.bomb.Carrier()) })
+
+		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
+
+		assert.Equal(t, []*common.Player{nil}, carriers)
+		assert.Nil(t, p.gameState.bomb.Carrier())
+	})
+
 	// e.g. the recording starts after the plant and the planted C4 comes before the planter's pawn in the first packet
 	t.Run("planter resolves later in the frame", func(t *testing.T) {
 		p, stParser := newBombTestParser()

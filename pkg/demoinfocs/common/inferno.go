@@ -54,7 +54,10 @@ func (inf *Inferno) Thrower() *Player {
 		return inf.thrower
 	}
 
-	return playerByHandleProp(inf.entity, "m_hOwnerEntity", inf.demoInfoProvider.FindPlayerByPawnHandle)
+	// a closure, so a nil provider (e.g. in mocks) isn't dereferenced unless there's a handle to look up
+	return playerByHandleProp(inf.entity, "m_hOwnerEntity", func(handle uint64) *Player {
+		return inf.demoInfoProvider.FindPlayerByPawnHandle(handle)
+	})
 }
 
 // Fires returns all fires (past + present).

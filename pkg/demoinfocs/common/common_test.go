@@ -30,6 +30,12 @@ func TestGrenadeProjectile_Thrower(t *testing.T) {
 	assert.Same(t, atCreation, proj.Thrower(), "the thrower known when the projectile was created")
 }
 
+func TestGrenadeProjectile_Thrower_NoProvider(t *testing.T) {
+	thrower := new(Player)
+
+	assert.Same(t, thrower, NewGrenadeProjectile(nil, nil, thrower, 1).Thrower())
+}
+
 func TestGrenadeProjectile_Trajectory_ReturnsCopy(t *testing.T) {
 	proj := &GrenadeProjectile{state: commonbridge.GrenadeProjectileState{Trajectory: []TrajectoryEntry{{Tick: 1}}}}
 

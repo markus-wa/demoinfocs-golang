@@ -151,6 +151,8 @@ func (p *Parser) bindBomb() {
 	scPlantedC4 := p.stParser.ServerClasses().FindByName("CPlantedC4")
 	stOnEntityCreated(scPlantedC4, func(bombEntity *st.Entity) {
 		commonbridge.Bomb(bomb).PlantedC4 = bombEntity
+		// the planter's CC4 is only destroyed later in the same packet, nobody carries the planted bomb
+		commonbridge.Bomb(bomb).C4 = nil
 
 		p.gameState.currentPlanter = nil
 

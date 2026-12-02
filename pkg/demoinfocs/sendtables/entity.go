@@ -464,20 +464,17 @@ func (e *Entity) Position() r3.Vector {
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) {
 	// Only the user's handler is guarded, firing it is library code.
-	e.onPositionUpdate(func(pos r3.Vector) {
+	guarded := func(pos r3.Vector) {
 		defer panics.GuardUser()
 
 		h(pos)
-	})
-}
+	}
 
-// onPositionUpdate is OnPositionUpdate without tagging the handler's panics as user-code panics.
-func (e *Entity) onPositionUpdate(h func(pos r3.Vector)) {
 	pos := new(r3.Vector)
 	firePosUpdate := func(PropertyValue) {
 		newPos := e.Position()
 		if *pos != newPos {
-			h(newPos)
+			guarded(newPos)
 			*pos = newPos
 		}
 	}

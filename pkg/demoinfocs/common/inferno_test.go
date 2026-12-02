@@ -146,6 +146,10 @@ func TestInferno_Thrower_Cached(t *testing.T) {
 	assert.Same(t, thrower, NewInferno(nil, nil, thrower, UniqueID(1)).Thrower())
 }
 
+func TestInferno_Thrower_NoProvider(t *testing.T) {
+	assert.Nil(t, NewInferno(nil, nil, nil, UniqueID(1)).Thrower())
+}
+
 func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 	t.Run("missing count", func(t *testing.T) {
 		assert.Empty(t, NewInferno(nil, entityWithID(1), nil, UniqueID(1)).Fires().List())
