@@ -179,7 +179,7 @@ func (p *Player) IsConnected() bool {
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getUint64(p.state.Entity, "m_iTeamNum"))
+	return Team(getUint64(p.demoInfoProvider, p.state.Entity, "m_iTeamNum"))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -200,13 +200,13 @@ func (p *Player) FlashDuration() float32 {
 		pawn = p.PlayerPawnEntity()
 	}
 
-	return getFloat(pawn, "m_flFlashDuration")
+	return getFloat(p.demoInfoProvider, pawn, "m_flFlashDuration")
 }
 
 // IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player controls,
 // the bot's while controlling a bot).
 func (p *Player) IsDefusing() bool {
-	return getBool(p.controlledPawnEntity(), "m_bIsDefusing")
+	return getBool(p.demoInfoProvider, p.controlledPawnEntity(), "m_bIsDefusing")
 }
 
 // IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, of the pawn the
@@ -279,10 +279,10 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return pawnEntity.MustPropertyValue("m_lifeState").Uint64() == 0
+		return getUint64(p.demoInfoProvider, pawnEntity, "m_lifeState") == 0
 	}
 
-	return getBool(p.state.Entity, "m_bPawnIsAlive")
+	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
 }
 
 // IsBlinded returns true if the player is currently flashed.
@@ -293,7 +293,7 @@ func (p *Player) IsBlinded() bool {
 
 // IsAirborne returns true if the player is jumping or falling.
 func (p *Player) IsAirborne() bool {
-	groundEntityHandle := getUint64(p.PlayerPawnEntity(), "m_hGroundEntity")
+	groundEntityHandle := getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_hGroundEntity")
 
 	return groundEntityHandle == constants.InvalidEntityHandleSource2
 }
@@ -461,12 +461,12 @@ func (p *Player) HasSpotted(other *Player) bool {
 
 // IsInBombZone returns whether the player is currently in the bomb zone or not.
 func (p *Player) IsInBombZone() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bInBombZone")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bInBombZone")
 }
 
 // IsInBuyZone returns whether the player is currently in the buy zone or not.
 func (p *Player) IsInBuyZone() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bInBuyZone")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bInBuyZone")
 }
 
 // IsWalking returns whether the player is holding the walk (sneak) key,
@@ -478,12 +478,12 @@ func (p *Player) IsInBuyZone() bool {
 //
 // See https://github.com/markus-wa/demoinfocs-golang/issues/318
 func (p *Player) IsWalking() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bIsWalking")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bIsWalking")
 }
 
 // IsScoped returns whether the player is currently scoped in or not.
 func (p *Player) IsScoped() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bIsScoped")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bIsScoped")
 }
 
 // IsDucking returns true if the player is currently fully crouching.
@@ -500,8 +500,8 @@ func (p *Player) IsDuckingInProgress() bool {
 		return false
 	}
 
-	duckAmount := pawnEntity.MustPropertyValue("m_pMovementServices.m_flDuckAmount").Float()
-	wantToDuck := pawnEntity.MustPropertyValue("m_pMovementServices.m_bDesiresDuck").Bool()
+	duckAmount := getFloat(p.demoInfoProvider, pawnEntity, "m_pMovementServices.m_flDuckAmount")
+	wantToDuck := getBool(p.demoInfoProvider, pawnEntity, "m_pMovementServices.m_bDesiresDuck")
 
 	return !p.Flags().Ducking() && wantToDuck && duckAmount > 0
 }
@@ -514,8 +514,8 @@ func (p *Player) IsUnDuckingInProgress() bool {
 		return false
 	}
 
-	duckAmount := pawnEntity.MustPropertyValue("m_pMovementServices.m_flDuckAmount").Float()
-	wantToDuck := pawnEntity.MustPropertyValue("m_pMovementServices.m_bDesiresDuck").Bool()
+	duckAmount := getFloat(p.demoInfoProvider, pawnEntity, "m_pMovementServices.m_flDuckAmount")
+	wantToDuck := getBool(p.demoInfoProvider, pawnEntity, "m_pMovementServices.m_bDesiresDuck")
 
 	return !p.Flags().Ducking() && !wantToDuck && duckAmount > 0
 }
@@ -528,18 +528,18 @@ func (p *Player) IsStanding() bool {
 
 // HasDefuseKit returns true if the player currently has a defuse kit in his inventory.
 func (p *Player) HasDefuseKit() bool {
-	return getBool(p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser")
 }
 
 // HasHelmet returns true if the player is currently wearing head armor.
 func (p *Player) HasHelmet() bool {
-	return getBool(p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet")
 }
 
 // IsControllingBot returns true if the player is currently controlling a bot.
 // See also ControlledBot().
 func (p *Player) IsControllingBot() bool {
-	return getBool(p.state.Entity, "m_bControllingBot")
+	return getBool(p.demoInfoProvider, p.state.Entity, "m_bControllingBot")
 }
 
 // ControlledBot returns the player instance of the bot that the player is controlling, if any.
@@ -556,12 +556,12 @@ func (p *Player) ControlledBot() *Player {
 
 // Health returns the player's health points, normally 0-100.
 func (p *Player) Health() int {
-	return getInt(p.PlayerPawnEntity(), "m_iHealth")
+	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_iHealth")
 }
 
 // Armor returns the player's armor points, normally 0-100.
 func (p *Player) Armor() int {
-	return getInt(p.PlayerPawnEntity(), "m_ArmorValue")
+	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_ArmorValue")
 }
 
 // RankType returns the current rank type that the player is playing for.
@@ -579,24 +579,24 @@ func (p *Player) Armor() int {
 // 11 -> Premier mode
 // 12 -> Classic Competitive
 func (p *Player) RankType() int {
-	return getInt(p.state.Entity, "m_iCompetitiveRankType")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_iCompetitiveRankType")
 }
 
 // Rank returns the current rank of the player for the current RankType.
 // CS:GO demos -> from 0 to 18 (0 = unranked/unknown, 18 = Global Elite)
 // CS2 demos -> Number representation of the player's rank.
 func (p *Player) Rank() int {
-	return getInt(p.state.Entity, "m_iCompetitiveRanking")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_iCompetitiveRanking")
 }
 
 // CompetitiveWins returns the amount of competitive wins the player has for the current RankType.
 func (p *Player) CompetitiveWins() int {
-	return getInt(p.state.Entity, "m_iCompetitiveWins")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_iCompetitiveWins")
 }
 
 // Money returns the amount of money in the player's bank.
 func (p *Player) Money() int {
-	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iAccount")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iAccount")
 }
 
 // EquipmentValueCurrent returns the current value of equipment in the player's inventory.
@@ -618,30 +618,22 @@ func (p *Player) EquipmentValueCurrent() int {
 // This is before the player has bought any new items in the freeze time.
 // See also Player.EquipmentValueFreezetimeEnd().
 func (p *Player) EquipmentValueRoundStart() int {
-	return int(getUint64(p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
+	return int(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
 }
 
 // EquipmentValueFreezeTimeEnd returns the value of equipment in the player's inventory at the end of the freeze time.
 func (p *Player) EquipmentValueFreezeTimeEnd() int {
-	return int(getUint64(p.PlayerPawnEntity(), "m_unFreezetimeEndEquipmentValue"))
+	return int(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_unFreezetimeEndEquipmentValue"))
 }
 
 // ViewDirectionX returns the Yaw value in degrees, 0 to 360.
 func (p *Player) ViewDirectionX() float32 {
-	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return float32(pawnEntity.MustPropertyValue("m_angEyeAngles").R3Vec().Y)
-	}
-
-	return 0
+	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).Y)
 }
 
 // ViewDirectionY returns the Pitch value in degrees, 270 to 90 (270=-90).
 func (p *Player) ViewDirectionY() float32 {
-	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return float32(pawnEntity.MustPropertyValue("m_angEyeAngles").R3Vec().X)
-	}
-
-	return 0
+	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).X)
 }
 
 // Velocity returns the player's velocity in game units per second.
@@ -951,7 +943,7 @@ func (pf PlayerFlags) DuckingKeyPressed() bool {
 
 // Flags returns flags currently set on m_fFlags.
 func (p *Player) Flags() PlayerFlags {
-	return PlayerFlags(getUint64(p.PlayerPawnEntity(), "m_fFlags"))
+	return PlayerFlags(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_fFlags"))
 }
 
 // ///////////////////
@@ -960,12 +952,12 @@ func (p *Player) Flags() PlayerFlags {
 
 // ClanTag returns the player's individual clan tag (Steam Groups etc.).
 func (p *Player) ClanTag() string {
-	return getString(p.state.Entity, "m_szClan")
+	return getString(p.demoInfoProvider, p.state.Entity, "m_szClan")
 }
 
 // CrosshairCode returns the player's crosshair code or an empty string if there isn't one.
 func (p *Player) CrosshairCode() string {
-	return getString(p.state.Entity, "m_szCrosshairCodes")
+	return getString(p.demoInfoProvider, p.state.Entity, "m_szCrosshairCodes")
 }
 
 // ViewmodelOffset returns the player's viewmodel offset as a 3D vector (X, Y, Z).
@@ -977,9 +969,9 @@ func (p *Player) ViewmodelOffset() r3.Vector {
 	}
 
 	return r3.Vector{
-		X: float64(getFloat(pawn, "m_flViewmodelOffsetX")),
-		Y: float64(getFloat(pawn, "m_flViewmodelOffsetY")),
-		Z: float64(getFloat(pawn, "m_flViewmodelOffsetZ")),
+		X: float64(getFloat(p.demoInfoProvider, pawn, "m_flViewmodelOffsetX")),
+		Y: float64(getFloat(p.demoInfoProvider, pawn, "m_flViewmodelOffsetY")),
+		Z: float64(getFloat(p.demoInfoProvider, pawn, "m_flViewmodelOffsetZ")),
 	}
 }
 
@@ -991,17 +983,17 @@ func (p *Player) ViewmodelFOV() float32 {
 		return 0
 	}
 
-	return getFloat(pawn, "m_flViewmodelFOV")
+	return getFloat(p.demoInfoProvider, pawn, "m_flViewmodelFOV")
 }
 
 // Ping returns the players latency to the game server.
 func (p *Player) Ping() int {
-	return int(getUint64(p.state.Entity, "m_iPing"))
+	return int(getUint64(p.demoInfoProvider, p.state.Entity, "m_iPing"))
 }
 
 // Score returns the players score as shown on the scoreboard.
 func (p *Player) Score() int {
-	return getInt(p.state.Entity, "m_iScore")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_iScore")
 }
 
 var (
@@ -1021,55 +1013,46 @@ func (p *Player) Color() (Color, error) {
 		return 0, ErrDataNotAvailable
 	}
 
-	return Color(p.state.Entity.MustPropertyValue("m_iCompTeammateColor").Int()), nil
+	value, ok := p.state.Entity.PropertyValue("m_iCompTeammateColor")
+	if !ok {
+		return 0, ErrNotSupportedByDemo
+	}
+
+	if value.Any == nil {
+		return 0, ErrDataNotAvailable
+	}
+
+	return Color(value.Int()), nil
 }
 
 // Kills returns the amount of kills the player has as shown on the scoreboard.
 func (p *Player) Kills() int {
-	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iKills")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pActionTrackingServices.m_iKills")
 }
 
 // Deaths returns the amount of deaths the player has as shown on the scoreboard.
 func (p *Player) Deaths() int {
-	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iDeaths")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pActionTrackingServices.m_iDeaths")
 }
 
 // Assists returns the amount of assists the player has as shown on the scoreboard.
 func (p *Player) Assists() int {
-	return getInt(p.state.Entity, "m_pActionTrackingServices.m_iAssists")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pActionTrackingServices.m_iAssists")
 }
 
 // MVPs returns the amount of Most-Valuable-Player awards the player has as shown on the scoreboard.
 func (p *Player) MVPs() int {
-	return getInt(p.state.Entity, "m_iMVPs")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_iMVPs")
 }
 
 // TotalDamage returns the total health damage done by the player.
 func (p *Player) TotalDamage() int {
-	if p.state.Entity == nil {
-		return 0
-	}
-
-	value := p.state.Entity.MustPropertyValue("m_pActionTrackingServices.m_iDamage")
-	if value.Any == nil {
-		return 0
-	}
-
-	return value.Int()
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pActionTrackingServices.m_iDamage")
 }
 
 // UtilityDamage returns the total damage done by the player with grenades.
 func (p *Player) UtilityDamage() int {
-	if p.state.Entity == nil {
-		return 0
-	}
-
-	value := p.state.Entity.MustPropertyValue("m_pActionTrackingServices.m_iUtilityDamage")
-	if value.Any == nil {
-		return 0
-	}
-
-	return value.Int()
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pActionTrackingServices.m_iUtilityDamage")
 }
 
 // IsPressingButton returns true if the player is currently pressing the given button.
@@ -1080,22 +1063,22 @@ func (p *Player) IsPressingButton(buttonBitMask ButtonBitMask) bool {
 
 // MoneySpentTotal returns the total amount of money the player has spent in the current match.
 func (p *Player) MoneySpentTotal() int {
-	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iTotalCashSpent")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iTotalCashSpent")
 }
 
 // MoneySpentThisRound returns the amount of money the player has spent in the current round.
 func (p *Player) MoneySpentThisRound() int {
-	return getInt(p.state.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
+	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
 }
 
 // LastPlaceName returns the string value of the player's position.
 func (p *Player) LastPlaceName() string {
-	return getString(p.PlayerPawnEntity(), "m_szLastPlaceName")
+	return getString(p.demoInfoProvider, p.PlayerPawnEntity(), "m_szLastPlaceName")
 }
 
 // IsGrabbingHostage returns true if the player is currently grabbing a hostage.
 func (p *Player) IsGrabbingHostage() bool {
-	return getBool(p.PlayerPawnEntity(), "m_bIsGrabbingHostage")
+	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bIsGrabbingHostage")
 }
 
 type demoInfoProvider interface {
@@ -1122,6 +1105,9 @@ type demoInfoProvider interface {
 	TrackFramePosition(record func() (keep bool), lazy bool)
 	// TeamState returns the state of the given team, nil unless it's TeamTerrorists or TeamCounterTerrorists.
 	TeamState(team Team) *TeamState
+	// PropertyMissing is called when a getter reads a property the entity doesn't have, the getter returns
+	// the zero value. The parser dispatches a ParserWarn once per server-class and property.
+	PropertyMissing(entity *st.Entity, name string)
 }
 
 // NewPlayer creates a *Player.

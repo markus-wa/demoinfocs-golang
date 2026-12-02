@@ -107,6 +107,7 @@ type Parser struct {
 	processingSnapshot            bool          // true while a svc_PacketEntities is applied, see Player.Velocity()
 	framePositionRecorders        []func() bool // see Player.Velocity()
 	lazyVelocityTrackingWarned    bool
+	missingPropsWarned            map[[2]string]struct{} // server-class & property name, see demoInfoProvider.PropertyMissing()
 
 	// Additional fields, mainly caching & tracking things
 
@@ -617,4 +618,26 @@ func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *common.Equipment {
 
 func (p demoInfoProvider) TeamState(team common.Team) *common.TeamState {
 	return p.parser.gameState.Team(team)
+}
+
+// PropertyMissing dispatches a WarnTypeMissingProperty ParserWarn, once per server-class and property.
+func (p demoInfoProvider) PropertyMissing(entity *st.Entity, name string) {
+	err := &st.PropertyNotFoundError{Name: name, EntityID: entity.ID(), ServerClass: entity.ServerClass().Name()}
+	key := [2]string{err.ServerClass, name}
+
+	if _, warned := p.parser.missingPropsWarned[key]; warned {
+		return
+	}
+
+	if p.parser.missingPropsWarned == nil {
+		p.parser.missingPropsWarned = make(map[[2]string]struct{})
+	}
+
+	p.parser.missingPropsWarned[key] = struct{}{}
+
+	p.parser.eventDispatcher.Dispatch(events.ParserWarn{
+		Message: err.Error() + ", reading it as zero (it may be newer than the demo or renamed in a game update)",
+		Type:    events.WarnTypeMissingProperty,
+		Err:     err,
+	})
 }

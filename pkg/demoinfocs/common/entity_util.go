@@ -5,28 +5,41 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-func getInt(entity *st.Entity, propName string) int {
+// get returns as(value) of the entity's property, the zero value if the entity is nil, the property has no value
+// or the entity doesn't have it. A missing property is reported to w, it may have been renamed in a game update
+// or be newer than the demo.
+// Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
+func get[T any](w demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+	var zero T
+
 	if entity == nil {
-		return 0
+		return zero
 	}
 
-	return entity.MustPropertyValue(propName).Int()
+	value, ok := entity.PropertyValue(propName)
+	if !ok {
+		w.PropertyMissing(entity, propName)
+
+		return zero
+	}
+
+	if value.Any == nil {
+		return zero
+	}
+
+	return as(value)
 }
 
-func getUint64(entity *st.Entity, propName string) uint64 {
-	if entity == nil {
-		return 0
-	}
-
-	return entity.MustPropertyValue(propName).Uint64()
+func getInt(w demoInfoProvider, entity *st.Entity, propName string) int {
+	return get(w, entity, propName, st.PropertyValue.Int)
 }
 
-func getFloat(entity *st.Entity, propName string) float32 {
-	if entity == nil {
-		return 0
-	}
+func getUint64(w demoInfoProvider, entity *st.Entity, propName string) uint64 {
+	return get(w, entity, propName, st.PropertyValue.Uint64)
+}
 
-	return entity.MustPropertyValue(propName).Float()
+func getFloat(w demoInfoProvider, entity *st.Entity, propName string) float32 {
+	return get(w, entity, propName, st.PropertyValue.Float)
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
@@ -47,20 +60,12 @@ func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
 	return floatVal, true
 }
 
-func getString(entity *st.Entity, propName string) string {
-	if entity == nil {
-		return ""
-	}
-
-	return entity.MustPropertyValue(propName).String()
+func getString(w demoInfoProvider, entity *st.Entity, propName string) string {
+	return get(w, entity, propName, st.PropertyValue.String)
 }
 
-func getBool(entity *st.Entity, propName string) bool {
-	if entity == nil {
-		return false
-	}
-
-	return entity.MustPropertyValue(propName).Bool()
+func getBool(w demoInfoProvider, entity *st.Entity, propName string) bool {
+	return get(w, entity, propName, st.PropertyValue.Bool)
 }
 
 // getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).

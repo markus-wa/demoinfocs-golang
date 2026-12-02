@@ -21,7 +21,7 @@ func TestPlayerByHandleProp_InvalidHandle(t *testing.T) {
 }
 
 func TestGetFloat_Nil(t *testing.T) {
-	assert.Zero(t, getFloat(nil, "test"))
+	assert.Zero(t, getFloat(nil, nil, "test"))
 }
 
 func TestGetFloatIfExists_Nil(t *testing.T) {
@@ -55,13 +55,39 @@ func TestGetFloatIfExists(t *testing.T) {
 }
 
 func TestGetInt_Nil(t *testing.T) {
-	assert.Zero(t, getInt(nil, "test"))
+	assert.Zero(t, getInt(nil, nil, "test"))
 }
 
 func TestGetString_Nil(t *testing.T) {
-	assert.Empty(t, getString(nil, "test"))
+	assert.Empty(t, getString(nil, nil, "test"))
 }
 
 func TestGetBool_Nil(t *testing.T) {
-	assert.Empty(t, getBool(nil, "test"))
+	assert.Empty(t, getBool(nil, nil, "test"))
+}
+
+// A missing property reads as zero and is reported, the parser then warns about it.
+func TestGet_Missing(t *testing.T) {
+	var missing []string
+
+	w := demoInfoProviderMock{missingProps: &missing}
+
+	assert.Zero(t, getInt(w, entityWithoutProperty("m_x"), "m_x"))
+	assert.Empty(t, getString(w, entityWithoutProperty("m_y"), "m_y"))
+	assert.Equal(t, []string{"m_x", "m_y"}, missing)
+}
+
+// A property without a value (yet) reads as zero, it isn't missing.
+func TestGet_NilValue(t *testing.T) {
+	var missing []string
+
+	w := demoInfoProviderMock{missingProps: &missing}
+
+	assert.Zero(t, getInt(w, entityWithProperty("m_x", st.PropertyValue{}), "m_x"))
+	assert.Empty(t, getString(w, entityWithProperty("m_x", st.PropertyValue{}), "m_x"), "not fmt's <nil>")
+	assert.Empty(t, missing)
+}
+
+func TestGet(t *testing.T) {
+	assert.Equal(t, 7, getInt(demoInfoProviderMock{}, entityWithProperty("m_x", st.PropertyValue{Any: int32(7)}), "m_x"))
 }

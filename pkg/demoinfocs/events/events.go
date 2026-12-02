@@ -720,6 +720,12 @@ const (
 	// that size is corrupt, so the rest of the demo can't be read, and parsing fails with demoinfocs.ErrDecodeFailed
 	// like for other frames. A decoded (snappy) length over the limit is broken content and is skipped like the other variants.
 	WarnTypeBrokenFullPacket
+
+	// WarnTypeMissingProperty occurs (once per server-class and property) when a common getter, e.g.
+	// Player.ViewmodelFOV(), reads a property the demo doesn't have; the getter returns the zero value.
+	// Expected for properties newer than the demo (e.g. viewmodel props in 2023 demos), otherwise the
+	// property may have been renamed in a game update. ParserWarn.Err is a *sendtables.PropertyNotFoundError.
+	WarnTypeMissingProperty
 )
 
 // ParserWarn signals that a non-fatal problem occurred during parsing.

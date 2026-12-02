@@ -47,24 +47,24 @@ func (hostage *Hostage) Position() r3.Vector {
 // e.g. being untied, picked up, rescued etc.
 // See HostageState for all possible values.
 func (hostage *Hostage) State() HostageState {
-	return HostageState(getInt(hostage.entity, "m_nHostageState"))
+	return HostageState(getInt(hostage.demoInfoProvider, hostage.entity, "m_nHostageState"))
 }
 
 // Health returns the hostage's health points.
 // ! On Valve MM matches hostages are invulnerable, it will always return 100 unless "mp_hostages_takedamage" is set to 1
 func (hostage *Hostage) Health() int {
-	return getInt(hostage.entity, "m_iHealth")
+	return getInt(hostage.demoInfoProvider, hostage.entity, "m_iHealth")
 }
 
 // Leader returns the possible player leading the hostage.
 // Returns nil if the hostage is not following a player.
 func (hostage *Hostage) Leader() *Player {
-	leaderHandle := getUint64(hostage.entity, "m_leader")
+	leaderHandle := getUint64(hostage.demoInfoProvider, hostage.entity, "m_leader")
 	if leaderHandle != constants.InvalidEntityHandleSource2 {
 		return hostage.demoInfoProvider.FindPlayerByPawnHandle(leaderHandle)
 	}
 
-	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUint64(hostage.entity, "m_hHostageGrabber"))
+	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUint64(hostage.demoInfoProvider, hostage.entity, "m_hHostageGrabber"))
 }
 
 // NewHostage creates a hostage.

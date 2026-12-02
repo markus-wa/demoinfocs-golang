@@ -114,3 +114,5 @@ func (p demoInfoProviderMock) TrackFramePosition(func() bool, bool) {}
 func (p demoInfoProviderMock) TeamState(common.Team) *common.TeamState {
 	return nil
 }
+
+func (p demoInfoProviderMock) PropertyMissing(*st.Entity, string) {}
