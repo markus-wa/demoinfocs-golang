@@ -426,50 +426,27 @@ func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType common.EquipmentType
 // Entries are only ever overwritten, never deleted: a weapon disappearing from the inventory
 // is exactly the case this cache exists for.
 //
-// If there are several of a type (e.g. one was just picked up), the choice is the one
-// findPlayerWeapon() makes. Called every frame for every player, so it's a single pass
+// If there are several of a type (e.g. one was just picked up), the choice is weaponPick's, like
+// findPlayerWeapon()'s. Called every frame for every player, so it's a single pass
 // over the inventory that doesn't allocate (besides creating the player's cache).
 func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
-	type candidate struct {
-		wep      *common.Equipment
-		active   *common.Equipment // the active weapon if it's of the type
-		entityID int
-		several  bool
-	}
-
-	// the lowest entity ID per grenade type
-	candidates := make([]candidate, 0, 8)
-	activeID := commonbridge.ActiveWeaponID(pl)
+	picks := make([]weaponPick, 0, 8) // one per grenade type
 
 	for entityID, wep := range gs.playerWeapons(pl) {
 		if wep.Class() != common.EqClassGrenade {
 			continue
 		}
 
-		var active *common.Equipment
-		if entityID == activeID {
-			active = wep
-		}
-
-		i := slices.IndexFunc(candidates, func(c candidate) bool { return c.wep.Type() == wep.Type() })
+		i := slices.IndexFunc(picks, func(pick weaponPick) bool { return pick.lowest.Type() == wep.Type() })
 		if i < 0 {
-			candidates = append(candidates, candidate{wep: wep, active: active, entityID: entityID})
-
-			continue
+			picks = append(picks, weaponPick{})
+			i = len(picks) - 1
 		}
 
-		candidates[i].several = true
-
-		if active != nil {
-			candidates[i].active = active
-		}
-
-		if entityID < candidates[i].entityID {
-			candidates[i].wep, candidates[i].entityID = wep, entityID
-		}
+		picks[i].add(entityID, wep)
 	}
 
-	if len(candidates) == 0 {
+	if len(picks) == 0 {
 		return
 	}
 
@@ -479,15 +456,17 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 		gs.lastKnownGrenadeWeapons[pl] = perType
 	}
 
-	for _, c := range candidates {
-		wep := c.wep
+	active := gs.activeWeapon(pl)
 
-		if c.several && c.active != nil {
-			wep = c.active
-		}
-
-		perType[wep.Type()] = wep
+	for _, pick := range picks {
+		wepType := pick.lowest.Type()
+		perType[wepType] = pick.weapon(active, func(wep *common.Equipment) bool { return wep.Type() == wepType })
 	}
+}
+
+// activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.
+func (gs *GameState) activeWeapon(pl *common.Player) *common.Equipment {
+	return gs.weapons[commonbridge.ActiveWeaponID(pl)]
 }
 
 // playerWeapons yields the entity ID and weapon of each of the player's weapons (see Player.Weapons()), in slot order.
