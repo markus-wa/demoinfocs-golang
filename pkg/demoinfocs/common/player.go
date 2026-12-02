@@ -179,7 +179,7 @@ func (p *Player) IsConnected() bool {
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getUInt64(p.state.Entity, "m_iTeamNum"))
+	return Team(getUint64(p.state.Entity, "m_iTeamNum"))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -279,7 +279,7 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return pawnEntity.PropertyValueMust("m_lifeState").UInt64() == 0
+		return pawnEntity.MustPropertyValue("m_lifeState").Uint64() == 0
 	}
 
 	return getBool(p.state.Entity, "m_bPawnIsAlive")
@@ -293,7 +293,7 @@ func (p *Player) IsBlinded() bool {
 
 // IsAirborne returns true if the player is jumping or falling.
 func (p *Player) IsAirborne() bool {
-	groundEntityHandle := getUInt64(p.PlayerPawnEntity(), "m_hGroundEntity")
+	groundEntityHandle := getUint64(p.PlayerPawnEntity(), "m_hGroundEntity")
 
 	return groundEntityHandle == constants.InvalidEntityHandleSource2
 }
@@ -417,7 +417,7 @@ func (p *Player) FlashbangCount() uint64 {
 		return 0
 	}
 
-	return flashCountProp.UInt64()
+	return flashCountProp.Uint64()
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
@@ -449,7 +449,7 @@ func (p *Player) IsSpottedBy(other *Player) bool {
 		return false
 	}
 
-	return (mask.Value().UInt64() & (1 << bit)) != 0
+	return (mask.Value().Uint64() & (1 << bit)) != 0
 }
 
 // HasSpotted returns true if the player has spotted the other player.
@@ -500,8 +500,8 @@ func (p *Player) IsDuckingInProgress() bool {
 		return false
 	}
 
-	duckAmount := pawnEntity.PropertyValueMust("m_pMovementServices.m_flDuckAmount").Float()
-	wantToDuck := pawnEntity.PropertyValueMust("m_pMovementServices.m_bDesiresDuck").BoolVal()
+	duckAmount := pawnEntity.MustPropertyValue("m_pMovementServices.m_flDuckAmount").Float()
+	wantToDuck := pawnEntity.MustPropertyValue("m_pMovementServices.m_bDesiresDuck").Bool()
 
 	return !p.Flags().Ducking() && wantToDuck && duckAmount > 0
 }
@@ -514,8 +514,8 @@ func (p *Player) IsUnDuckingInProgress() bool {
 		return false
 	}
 
-	duckAmount := pawnEntity.PropertyValueMust("m_pMovementServices.m_flDuckAmount").Float()
-	wantToDuck := pawnEntity.PropertyValueMust("m_pMovementServices.m_bDesiresDuck").BoolVal()
+	duckAmount := pawnEntity.MustPropertyValue("m_pMovementServices.m_flDuckAmount").Float()
+	wantToDuck := pawnEntity.MustPropertyValue("m_pMovementServices.m_bDesiresDuck").Bool()
 
 	return !p.Flags().Ducking() && !wantToDuck && duckAmount > 0
 }
@@ -549,9 +549,9 @@ func (p *Player) ControlledBot() *Player {
 		return nil
 	}
 
-	controllerHandler := p.state.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().UInt64()
+	controllerHandler := p.state.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().Uint64()
 
-	return p.demoInfoProvider.FindPlayerByHandle(controllerHandler)
+	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandler)
 }
 
 // Health returns the player's health points, normally 0-100.
@@ -611,25 +611,25 @@ func (p *Player) EquipmentValueCurrent() int {
 		return 0
 	}
 
-	return int(equipmentValue.UInt64()) //#nosec G115
+	return int(equipmentValue.Uint64()) //#nosec G115
 }
 
 // EquipmentValueRoundStart returns the value of equipment in the player's inventory at the time of the round start.
 // This is before the player has bought any new items in the freeze time.
 // See also Player.EquipmentValueFreezetimeEnd().
 func (p *Player) EquipmentValueRoundStart() int {
-	return int(getUInt64(p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
+	return int(getUint64(p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
 }
 
 // EquipmentValueFreezeTimeEnd returns the value of equipment in the player's inventory at the end of the freeze time.
 func (p *Player) EquipmentValueFreezeTimeEnd() int {
-	return int(getUInt64(p.PlayerPawnEntity(), "m_unFreezetimeEndEquipmentValue"))
+	return int(getUint64(p.PlayerPawnEntity(), "m_unFreezetimeEndEquipmentValue"))
 }
 
 // ViewDirectionX returns the Yaw value in degrees, 0 to 360.
 func (p *Player) ViewDirectionX() float32 {
 	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return float32(pawnEntity.PropertyValueMust("m_angEyeAngles").R3Vec().Y)
+		return float32(pawnEntity.MustPropertyValue("m_angEyeAngles").R3Vec().Y)
 	}
 
 	return 0
@@ -638,7 +638,7 @@ func (p *Player) ViewDirectionX() float32 {
 // ViewDirectionY returns the Pitch value in degrees, 270 to 90 (270=-90).
 func (p *Player) ViewDirectionY() float32 {
 	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return float32(pawnEntity.PropertyValueMust("m_angEyeAngles").R3Vec().X)
+		return float32(pawnEntity.MustPropertyValue("m_angEyeAngles").R3Vec().X)
 	}
 
 	return 0
@@ -951,7 +951,7 @@ func (pf PlayerFlags) DuckingKeyPressed() bool {
 
 // Flags returns flags currently set on m_fFlags.
 func (p *Player) Flags() PlayerFlags {
-	return PlayerFlags(getUInt64(p.PlayerPawnEntity(), "m_fFlags"))
+	return PlayerFlags(getUint64(p.PlayerPawnEntity(), "m_fFlags"))
 }
 
 // ///////////////////
@@ -996,7 +996,7 @@ func (p *Player) ViewmodelFOV() float32 {
 
 // Ping returns the players latency to the game server.
 func (p *Player) Ping() int {
-	return int(getUInt64(p.state.Entity, "m_iPing"))
+	return int(getUint64(p.state.Entity, "m_iPing"))
 }
 
 // Score returns the players score as shown on the scoreboard.
@@ -1013,15 +1013,15 @@ var (
 	ErrNotSupportedByDemo = errors.New("this data is not supported by the demo (this may be because the demo is too old)")
 )
 
-// ColorOrErr returns the players color as shown on the minimap.
+// Color returns the players color as shown on the minimap.
 // Returns ErrDataNotAvailable if the resource entity does not exist (it may exist later during parsing).
 // Returns ErrNotSupportedByDemo if the demo does not support player colors (e.g. very old demos).
-func (p *Player) ColorOrErr() (Color, error) {
+func (p *Player) Color() (Color, error) {
 	if p.state.Entity == nil {
 		return 0, ErrDataNotAvailable
 	}
 
-	return Color(p.state.Entity.PropertyValueMust("m_iCompTeammateColor").Int()), nil
+	return Color(p.state.Entity.MustPropertyValue("m_iCompTeammateColor").Int()), nil
 }
 
 // Kills returns the amount of kills the player has as shown on the scoreboard.
@@ -1050,7 +1050,7 @@ func (p *Player) TotalDamage() int {
 		return 0
 	}
 
-	value := p.state.Entity.PropertyValueMust("m_pActionTrackingServices.m_iDamage")
+	value := p.state.Entity.MustPropertyValue("m_pActionTrackingServices.m_iDamage")
 	if value.Any == nil {
 		return 0
 	}
@@ -1064,7 +1064,7 @@ func (p *Player) UtilityDamage() int {
 		return 0
 	}
 
-	value := p.state.Entity.PropertyValueMust("m_pActionTrackingServices.m_iUtilityDamage")
+	value := p.state.Entity.MustPropertyValue("m_pActionTrackingServices.m_iUtilityDamage")
 	if value.Any == nil {
 		return 0
 	}
@@ -1101,7 +1101,7 @@ func (p *Player) IsGrabbingHostage() bool {
 type demoInfoProvider interface {
 	IngameTick() int   // current in-game tick, used for IsBlinded()
 	TickRate() float64 // in-game tick rate, used for Player.IsBlinded()
-	FindPlayerByHandle(handle uint64) *Player
+	FindPlayerByControllerHandle(handle uint64) *Player
 	FindPlayerByPawnHandle(handle uint64) *Player
 	FindWeaponByEntityID(id int) *Equipment
 	FindEntityByHandle(handle uint64) *st.Entity
@@ -1147,22 +1147,12 @@ func NewPlayer(demoInfoProvider demoInfoProvider) *Player {
 // PlayerInfo contains information about a player such as their name and SteamID.
 // Primarily intended for internal use.
 type PlayerInfo struct {
-	Version     int64  // Not available with CS2 demos
-	XUID        uint64 // SteamID64
-	Name        string
-	UserID      int    // Not available with CS2 demos
-	GUID        string // Not available with CS2 demos
-	FriendsID   int    // Not available with CS2 demos
-	FriendsName string // Not available with CS2 demos
-	// Custom files stuff (CRC). Not available with CS2 demos
-	CustomFiles0 int
-	CustomFiles1 int
-	CustomFiles2 int
-	CustomFiles3 int
-	// Amount of downloaded files from the server
-	FilesDownloaded byte // Not available with CS2 demos
+	XUID   uint64 // SteamID64
+	Name   string
+	UserID int
+	GUID   string // Network ID from the player_connect game-event, e.g. "BOT"; empty if the info came from the userinfo string-table
 	// Bots
 	IsFakePlayer bool
 	// HLTV Proxy
-	IsHltv bool
+	IsHLTV bool
 }

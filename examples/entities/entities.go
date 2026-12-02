@@ -25,15 +25,15 @@ func main() {
 	p.On(func(events.DataTablesParsed) {
 		p.ServerClasses().FindByName("CWeaponAWP").OnEntityCreated(func(ent *st.Entity) {
 			ent.Property("m_hOwnerEntity").OnUpdate(func(val st.PropertyValue) {
-				x := p.GameState().Participants().FindByHandle64(val.UInt64())
+				x := p.GameState().Participants().FindByPawnHandle(val.Uint64())
 				if x != nil { //nolint:nestif
 					var prev string
 
-					prevHandle := ent.Property("m_hPrevOwner").Value().UInt64()
+					prevHandle := ent.Property("m_hPrevOwner").Value().Uint64()
 
-					prevPlayer := p.GameState().Participants().FindByHandle64(prevHandle)
+					prevPlayer := p.GameState().Participants().FindByPawnHandle(prevHandle)
 					if prevPlayer != nil {
-						if prevHandle != val.UInt64() {
+						if prevHandle != val.Uint64() {
 							prev = prevPlayer.Name() + "'s"
 						} else {
 							prev = "his dropped"

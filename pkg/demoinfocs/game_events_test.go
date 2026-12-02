@@ -171,13 +171,13 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	playerB := common.NewPlayer(provider)
 	commonbridge.Player(playerB).SteamID64 = 2
 
-	// Add players to the game state indexed by entity ID so FindPlayerByHandle can find them.
+	// Add players to the game state indexed by entity ID so FindPlayerByControllerHandle can find them.
 	p.gameState.playersByEntityID[1] = playerA
 	p.gameState.playersByEntityID[2] = playerB
 
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
-	// FindPlayerByHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
+	// FindPlayerByControllerHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
 	commonbridge.Player(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
 	commonbridge.Player(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 

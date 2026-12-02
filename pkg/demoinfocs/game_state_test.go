@@ -179,7 +179,7 @@ func TestParticipants_FindByHandle(t *testing.T) {
 		},
 	}
 
-	found := ptcps.FindByHandle64(3000)
+	found := ptcps.FindByControllerHandle(3000)
 
 	assert.Equal(t, pl, found)
 }
@@ -208,7 +208,7 @@ func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
 		},
 	}
 
-	found := ptcps.FindByHandle64(constants.InvalidEntityHandleSource2)
+	found := ptcps.FindByControllerHandle(constants.InvalidEntityHandleSource2)
 
 	assert.Nil(t, found)
 }

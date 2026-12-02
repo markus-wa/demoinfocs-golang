@@ -1,11 +1,26 @@
 // Package stbridge gives other internal packages access to unexported functionality of the send-tables package:
 // internal/stfake to the send-tables parser's synthetic entities and package demoinfocs to the registration of
 // its own (internal) entity callbacks.
+// It also owns PropertyValueType and the ValType* constants, which both packages use for BindProperty.
 //
 // The send-tables package sets the hooks in its init(). They are typed with any because the
 // send-tables package imports this package, so this package can't import it back.
 // Use internal/stfake and the typed st* helpers of package demoinfocs instead of calling the hooks directly.
 package stbridge
+
+// PropertyValueType specifies which field of a PropertyValue a BindProperty binding uses.
+type PropertyValueType int
+
+// Possible types of property values.
+const (
+	ValTypeInt PropertyValueType = iota
+	ValTypeFloat32
+	ValTypeFloat64 // Like ValTypeFloat32 but with additional cast to float64
+	ValTypeString
+	ValTypeVector
+	ValTypeArray
+	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
+)
 
 // Registration hooks for the parser's own entity callbacks.
 // Unlike the public registration methods they don't tag the callbacks' panics as user-code panics (see internal/panics).
@@ -16,8 +31,8 @@ var (
 	// OnEntityCreated is ServerClass.OnEntityCreated(handler) for class *ServerClass and handler EntityCreatedHandler.
 	OnEntityCreated func(class, handler any)
 
-	// BindProperty is Entity.bindProperty(prop, variable, t) for entity *Entity and t PropertyValueType.
-	BindProperty func(entity any, prop string, variable, t any)
+	// BindProperty is Entity.bindProperty(prop, variable, t) for entity *Entity.
+	BindProperty func(entity any, prop string, variable any, t PropertyValueType)
 
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())

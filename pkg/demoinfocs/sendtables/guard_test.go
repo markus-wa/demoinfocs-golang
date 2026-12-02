@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 )
 
 func recoverPanic(f func()) (r any) {
@@ -68,7 +69,7 @@ func TestGuards_Bind(t *testing.T) {
 	var wrongType string // bound as int, the binding's type assertion panics
 
 	_, e := newGuardTestEntity()
-	e.bindProperty("m_x", &wrongType, ValTypeInt)
+	e.bindProperty("m_x", &wrongType, stbridge.ValTypeInt)
 
 	r := recoverPanic(func() { syntheticSet(e, nil, []string{"m_x"}, []any{2}, true, false) })
 	assert.NotNil(t, r)
@@ -77,7 +78,7 @@ func TestGuards_Bind(t *testing.T) {
 	var i int
 
 	_, e = newGuardTestEntity()
-	e.bindProperty("m_x", &i, ValTypeInt)
+	e.bindProperty("m_x", &i, stbridge.ValTypeInt)
 	syntheticSet(e, nil, []string{"m_x"}, []any{int32(2)}, true, false)
 
 	assert.Equal(t, 2, i)

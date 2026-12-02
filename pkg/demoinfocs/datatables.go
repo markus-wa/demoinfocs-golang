@@ -14,6 +14,7 @@ import (
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -62,7 +63,7 @@ func (p *Parser) bindBomb() {
 				p.delayedEventHandlers = append(p.delayedEventHandlers, func() {
 					// the C4 may have been destroyed or re-created (same index, new entity) in the meantime
 					if p.gameState.entities[bombEntity.ID()] != bombEntity ||
-						bombEntity.PropertyValueMust("m_hOwnerEntity").Handle() != handle {
+						bombEntity.MustPropertyValue("m_hOwnerEntity").Handle() != handle {
 						return
 					}
 
@@ -85,15 +86,15 @@ func (p *Parser) bindBomb() {
 
 		// Updated when a player starts/stops planting the bomb
 		stOnUpdate(bombEntity.Property("m_bStartedArming"), func(val st.PropertyValue) {
-			if val.BoolVal() { //nolint:nestif
-				planterHandle := bombEntity.PropertyValueMust("m_hOwnerEntity").Handle()
+			if val.Bool() { //nolint:nestif
+				planterHandle := bombEntity.MustPropertyValue("m_hOwnerEntity").Handle()
 
 				pawnEntity := p.gameState.entities[entityIDFromHandle(planterHandle)]
 				if pawnEntity == nil {
 					return
 				}
 
-				ctlHandle := pawnEntity.PropertyValueMust("m_hController").Handle()
+				ctlHandle := pawnEntity.MustPropertyValue("m_hController").Handle()
 
 				ctlEntity := p.gameState.entities[entityIDFromHandle(ctlHandle)]
 				if ctlEntity == nil {
@@ -109,7 +110,7 @@ func (p *Parser) bindBomb() {
 
 				p.gameState.currentPlanter = planter
 
-				siteNumber := p.gameState.currentPlanter.PlayerPawnEntity().PropertyValueMust("m_nWhichBombZone").Int()
+				siteNumber := p.gameState.currentPlanter.PlayerPawnEntity().MustPropertyValue("m_nWhichBombZone").Int()
 				site := events.BombsiteUnknown
 
 				switch siteNumber {
@@ -123,7 +124,7 @@ func (p *Parser) bindBomb() {
 
 				if !p.disableMimicSource1GameEvents {
 					p.eventDispatcher.Dispatch(events.BombPlantBegin{
-						BombEvent: events.BombEvent{
+						BombEventBase: events.BombEventBase{
 							Player: p.gameState.currentPlanter,
 							Site:   site,
 						},
@@ -137,7 +138,7 @@ func (p *Parser) bindBomb() {
 		stOnDestroy(bombEntity, func() {
 			// the bomb was re-created (e.g. round restart) while it was being planted
 			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil &&
-				bombEntity.PropertyValueMust("m_bStartedArming").BoolVal() {
+				bombEntity.MustPropertyValue("m_bStartedArming").Bool() {
 				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
 			}
 
@@ -156,7 +157,7 @@ func (p *Parser) bindBomb() {
 
 		p.gameState.currentPlanter = nil
 
-		ownerProp := bombEntity.PropertyValueMust("m_hOwnerEntity")
+		ownerProp := bombEntity.MustPropertyValue("m_hOwnerEntity")
 
 		var planter *common.Player
 
@@ -182,7 +183,7 @@ func (p *Parser) bindBomb() {
 			}
 		}
 
-		siteNumberVal := bombEntity.PropertyValueMust("m_nBombSite")
+		siteNumberVal := bombEntity.MustPropertyValue("m_nBombSite")
 
 		site := events.BombsiteUnknown
 
@@ -202,7 +203,7 @@ func (p *Parser) bindBomb() {
 			}
 
 			p.eventDispatcher.Dispatch(events.BombPlanted{
-				BombEvent: events.BombEvent{
+				BombEventBase: events.BombEventBase{
 					Player: planter,
 					Site:   site,
 				},
@@ -223,7 +224,7 @@ func (p *Parser) bindBomb() {
 
 			p.gameEventHandler.frameToBombExploded[p.CurrentFrame()] = true
 			p.eventDispatcher.Dispatch(events.BombExplode{
-				BombEvent: events.BombEvent{
+				BombEventBase: events.BombEventBase{
 					Player: planter,
 					Site:   site,
 				},
@@ -237,7 +238,7 @@ func (p *Parser) bindBomb() {
 			hasExploded := false
 
 			stOnUpdate(hasExplodedProp, func(val st.PropertyValue) {
-				if val.Any == nil || !val.BoolVal() || hasExploded {
+				if val.Any == nil || !val.Bool() || hasExploded {
 					return
 				}
 
@@ -249,7 +250,7 @@ func (p *Parser) bindBomb() {
 			// Fallback for demos without m_bHasExploded.
 			// Set to true when the bomb has been planted and to false when it has been defused or has exploded.
 			stOnUpdate(bombEntity.Property("m_bBombTicking"), func(val st.PropertyValue) {
-				if val.Any == nil || val.BoolVal() {
+				if val.Any == nil || val.Bool() {
 					return
 				}
 
@@ -293,10 +294,10 @@ func (p *Parser) bindBomb() {
 				return
 			}
 
-			isDefusedVal := bombEntity.PropertyValueMust("m_bBombDefused")
+			isDefusedVal := bombEntity.MustPropertyValue("m_bBombDefused")
 
 			if isDefusedVal.Any != nil {
-				isDefused := isDefusedVal.BoolVal()
+				isDefused := isDefusedVal.Bool()
 				if !isDefused && p.gameState.currentDefuser != nil {
 					p.eventDispatcher.Dispatch(events.BombDefuseAborted{
 						Player: p.gameState.currentDefuser,
@@ -313,11 +314,11 @@ func (p *Parser) bindBomb() {
 				return
 			}
 
-			isDefused := val.BoolVal()
+			isDefused := val.Bool()
 			if isDefused && !p.disableMimicSource1GameEvents {
-				defuser := p.gameState.Participants().FindByPawnHandle(bombEntity.PropertyValueMust("m_hBombDefuser").Handle())
+				defuser := p.gameState.Participants().FindByPawnHandle(bombEntity.MustPropertyValue("m_hBombDefuser").Handle())
 				p.eventDispatcher.Dispatch(events.BombDefused{
-					BombEvent: events.BombEvent{
+					BombEventBase: events.BombEventBase{
 						Player: defuser,
 						Site:   site,
 					},
@@ -353,7 +354,7 @@ func (p *Parser) removeBombEntity(entity *st.Entity) {
 
 func (p *Parser) bindTeamStates() {
 	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CCSTeam"), func(entity *st.Entity) {
-		teamVal := entity.PropertyValueMust("m_szTeamname")
+		teamVal := entity.MustPropertyValue("m_szTeamname")
 		team := teamVal.String()
 
 		var s *common.TeamState
@@ -412,16 +413,16 @@ func (p *Parser) bindTeamStates() {
 
 func (p *Parser) bindBombSites() {
 	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CCSPlayerResource"), func(playerResource *st.Entity) {
-		stBindProperty(playerResource, "m_bombsiteCenterA", &p.bombsiteA.center, st.ValTypeVector)
-		stBindProperty(playerResource, "m_bombsiteCenterB", &p.bombsiteB.center, st.ValTypeVector)
+		stBindProperty(playerResource, "m_bombsiteCenterA", &p.bombsiteA.center, stbridge.ValTypeVector)
+		stBindProperty(playerResource, "m_bombsiteCenterB", &p.bombsiteB.center, stbridge.ValTypeVector)
 	})
 
 	onBombTargetEntityCreated := func(target *st.Entity) {
 		t := new(boundingBoxInformation)
 		p.triggers[target.ID()] = t
 
-		stBindProperty(target, "m_vecMins", &t.min, st.ValTypeVector)
-		stBindProperty(target, "m_vecMaxs", &t.max, st.ValTypeVector)
+		stBindProperty(target, "m_vecMins", &t.min, stbridge.ValTypeVector)
+		stBindProperty(target, "m_vecMaxs", &t.max, stbridge.ValTypeVector)
 	}
 
 	// CBombTarget is not available with CS2 demos created in the early days of the limited test.
@@ -478,8 +479,8 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 	controllerEntityID := controllerEntity.ID()
 	p.gameState.playerControllerEntities[controllerEntityID] = controllerEntity
 
-	steamID := controllerEntity.PropertyValueMust("m_steamID").UInt64()
-	name := controllerEntity.PropertyValueMust("m_iszPlayerName").String()
+	steamID := controllerEntity.MustPropertyValue("m_steamID").Uint64()
+	name := controllerEntity.MustPropertyValue("m_iszPlayerName").String()
 	isBot := steamID == 0
 	rp := p.rawPlayerForController(controllerEntity, isBot)
 	userID := playerUserID(rp)
@@ -684,7 +685,7 @@ func (p *Parser) flushPlayerController(controllerEntityID int) {
 }
 
 func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEntity *st.Entity) {
-	state := controllerEntity.PropertyValueMust("m_iConnected").UInt32()
+	state := controllerEntity.MustPropertyValue("m_iConnected").Uint32()
 
 	isDisconnection := state == 8
 	if isDisconnection {
@@ -710,7 +711,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
 func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || commonbridge.Player(player).ConnectDispatched || state.UInt32() != 0 {
+	if !ok || commonbridge.Player(player).ConnectDispatched || state.Uint32() != 0 {
 		return
 	}
 
@@ -773,11 +774,11 @@ func (p *Parser) matchRawPlayerToController(slot int, isBot bool, controllerEnti
 		return nil
 	}
 
-	if !isBot && !r.IsFakePlayer && r.XUID != 0 && r.XUID == controllerEntity.Property("m_steamID").Value().UInt64() {
+	if !isBot && !r.IsFakePlayer && r.XUID != 0 && r.XUID == controllerEntity.Property("m_steamID").Value().Uint64() {
 		return r
 	}
 
-	if isBot && r.IsFakePlayer && r.XUID == 0 && r.Name == controllerEntity.PropertyValueMust("m_iszPlayerName").String() {
+	if isBot && r.IsFakePlayer && r.XUID == 0 && r.Name == controllerEntity.MustPropertyValue("m_iszPlayerName").String() {
 		return r
 	}
 
@@ -847,7 +848,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			return nil
 		}
 
-		return p.gameState.Participants().FindByHandle64(controllerProp.Handle())
+		return p.gameState.Participants().FindByControllerHandle(controllerProp.Handle())
 	}
 
 	stOnUpdate(pawnEntity.Property("m_hController"), func(controllerHandleVal st.PropertyValue) {
@@ -921,7 +922,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 				return
 			}
 
-			state := val.UInt64()
+			state := val.Uint64()
 			commonbridge.Player(pl).ButtonsPressedState = state
 
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
@@ -938,7 +939,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 	inventorySize := len(slots)
 
 	getWep := func(wepSlotPropertyValue st.PropertyValue) (uint64, *common.Equipment) {
-		handle := wepSlotPropertyValue.UInt64()
+		handle := wepSlotPropertyValue.Uint64()
 		entityID := handle & constants.EntityHandleIndexMaskSource2
 		wep := p.gameState.weapons[int(entityID)]
 
@@ -1070,7 +1071,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 
 	var thrower *common.Player
 
-	if ownerEntVal := entity.PropertyValueMust("m_hOwnerEntity"); ownerEntVal.Any != nil {
+	if ownerEntVal := entity.MustPropertyValue("m_hOwnerEntity"); ownerEntVal.Any != nil {
 		thrower = p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
 	}
 
@@ -1092,10 +1093,10 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 	var wep common.EquipmentType
 
 	stOnCreateFinished(entity, func() { //nolint:wsl
-		modelVal := entity.PropertyValueMust("CBodyComponent.m_hModel")
+		modelVal := entity.MustPropertyValue("CBodyComponent.m_hModel")
 
 		if modelVal.Any != nil {
-			model := modelVal.UInt64()
+			model := modelVal.Uint64()
 
 			if weaponType, exists := p.equipmentTypePerModel[model]; exists {
 				wep = weaponType
@@ -1160,7 +1161,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		// a replaced projectile (e.g. round restart) didn't detonate
 		if wep == common.EqFlash && !p.disableMimicSource1GameEvents && !isEntityReplaced(entity) {
 			p.gameEventHandler.dispatch(events.FlashExplode{
-				GrenadeEvent: events.GrenadeEvent{
+				GrenadeEventBase: events.GrenadeEventBase{
 					GrenadeType:     common.EqFlash,
 					Grenade:         proj.WeaponInstance(),
 					Projectile:      proj,
@@ -1293,7 +1294,7 @@ func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
 	}
 
 	if isInferno && !replaced {
-		if ownerVal := proj.Entity().PropertyValueMust("m_hOwnerEntity"); ownerVal.Any != nil {
+		if ownerVal := proj.Entity().MustPropertyValue("m_hOwnerEntity"); ownerVal.Any != nil {
 			p.linkInfernoProjectile(pendingInfernoLink{
 				frame:       p.CurrentFrame(),
 				ownerHandle: ownerVal.Handle(),
@@ -1356,7 +1357,7 @@ func (p *Parser) linkInfernoProjectile(link pendingInfernoLink) {
 //nolint:funlen
 func (p *Parser) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
-	itemIndexVal := entity.PropertyValueMust("m_iItemDefinitionIndex")
+	itemIndexVal := entity.MustPropertyValue("m_iItemDefinitionIndex")
 
 	if itemIndexVal.Any == nil {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
@@ -1367,8 +1368,8 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 		return
 	}
 
-	itemIndex := itemIndexVal.UInt64()
-	wepType := common.EquipmentIndexMapping[itemIndex]
+	itemIndex := itemIndexVal.Uint64()
+	wepType, _ := common.EquipmentTypeByItemIndex(itemIndex)
 
 	if wepType == common.EqUnknown {
 		// Dispatch on the event dispatcher (the one On binds to) so consumers can
@@ -1378,7 +1379,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 			Type:    events.WarnTypeUnknownEquipmentIndex,
 		})
 	} else {
-		model := entity.PropertyValueMust("CBodyComponent.m_hModel").UInt64()
+		model := entity.MustPropertyValue("CBodyComponent.m_hModel").Uint64()
 		p.equipmentTypePerModel[model] = wepType
 	}
 
@@ -1422,7 +1423,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	})
 
 	stOnDestroy(entity, func() {
-		owner := p.GameState().Participants().FindByPawnHandle(entity.PropertyValueMust("m_hOwnerEntity").Handle())
+		owner := p.GameState().Participants().FindByPawnHandle(entity.MustPropertyValue("m_hOwnerEntity").Handle())
 		// replaced weapons (e.g. round restart / backup restore) weren't refunded, even though the money may have changed
 		if owner != nil && !isEntityReplaced(entity) && owner.IsInBuyZone() &&
 			p.GameState().IngameTick() == lastMoneyUpdateTick && lastMoneyIncreased {
@@ -1448,7 +1449,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 				return
 			}
 
-			ownerHandleVal := entity.PropertyValueMust("m_hOwnerEntity")
+			ownerHandleVal := entity.MustPropertyValue("m_hOwnerEntity")
 
 			var shooter *common.Player
 
@@ -1541,7 +1542,7 @@ func (p *Parser) bindGrenadeThrowPriming(entity *st.Entity, equipment *common.Eq
 }
 
 func (p *Parser) bindNewInferno(entity *st.Entity) {
-	ownerEntVal := entity.PropertyValueMust("m_hOwnerEntity")
+	ownerEntVal := entity.MustPropertyValue("m_hOwnerEntity")
 
 	if ownerEntVal.Any == nil {
 		return

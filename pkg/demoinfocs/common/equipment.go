@@ -365,7 +365,7 @@ func (e *Equipment) Entity() *st.Entity {
 // For entity-bound equipment that hasn't been seen in a game event it's empty.
 // Use MapKnifeType() to resolve knife details from the raw name, or, if the
 // equipment is entity-bound, map the item definition index
-// (m_iItemDefinitionIndex) via KnifeTypeIndexMapping.
+// (m_iItemDefinitionIndex) via KnifeTypeByItemIndex().
 func (e *Equipment) OriginalString() string {
 	return e.state.OriginalString
 }
@@ -393,7 +393,7 @@ func (e *Equipment) Owner() *Player {
 	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle uint64) *Player {
 		// the pawn's controller is the human player while they control a bot
 		pawn := e.demoInfoProvider.FindEntityByHandle(pawnHandle)
-		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByHandle); controller != nil {
+		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByControllerHandle); controller != nil {
 			return controller
 		}
 
@@ -419,7 +419,7 @@ func (e *Equipment) Class() EquipmentClass {
 // For grenades, UniqueID identifies the weapon entity (the inventory item), not an individual throw:
 // several grenades thrown from the same inventory slot (e.g. two flashbangs)
 // can share the same UniqueID.
-// To track individual grenades use GrenadeProjectile.UniqueID() instead, e.g. via GrenadeEvent.Projectile,
+// To track individual grenades use GrenadeProjectile.UniqueID() instead, e.g. via GrenadeEventBase.Projectile,
 // GrenadeProjectileThrow.Projectile and GrenadeProjectileDestroy.Projectile.
 func (e *Equipment) UniqueID() UniqueID {
 	return e.uniqueID
@@ -440,7 +440,7 @@ func (e *Equipment) AmmoInMagazine() int {
 		}
 
 		// the field decoder already removes the +1 offset Valve encodes m_iClip1 with
-		return int(ammo.UInt32())
+		return int(ammo.Uint32())
 	}
 }
 
@@ -530,7 +530,7 @@ func (e *Equipment) Silenced() bool {
 		return false
 	}
 
-	return prop.Value().BoolVal()
+	return prop.Value().Bool()
 }
 
 // NewEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)
@@ -565,8 +565,16 @@ func EquipmentAlternative(eq EquipmentType) EquipmentType {
 	return equipmentToAlternative[eq]
 }
 
+// EquipmentTypeByItemIndex returns the EquipmentType of an item definition index (m_iItemDefinitionIndex).
+// Returns false as second value if the index is unknown.
 // Indexes are available in the game file located at 'scripts/items/items_game.txt'.
-var EquipmentIndexMapping = map[uint64]EquipmentType{
+func EquipmentTypeByItemIndex(i uint64) (EquipmentType, bool) {
+	eq, ok := equipmentIndexMapping[i]
+
+	return eq, ok
+}
+
+var equipmentIndexMapping = map[uint64]EquipmentType{
 	1:   EqDeagle,                   // weapon_deagle
 	2:   EqDualBerettas,             // weapon_elite
 	3:   EqFiveSeven,                // weapon_fiveseven

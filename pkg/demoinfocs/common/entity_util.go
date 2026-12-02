@@ -10,15 +10,15 @@ func getInt(entity *st.Entity, propName string) int {
 		return 0
 	}
 
-	return entity.PropertyValueMust(propName).Int()
+	return entity.MustPropertyValue(propName).Int()
 }
 
-func getUInt64(entity *st.Entity, propName string) uint64 {
+func getUint64(entity *st.Entity, propName string) uint64 {
 	if entity == nil {
 		return 0
 	}
 
-	return entity.PropertyValueMust(propName).UInt64()
+	return entity.MustPropertyValue(propName).Uint64()
 }
 
 func getFloat(entity *st.Entity, propName string) float32 {
@@ -26,7 +26,7 @@ func getFloat(entity *st.Entity, propName string) float32 {
 		return 0
 	}
 
-	return entity.PropertyValueMust(propName).Float()
+	return entity.MustPropertyValue(propName).Float()
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
@@ -52,7 +52,7 @@ func getString(entity *st.Entity, propName string) string {
 		return ""
 	}
 
-	return entity.PropertyValueMust(propName).String()
+	return entity.MustPropertyValue(propName).String()
 }
 
 func getBool(entity *st.Entity, propName string) bool {
@@ -60,7 +60,7 @@ func getBool(entity *st.Entity, propName string) bool {
 		return false
 	}
 
-	return entity.PropertyValueMust(propName).BoolVal()
+	return entity.MustPropertyValue(propName).Bool()
 }
 
 // getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).

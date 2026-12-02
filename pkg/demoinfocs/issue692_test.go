@@ -81,7 +81,7 @@ func Test692ControllerNameIsAuthoritative(t *testing.T) {
 				continue
 			}
 
-			if ctrlName := pl.Entity().PropertyValueMust("m_iszPlayerName").String(); pl.Name() != ctrlName {
+			if ctrlName := pl.Entity().MustPropertyValue("m_iszPlayerName").String(); pl.Name() != ctrlName {
 				if mismatches == 0 {
 					t.Errorf("tick %d: player name %q != controller name %q", p.GameState().IngameTick(), pl.Name(), ctrlName)
 				}

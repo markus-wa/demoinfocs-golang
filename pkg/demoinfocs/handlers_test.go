@@ -30,17 +30,17 @@ func TestOn_InterfaceAndAny(t *testing.T) {
 	p := newParser()
 
 	var (
-		bombEvents []events.BombEventIf
+		bombEvents []events.BombEvent
 		all        []any
 	)
 
-	p.On(func(e events.BombEventIf) { bombEvents = append(bombEvents, e) })
+	p.On(func(e events.BombEvent) { bombEvents = append(bombEvents, e) })
 	p.On(func(e any) { all = append(all, e) })
 
 	p.eventDispatcher.Dispatch(events.BombPlanted{})
 	p.eventDispatcher.Dispatch(events.Kill{})
 
-	assert.Equal(t, []events.BombEventIf{events.BombPlanted{}}, bombEvents)
+	assert.Equal(t, []events.BombEvent{events.BombPlanted{}}, bombEvents)
 	assert.Equal(t, []any{events.BombPlanted{}, events.Kill{}}, all)
 }
 

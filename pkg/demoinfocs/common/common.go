@@ -109,7 +109,7 @@ func (g *GrenadeProjectile) Velocity() r3.Vector {
 // UniqueID returns the unique id of the grenade, see [UniqueID] for its guarantees.
 //
 // Unlike WeaponInstance().UniqueID(), which identifies the thrown weapon (and may be shared by
-// multiple throws), this identifies an individual thrown grenade. Grenade events (see events.GrenadeEvent.Projectile)
+// multiple throws), this identifies an individual thrown grenade. Grenade events (see events.GrenadeEventBase.Projectile)
 // refer to the same projectile, so it can be used to follow a grenade from throw to effect.
 func (g *GrenadeProjectile) UniqueID() UniqueID {
 	return g.uniqueID
@@ -189,7 +189,7 @@ func (ts *TeamState) Team() Team {
 
 // ID returns the team ID, this stays the same even after switching sides.
 func (ts *TeamState) ID() int {
-	return int(getUInt64(ts.entity, "m_iTeamNum"))
+	return int(getUint64(ts.entity, "m_iTeamNum"))
 }
 
 // Score returns the current score of the team (usually 0-16 without overtime).
@@ -216,48 +216,58 @@ func (ts *TeamState) Members() []*Player {
 }
 
 // CurrentEquipmentValue returns the cumulative value of all equipment currently owned by the members of the team.
-func (ts *TeamState) CurrentEquipmentValue() (value int) {
+func (ts *TeamState) CurrentEquipmentValue() int {
+	var value int
+
 	for _, pl := range ts.Members() {
 		value += pl.EquipmentValueCurrent()
 	}
 
-	return
+	return value
 }
 
 // RoundStartEquipmentValue returns the cumulative value of all equipment owned by the members of the team at the start of the current round.
-func (ts *TeamState) RoundStartEquipmentValue() (value int) {
+func (ts *TeamState) RoundStartEquipmentValue() int {
+	var value int
+
 	for _, pl := range ts.Members() {
 		value += pl.EquipmentValueRoundStart()
 	}
 
-	return
+	return value
 }
 
 // FreezeTimeEndEquipmentValue returns the cumulative value of all equipment owned by the members of the team at the end of the freeze-time of the current round.
-func (ts *TeamState) FreezeTimeEndEquipmentValue() (value int) {
+func (ts *TeamState) FreezeTimeEndEquipmentValue() int {
+	var value int
+
 	for _, pl := range ts.Members() {
 		value += pl.EquipmentValueFreezeTimeEnd()
 	}
 
-	return
+	return value
 }
 
 // MoneySpentThisRound returns the total amount of cash spent by the whole team in the current round.
-func (ts *TeamState) MoneySpentThisRound() (value int) {
+func (ts *TeamState) MoneySpentThisRound() int {
+	var value int
+
 	for _, pl := range ts.Members() {
 		value += pl.MoneySpentThisRound()
 	}
 
-	return
+	return value
 }
 
 // MoneySpentTotal returns the total amount of cash spent by the whole team during the whole game up to the current point.
-func (ts *TeamState) MoneySpentTotal() (value int) {
+func (ts *TeamState) MoneySpentTotal() int {
+	var value int
+
 	for _, pl := range ts.Members() {
 		value += pl.MoneySpentTotal()
 	}
 
-	return
+	return value
 }
 
 // NewTeamState creates a new TeamState with the given Team, members callback function and opponent.
@@ -280,9 +290,9 @@ type TrajectoryEntry struct {
 	Time     time.Duration
 }
 
-// ConvertSteamIDTxtTo32 converts a Steam-ID in text format to a 32-bit variant.
+// ParseSteamID32 converts a Steam-ID in text format to a 32-bit variant.
 // See https://developer.valvesoftware.com/wiki/SteamID
-func ConvertSteamIDTxtTo32(steamID string) (uint32, error) {
+func ParseSteamID32(steamID string) (uint32, error) {
 	steamID = strings.TrimSuffix(steamID, "]") // Source 2 has [U:1:397560266] instead of STEAM_0:1:198780133
 
 	arr := strings.Split(steamID, ":")

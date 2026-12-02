@@ -187,8 +187,8 @@ func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 	// a projectile entity with the inferno's entity-ID must not be used for fire events
 	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, common.NewEquipment(nil, nil, common.EqSmoke, common.UniqueID(2)))
 
-	var got []events.GrenadeEventIf
-	p.On(func(e events.GrenadeEventIf) {
+	var got []events.GrenadeEvent
+	p.On(func(e events.GrenadeEvent) {
 		got = append(got, e)
 	})
 

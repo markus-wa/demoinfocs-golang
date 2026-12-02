@@ -743,11 +743,11 @@ func (ptcp Participants) FindByPawnHandle(handle uint64) *common.Player {
 	return nil
 }
 
-// FindByHandle64 attempts to find a player by his entity-handle.
+// FindByControllerHandle attempts to find a player by the entity-handle of its player controller (see FindByPawnHandle for pawns).
 // The entity-handle is often used in entity-properties when referencing other entities such as a weapon's owner.
 //
 // Returns nil if not found or if handle == invalidEntityHandle (used when referencing no entity).
-func (ptcp Participants) FindByHandle64(handle uint64) *common.Player {
+func (ptcp Participants) FindByControllerHandle(handle uint64) *common.Player {
 	return ptcp.playersByEntityID[entityIDFromHandle(handle)]
 }
 
@@ -760,26 +760,30 @@ func (ptcp Participants) initializeSliceFromByUserID() ([]*common.Player, map[in
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 // Returns a new slice on every call.
-func (ptcp Participants) SpottersOf(spotted *common.Player) (spotters []*common.Player) {
+func (ptcp Participants) SpottersOf(spotted *common.Player) []*common.Player {
+	var spotters []*common.Player
+
 	for _, other := range ptcp.All() {
 		if spotted.IsSpottedBy(other) {
 			spotters = append(spotters, other)
 		}
 	}
 
-	return
+	return spotters
 }
 
 // SpottedBy returns a list of all players that the passed player has spotted, sorted like All().
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 // Returns a new slice on every call.
-func (ptcp Participants) SpottedBy(spotter *common.Player) (spotted []*common.Player) {
+func (ptcp Participants) SpottedBy(spotter *common.Player) []*common.Player {
+	var spotted []*common.Player
+
 	for _, other := range ptcp.All() {
 		if other.Entity() != nil && other.IsSpottedBy(spotter) {
 			spotted = append(spotted, other)
 		}
 	}
 
-	return
+	return spotted
 }

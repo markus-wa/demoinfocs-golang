@@ -67,7 +67,7 @@ func TestEquipmentElement_Name(t *testing.T) {
 	assert.Equal(t, "Dual Berettas", EqDualBerettas.String(), "EqDualBerettas should be named correctly")
 	assert.Equal(t, "Medi-Shot", EqHealthShot.String())
 
-	for index, eq := range EquipmentIndexMapping {
+	for index, eq := range equipmentIndexMapping {
 		assert.NotEmpty(t, eq.String(), "item definition index %d (%d) has no name", index, eq)
 	}
 }
@@ -239,4 +239,14 @@ func TestEquipmentAlternative(t *testing.T) {
 	assert.Equal(t, EqRevolver, EquipmentAlternative(EqDeagle))
 	assert.Equal(t, EqMP5, EquipmentAlternative(EqMP7))
 	assert.Equal(t, EqM4A1, EquipmentAlternative(EqM4A4))
+}
+
+func TestEquipmentTypeByItemIndex(t *testing.T) {
+	eq, ok := EquipmentTypeByItemIndex(7)
+	assert.True(t, ok)
+	assert.Equal(t, EqAK47, eq, "7 is weapon_ak47")
+
+	eq, ok = EquipmentTypeByItemIndex(999999)
+	assert.False(t, ok)
+	assert.Equal(t, EqUnknown, eq)
 }

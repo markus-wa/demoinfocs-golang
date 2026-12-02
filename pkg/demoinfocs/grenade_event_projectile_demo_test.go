@@ -45,7 +45,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 	projectilesByUniqueID := make(map[common.UniqueID]*common.GrenadeProjectile)
 	uniqueIDsPerEvent := make(map[string]map[common.UniqueID]bool)
 
-	p.On(func(e events.GrenadeEventIf) {
+	p.On(func(e events.GrenadeEvent) {
 		base := e.Base()
 		name := fmt.Sprintf("%T", e)
 		counts[name]++

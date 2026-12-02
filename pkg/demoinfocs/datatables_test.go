@@ -242,7 +242,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 
-		assert.Equal(t, []events.BombPlanted{{BombEvent: events.BombEvent{Player: pl}}}, planted)
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, planted)
 	})
 
 	// the planter's CC4 is only destroyed later in the same packet
@@ -274,7 +274,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		pl := addFakeBombCarrier(p)
 		p.processFrameGameEvents()
 
-		assert.Equal(t, []events.BombPlanted{{BombEvent: events.BombEvent{Player: pl}}}, planted)
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, planted)
 	})
 
 	t.Run("planter never resolves", func(t *testing.T) {
@@ -286,7 +286,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 		p.processFrameGameEvents()
 
-		assert.Equal(t, []events.BombPlanted{{BombEvent: events.BombEvent{}}}, planted)
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{}}}, planted)
 	})
 }
 

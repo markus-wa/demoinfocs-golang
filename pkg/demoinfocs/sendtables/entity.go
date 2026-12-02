@@ -9,6 +9,7 @@ import (
 	"github.com/golang/geo/r3"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -80,7 +81,9 @@ func (e *Entity) SerialNum() int {
 }
 
 // Properties returns all properties of the entity.
-func (e *Entity) Properties() (out []*Property) {
+func (e *Entity) Properties() []*Property {
+	var out []*Property
+
 	for _, fp := range e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers) {
 		prop := e.Property(e.class.getNameForFieldPath(fp, e.polySerializers))
 		if prop == nil {
@@ -90,7 +93,7 @@ func (e *Entity) Properties() (out []*Property) {
 		out = append(out, prop)
 	}
 
-	return
+	return out
 }
 
 // Property is a property of an Entity and allows registering handlers
@@ -251,44 +254,44 @@ func (e *Entity) rebuildHandlersByFP() {
 // initial state immediately.
 func (e *Entity) fireInitialUpdateHandlers() {
 	for _, r := range e.handlerLog {
-		r.handler(e.PropertyValueMust(r.name))
+		r.handler(e.MustPropertyValue(r.name))
 	}
 }
 
 type bindFactory func(variable any) PropertyUpdateHandler
 
-var bindFactoryByType = map[PropertyValueType]bindFactory{
-	ValTypeVector: func(variable any) PropertyUpdateHandler {
+var bindFactoryByType = map[stbridge.PropertyValueType]bindFactory{
+	stbridge.ValTypeVector: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*r3.Vector) = v.R3Vec()
 		}
 	},
-	ValTypeInt: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeInt: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*int) = v.Int()
 		}
 	},
-	ValTypeArray: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeArray: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*[]any) = v.Array()
 		}
 	},
-	ValTypeString: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeString: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*string) = v.String()
 		}
 	},
-	ValTypeBoolInt: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeBoolInt: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
-			*variable.(*bool) = v.BoolVal()
+			*variable.(*bool) = v.Bool()
 		}
 	},
-	ValTypeFloat32: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeFloat32: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*float32) = v.Float()
 		}
 	},
-	ValTypeFloat64: func(variable any) PropertyUpdateHandler {
+	stbridge.ValTypeFloat64: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*float64) = float64(v.Float())
 		}
@@ -298,7 +301,7 @@ var bindFactoryByType = map[PropertyValueType]bindFactory{
 // bind binds the property's value to the pointer variable: every time the property is updated, *variable is too.
 // t indicates which field of the PropertyValue to use.
 // Only for the parser's own bindings, its panics (e.g. a wrong pointer type) aren't tagged as user-code panics.
-func (p *Property) bind(variable any, t PropertyValueType) {
+func (p *Property) bind(variable any, t stbridge.PropertyValueType) {
 	p.onUpdate(bindFactoryByType[t](variable))
 }
 
@@ -349,7 +352,7 @@ func (e *Entity) Property(name string) *Property {
 }
 
 // bindProperty is Property(prop).bind(variable, t).
-func (e *Entity) bindProperty(prop string, variable any, t PropertyValueType) {
+func (e *Entity) bindProperty(prop string, variable any, t stbridge.PropertyValueType) {
 	e.Property(prop).bind(variable, t)
 }
 
@@ -367,14 +370,14 @@ func (e *Entity) PropertyValue(name string) (PropertyValue, bool) {
 	return v, true
 }
 
-// PropertyValueMust finds a property on the entity by name and returns its value.
+// MustPropertyValue finds a property on the entity by name and returns its value.
 //
 // Panics with a *PropertyNotFoundError if the property was not found.
 // When this happens during parsing (also in a handler), parsing stops and demoinfocs.Parser.ParseToEnd()
 // returns a demoinfocs.DecodeError with the *PropertyNotFoundError as cause, since a missing property means
 // the demo's schema differs from what the code expects (e.g. after a game update).
 // Use PropertyValue() for properties that may be missing.
-func (e *Entity) PropertyValueMust(name string) PropertyValue {
+func (e *Entity) MustPropertyValue(name string) PropertyValue {
 	val, ok := e.PropertyValue(name)
 	if !ok {
 		panic(newPropertyNotFoundError(e, name))
@@ -383,7 +386,7 @@ func (e *Entity) PropertyValueMust(name string) PropertyValue {
 	return val
 }
 
-// PropertyNotFoundError is the panic value of Entity.PropertyValueMust() if the entity has no property with the given name.
+// PropertyNotFoundError is the panic value of Entity.MustPropertyValue() if the entity has no property with the given name.
 // This usually means the demo's schema differs from what the caller expects (e.g. after a game update).
 // It's returned by demoinfocs.Parser.ParseToEnd() as the cause of a demoinfocs.DecodeError (see errors.As()).
 type PropertyNotFoundError struct {
@@ -444,9 +447,9 @@ func (e *Entity) Position() r3.Vector {
 		return r3.Vector{} // CS2 POV demos
 	}
 
-	cellX := cellXVal.UInt64()
-	cellY := cellYVal.UInt64()
-	cellZ := cellZVal.UInt64()
+	cellX := cellXVal.Uint64()
+	cellY := cellYVal.Uint64()
+	cellZ := cellZVal.Uint64()
 	offsetX := offsetXVal.Float()
 	offsetY := offsetYVal.Float()
 	offsetZ := offsetZVal.Float()
