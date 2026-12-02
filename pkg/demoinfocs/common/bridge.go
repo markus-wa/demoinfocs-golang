@@ -19,6 +19,9 @@ func init() {
 	commonbridge.Bomb = func(b any) *commonbridge.BombState {
 		return &b.(*Bomb).state
 	}
+	commonbridge.ActiveWeaponID = func(p any) int {
+		return p.(*Player).activeWeaponID()
+	}
 	commonbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
 		ts.(*TeamState).entity = entity
 	}

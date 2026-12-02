@@ -24,14 +24,14 @@ func TestPlayerActiveWeapon(t *testing.T) {
 	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 3: ak47}
 	pl.demoInfoProvider = provider
 
-	assert.Equal(t, 3, pl.ActiveWeaponID(), "Should return active weapon entity ID")
+	assert.Equal(t, 3, pl.activeWeaponID(), "Should return active weapon entity ID")
 	assert.Equal(t, ak47, pl.ActiveWeapon(), "Should have AK-47 equipped")
 }
 
 func TestPlayerActiveWeapon_NilPawn(t *testing.T) {
 	pl := newPlayer(0)
 
-	assert.Equal(t, 0, pl.ActiveWeaponID())
+	assert.Equal(t, 0, pl.activeWeaponID())
 	assert.Nil(t, pl.ActiveWeapon())
 }
 
@@ -39,7 +39,7 @@ func TestPlayerActiveWeapon_MissingProperty(t *testing.T) {
 	pl := playerWithPawnProperties(nil)
 
 	assert.NotPanics(t, func() {
-		assert.Equal(t, 0, pl.ActiveWeaponID())
+		assert.Equal(t, 0, pl.activeWeaponID())
 		assert.Nil(t, pl.ActiveWeapon())
 	})
 }
@@ -48,9 +48,17 @@ func TestPlayerActiveWeapon_NilPropertyValue(t *testing.T) {
 	pl := playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon", st.PropertyValue{Any: nil})
 
 	assert.NotPanics(t, func() {
-		assert.Equal(t, 0, pl.ActiveWeaponID())
+		assert.Equal(t, 0, pl.activeWeaponID())
 		assert.Nil(t, pl.ActiveWeapon())
 	})
+}
+
+func TestPlayerActiveWeapon_InvalidHandle(t *testing.T) {
+	pl := playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon",
+		st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)})
+
+	assert.Equal(t, 0, pl.activeWeaponID())
+	assert.Nil(t, pl.ActiveWeapon())
 }
 
 func TestPlayerWeapons(t *testing.T) {

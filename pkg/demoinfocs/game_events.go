@@ -1370,7 +1370,7 @@ func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*commo
 
 // activeWeapon returns the player's active weapon if it's in the inventory, nil otherwise.
 func (gs *GameState) activeWeapon(player *common.Player) *common.Equipment {
-	return gs.inventories[player][player.ActiveWeaponID()]
+	return gs.inventories[player][commonbridge.ActiveWeaponID(player)]
 }
 
 func mapGameEventData(d *msg.CMsgSource1LegacyGameEventListDescriptorT, e *msg.CMsgSource1LegacyGameEvent) map[string]*msg.CMsgSource1LegacyGameEventKeyT {
