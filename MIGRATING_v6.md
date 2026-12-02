@@ -46,10 +46,10 @@ One line per breaking change, old → new.
 - `msg.E_*` option extensions → removed.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Player.Health()` → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
-- `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID`.
+- `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.
 - `BombPlanted` / `BombExplode` when the planter's pawn arrives after the planted C4: dispatched at C4 creation with a nil `Player` → at the end of the frame, with the planter if it resolves.
-- `Player.Name` / `SteamID64`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
-- `Player.IsBot`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
+- `Player.Name()` / `SteamID64()`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
+- `Player.IsBot()`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
 - A slot taken over by someone else: same `*Player` → a new `*Player`; the previous one gets `PlayerDisconnected`.
 - `PlayerNameChange`: dispatched on userinfo changes → on `CCSPlayerController` name changes, not for placeholder names (empty / SteamID64).
 - `PlayerInfo` / `StringTablePlayerUpdateApplied`: on every re-send → only when a slot's info changes.
