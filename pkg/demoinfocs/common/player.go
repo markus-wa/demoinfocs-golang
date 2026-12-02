@@ -189,12 +189,18 @@ func (p *Player) TeamState() *TeamState {
 }
 
 // FlashDuration returns the effective blindness duration from the flashbang currently affecting the player in
-// seconds (m_flFlashDuration of the pawn the player controls, the bot's while controlling a bot).
+// seconds (m_flFlashDuration of the pawn the player controls, the bot's while controlling a bot, else - e.g. when
+// dead and controlling an observer pawn - of the player's own pawn).
 // The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
 // remaining-intensity netprop.
 // See also IsBlinded() and FlashDurationTimeRemaining().
 func (p *Player) FlashDuration() float32 {
-	return getFloat(p.controlledPawnEntity(), "m_flFlashDuration")
+	pawn := p.controlledPawnEntity()
+	if pawn == nil {
+		pawn = p.PlayerPawnEntity()
+	}
+
+	return getFloat(pawn, "m_flFlashDuration")
 }
 
 // IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player controls,
@@ -356,7 +362,9 @@ func (p *Player) ActiveWeapon() *Equipment {
 	return p.demoInfoProvider.FindWeaponByEntityID(p.ActiveWeaponID())
 }
 
-// Weapons returns all weapons in the player's possession (the pawn's m_hMyWeapons), sorted by entity-ID.
+// Weapons returns all weapons in the player's possession (m_hMyWeapons of the player's own pawn, m_hPlayerPawn,
+// like ActiveWeapon()), sorted by entity-ID. So it's empty while the player controls a bot.
+// Inside events.BombPlanted handlers the planter's list may already lack the C4.
 // Returns a new slice on every call, nil if the player has no pawn.
 func (p *Player) Weapons() []*Equipment {
 	pawn := p.PlayerPawnEntity()

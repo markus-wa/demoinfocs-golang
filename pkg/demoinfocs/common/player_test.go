@@ -218,6 +218,25 @@ func TestPlayer_FlashDuration(t *testing.T) {
 	assert.Zero(t, newPlayer(0).FlashDuration(), "no pawn")
 }
 
+// After death m_hPawn is the CCSObserverPawn, but the own pawn (m_hPlayerPawn) still carries the flash.
+func TestPlayer_FlashDuration_Dead(t *testing.T) {
+	const ownPawn, observerPawn = 1, 3
+
+	pl := &Player{
+		state: commonbridge.PlayerState{Entity: stfake.NewEntity(2,
+			stfake.P("m_hPawn", uint64(observerPawn)),
+			stfake.P("m_hPlayerPawn", uint64(ownPawn)),
+		), FlashTick: 50},
+		demoInfoProvider: demoInfoProviderMock{tickRate: 128, ingameTick: 128, entitiesByHandle: map[uint64]*st.Entity{
+			ownPawn:      stfake.NewPawn(ownPawn, stfake.P("m_flFlashDuration", float32(2.3))),
+			observerPawn: stfake.New(stfake.Spec{Class: "CCSObserverPawn", ID: observerPawn}),
+		}},
+	}
+
+	assert.Equal(t, float32(2.3), pl.FlashDuration())
+	assert.True(t, pl.IsBlinded())
+}
+
 // While controlling a bot, the player is flashed, defuses, plants and reloads through the bot's pawn (m_hPawn),
 // not its own (m_hPlayerPawn).
 func TestPlayer_ControllingBot(t *testing.T) {

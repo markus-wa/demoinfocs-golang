@@ -82,4 +82,5 @@ One line per breaking change, old → new.
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
+- `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.
 - Custom demo-info providers passed to `common.NewPlayer`, `NewTeamState`, … → also implement `TeamState(common.Team) *common.TeamState`.

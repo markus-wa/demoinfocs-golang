@@ -115,7 +115,7 @@ func (gs *GameState) handleIngameTickNumber(n ingameTickNumber) {
 }
 
 func (gs *GameState) indexPlayerBySteamID(pl *common.Player) {
-	if !pl.IsBot() && pl.SteamID64() > 0 {
+	if pl.SteamID64() > 0 {
 		gs.playersBySteamID32[common.ConvertSteamID64To32(pl.SteamID64())] = pl
 	}
 }
