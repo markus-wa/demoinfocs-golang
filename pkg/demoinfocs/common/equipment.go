@@ -10,6 +10,8 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=EquipmentClass -trimprefix=EqClass
+
 // EquipmentClass is the type for the various EqClassXYZ constants.
 type EquipmentClass int
 
@@ -327,6 +329,8 @@ func MapEquipment(eqName string) EquipmentType {
 
 	return wep
 }
+
+//go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=ZoomLevel -trimprefix=Zoom
 
 // ZoomLevel contains how far a player is zoomed in.
 type ZoomLevel int
