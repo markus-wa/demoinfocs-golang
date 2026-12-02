@@ -20,7 +20,7 @@ One line per breaking change, old → new.
 - Errors from your `io.Reader`: a panic → an error `reading demo: …`.
 - `NewParser` on an empty or failing stream: panics → returns the parser; the error comes from `ParseToEnd`/`ParseNextFrame`.
 - Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`.
-- Frames above 16 MiB (64 MiB for `DEM_AnimationData`): allocated and read → `ErrDecodeFailed`.
+- Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `option.IgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `option.IgnorePacketEntitiesPanic(true)` no longer does.
@@ -30,7 +30,10 @@ One line per breaking change, old → new.
 - `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
 - `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
 - `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
-- `Entity.Destroy`, `Entity.Get`, `Exists`, `GetBool`/`GetInt32`/… getters, `Map` → removed; use `Entity.PropertyValue(name)`.
+- `Entity.GetClassId()` / `GetClassName()` → `Entity.ServerClass().ID()` / `ServerClass().Name()`.
+- `Entity.GetIndex()` / `GetSerial()` → `Entity.ID()` / `SerialNum()`.
+- `Entity.Destroy()` → removed; no replacement.
+- `Entity.Get(name)`, `Exists(name)`, `GetBool`/`GetInt32`/`GetUint32`/`GetUint64`/`GetFloat32`/`GetString`, `Map()` → `Entity.PropertyValue(name)`.
 - `sendtablescs2.NewParser(onPanic)` → `sendtables.NewParser()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
@@ -67,7 +70,7 @@ One line per breaking change, old → new.
 - `p.RegisterEventHandler(func(e events.Kill) {…})` → `p.On(func(e events.Kill) {…})`. Events are delivered by value; `On` panics at registration for a pointer type like `func(*events.Kill)`, which never fired before.
 - `p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {…})` → `p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {…})`. `M` must be a `proto.Message`; for all net-messages use `func(proto.Message)` instead of `func(any)`.
 - `id := p.RegisterEventHandler(h)` + `p.UnregisterEventHandler(id)` → `unregister := p.On(h)` + `unregister()` (same for net-messages). `godispatch.HandlerIdentifier` is no longer part of the API.
-- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake`, or faking the parser through an interface with `RegisterEventHandler` → removed / `On` is a generic method, which interfaces can't declare; test the handlers directly, see `examples/mocking`.
+- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake`, or faking the parser through an interface with `RegisterEventHandler` → removed; `On` is a generic method, which interfaces can't declare; test the handlers directly, see `examples/mocking`.
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
