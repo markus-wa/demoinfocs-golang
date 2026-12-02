@@ -25,6 +25,13 @@ func TestPlayerActiveWeapon(t *testing.T) {
 	assert.Equal(t, ak47, pl.ActiveWeapon(), "Should have AK-47 equipped")
 }
 
+func TestPlayerActiveWeaponID_InvalidHandle(t *testing.T) {
+	pl := playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon",
+		st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)})
+
+	assert.Equal(t, 0, pl.ActiveWeaponID())
+}
+
 func TestPlayerWeapons(t *testing.T) {
 	knife := NewEquipment(EqKnife)
 	glock := NewEquipment(EqGlock)

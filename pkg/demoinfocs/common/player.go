@@ -154,13 +154,19 @@ Going by the last two lines, the player should not have been blinded at ~49m57.0
 This isn't very conclusive but it looks like IsFlashed isn't super reliable currently.
 */
 
-// ActiveWeaponID is used internally to set the active weapon, see ActiveWeapon()
+// ActiveWeaponID returns the entity index of the player's active weapon, or 0 if there is none.
 func (p *Player) ActiveWeaponID() int {
-	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return int(pawnEntity.PropertyValueMust("m_pWeaponServices.m_hActiveWeapon").UInt64() & constants.EntityHandleIndexMaskSource2)
+	pawnEntity := p.PlayerPawnEntity()
+	if pawnEntity == nil {
+		return 0
 	}
 
-	return 0
+	handle := pawnEntity.PropertyValueMust("m_pWeaponServices.m_hActiveWeapon").UInt64()
+	if handle == constants.InvalidEntityHandleSource2 {
+		return 0
+	}
+
+	return int(handle & constants.EntityHandleIndexMaskSource2)
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player.
