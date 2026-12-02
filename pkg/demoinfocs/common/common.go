@@ -1,4 +1,8 @@
 // Package common contains common types, constants and functions used over different demoinfocs packages.
+//
+// Getters that read an entity property the demo doesn't have (e.g. Player.ViewmodelFOV() on 2023 demos)
+// return the zero value, the parser then dispatches events.ParserWarn with events.WarnTypeMissingProperty
+// once per server-class and property.
 package common
 
 import (
@@ -191,24 +195,24 @@ func (ts *TeamState) Team() Team {
 
 // ID returns the team ID, this stays the same even after switching sides.
 func (ts *TeamState) ID() int {
-	return int(getUint64(ts.entity, "m_iTeamNum"))
+	return int(getUint64(ts.demoInfoProvider, ts.entity, "m_iTeamNum"))
 }
 
 // Score returns the current score of the team (usually 0-16 without overtime).
 func (ts *TeamState) Score() int {
-	return getInt(ts.entity, "m_iScore")
+	return getInt(ts.demoInfoProvider, ts.entity, "m_iScore")
 }
 
 // ClanName returns the team name (e.g. Fnatic).
 func (ts *TeamState) ClanName() string {
-	return getString(ts.entity, "m_szClanTeamname")
+	return getString(ts.demoInfoProvider, ts.entity, "m_szClanTeamname")
 }
 
 // Flag returns the flag code (e.g. DE, FR, etc.).
 //
 // Watch out, in some demos this is upper-case and in some lower-case.
 func (ts *TeamState) Flag() string {
-	return getString(ts.entity, "m_szTeamFlagImage")
+	return getString(ts.demoInfoProvider, ts.entity, "m_szTeamFlagImage")
 }
 
 // Members returns the players that are members of the team.

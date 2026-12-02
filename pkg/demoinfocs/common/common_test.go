@@ -251,6 +251,13 @@ type demoInfoProviderMock struct {
 	tracked               *[]trackedRecorder
 	pov                   bool // recordingSlot is only used if set, so the zero value is a GOTV demo
 	recordingSlot         int
+	missingProps          *[]string // names passed to PropertyMissing, if set
+}
+
+func (p demoInfoProviderMock) PropertyMissing(_ *st.Entity, name string) {
+	if p.missingProps != nil {
+		*p.missingProps = append(*p.missingProps, name)
+	}
 }
 
 type trackedRecorder struct {

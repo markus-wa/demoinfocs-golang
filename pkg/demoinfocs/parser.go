@@ -107,6 +107,7 @@ type Parser struct {
 	processingSnapshot            bool          // true while a svc_PacketEntities is applied, see Player.Velocity()
 	framePositionRecorders        []func() bool // see Player.Velocity()
 	lazyVelocityTrackingWarned    bool
+	missingPropsWarned            map[missingProperty]struct{} // see demoInfoProvider.PropertyMissing()
 
 	// Additional fields, mainly caching & tracking things
 
@@ -474,6 +475,7 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	p.dirtyControllers = make(map[int]*dirtyPlayerController)
 	p.provisionalNames = make(map[*common.Player]struct{})
 	p.triggers = make(map[int]*boundingBoxInformation)
+	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
 	p.equipmentTypePerModel = make(map[uint64]common.EquipmentType)
@@ -617,4 +619,30 @@ func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *common.Equipment {
 
 func (p demoInfoProvider) TeamState(team common.Team) *common.TeamState {
 	return p.parser.gameState.Team(team)
+}
+
+// missingProperty identifies a property a getter didn't find, see demoInfoProvider.PropertyMissing().
+type missingProperty struct {
+	serverClass, name string
+}
+
+// PropertyMissing dispatches a WarnTypeMissingProperty ParserWarn, once per server-class and property.
+func (p demoInfoProvider) PropertyMissing(entity *st.Entity, name string) {
+	err := &st.PropertyNotFoundError{Name: name, EntityID: entity.ID()}
+	if class := entity.ServerClass(); class != nil {
+		err.ServerClass = class.Name()
+	}
+
+	key := missingProperty{serverClass: err.ServerClass, name: name}
+	if _, warned := p.parser.missingPropsWarned[key]; warned {
+		return
+	}
+
+	p.parser.missingPropsWarned[key] = struct{}{}
+
+	p.parser.eventDispatcher.Dispatch(events.ParserWarn{
+		Message: err.Error() + ", reading it as zero (it may be newer than the demo or renamed in a game update)",
+		Type:    events.WarnTypeMissingProperty,
+		Err:     err,
+	})
 }

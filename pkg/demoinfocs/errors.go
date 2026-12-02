@@ -84,7 +84,7 @@ func newDecodeError(err error, frame int) *DecodeError {
 // The panic is re-raised on the goroutine that called ParseToEnd() / ParseNextFrame(), even if the handler
 // ran on the parser's message-handling goroutine.
 // This includes panics of library code the handler called, except a *sendtables.PropertyNotFoundError
-// (e.g. from MustPropertyValue() or a common accessor): the demo's schema differs from what the code expects,
+// (e.g. from MustPropertyValue()): the demo's schema differs from what the code expects,
 // so it's returned as a DecodeError.
 //
 // To stop parsing from a handler, cancel the context passed to ParseToEnd() instead of panicking
