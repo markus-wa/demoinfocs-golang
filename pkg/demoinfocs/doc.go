@@ -11,10 +11,10 @@ Collections returned by the game state are either live or copies:
   - Live: GameState.GrenadeProjectiles(), Infernos(), Weapons(), Entities() and GameRules.ConVars() return the
     parser's own maps, which change as parsing continues. Don't modify them and only read them inside handlers;
     copy them (e.g. maps.Clone) to keep them.
-  - Copies: the maps and slices of all Participants methods, GameState.Hostages(), TeamState.Members(),
-    Inferno.Fires() (and so Fires.List() and Active()) and sendtables.ServerClasses.All() are new on every call,
-    and the parser never updates them.
+  - Copies: e.g. the maps and slices of all Participants methods, GameState.Hostages(), TeamState.Members(),
+    Inferno.Fires(), Fires.Active() and sendtables.ServerClasses.All() are new on every call, and the parser never
+    updates them. Fires.List() returns that Fires' own slice.
 
-Either way the elements (e.g. *common.Player) are the parser's own objects and keep changing.
+Either way pointer elements (e.g. *common.Player, *sendtables.Entity) are the parser's own objects and keep changing.
 */
 package demoinfocs
