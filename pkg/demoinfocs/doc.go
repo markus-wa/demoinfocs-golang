@@ -6,5 +6,15 @@ CS:GO demos are not supported anymore, use v3 of this library for those.
 A good entry point to using the library is the Parser type, see NewParser() and ParseFile().
 
 Demo events are documented in the events package.
+
+Collections returned by the game state are either live or copies:
+  - Live: GameState.GrenadeProjectiles(), Infernos(), Weapons(), Entities() and GameRules.ConVars() return the
+    parser's own maps, which change as parsing continues. Don't modify them and only read them inside handlers;
+    copy them (e.g. maps.Clone) to keep them.
+  - Copies: the maps and slices of all Participants methods, GameState.Hostages(), TeamState.Members(),
+    Inferno.Fires() (and so Fires.List() and Active()) and sendtables.ServerClasses.All() are new on every call,
+    and the parser never updates them.
+
+Either way the elements (e.g. *common.Player) are the parser's own objects and keep changing.
 */
 package demoinfocs
