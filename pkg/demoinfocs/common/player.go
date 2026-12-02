@@ -212,11 +212,17 @@ This isn't very conclusive but it looks like IsFlashed isn't super reliable curr
 
 // ActiveWeaponID is used internally to set the active weapon, see ActiveWeapon()
 func (p *Player) ActiveWeaponID() int {
-	if pawnEntity := p.PlayerPawnEntity(); pawnEntity != nil {
-		return int(pawnEntity.PropertyValueMust("m_pWeaponServices.m_hActiveWeapon").UInt64() & constants.EntityHandleIndexMaskSource2)
+	pawnEntity := p.PlayerPawnEntity()
+	if pawnEntity == nil {
+		return 0
 	}
 
-	return 0
+	activeWeapon, ok := pawnEntity.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
+	if !ok || activeWeapon.Any == nil {
+		return 0
+	}
+
+	return int(activeWeapon.UInt64() & constants.EntityHandleIndexMaskSource2)
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player.
