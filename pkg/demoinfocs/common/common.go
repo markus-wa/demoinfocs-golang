@@ -210,6 +210,7 @@ func (ts *TeamState) Flag() string {
 }
 
 // Members returns the players that are members of the team.
+// Returns a new slice on every call.
 func (ts *TeamState) Members() []*Player {
 	return ts.membersCallback(ts.team)
 }

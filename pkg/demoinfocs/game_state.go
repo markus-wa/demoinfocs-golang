@@ -183,6 +183,7 @@ func (gs *GameState) Rules() *GameRules {
 }
 
 // Hostages returns all current hostages, sorted by entity-ID.
+// Returns a new slice on every call.
 func (gs *GameState) Hostages() []*common.Hostage {
 	return valuesSortedByKey(gs.hostages)
 }
@@ -194,6 +195,9 @@ func (gs *GameState) Hostages() []*common.Hostage {
 //
 // Note: this is a map, so ranging it yields a non-deterministic order. For reproducible output sort
 // the values by entity-ID or GrenadeProjectile.UniqueID() (which is itself deterministic, see common.UniqueID) first.
+//
+// Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
+// handlers; copy it (e.g. maps.Clone) to keep it.
 func (gs *GameState) GrenadeProjectiles() map[int]*common.GrenadeProjectile {
 	return gs.grenadeProjectiles
 }
@@ -202,6 +206,9 @@ func (gs *GameState) GrenadeProjectiles() map[int]*common.GrenadeProjectile {
 //
 // Note: this is a map, so ranging it yields a non-deterministic order. For reproducible output sort
 // the values by entity-ID or Inferno.UniqueID() (which is itself deterministic, see common.UniqueID) first.
+//
+// Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
+// handlers; copy it (e.g. maps.Clone) to keep it.
 func (gs *GameState) Infernos() map[int]*common.Inferno {
 	return gs.infernos
 }
@@ -213,6 +220,9 @@ func (gs *GameState) Infernos() map[int]*common.Inferno {
 // If it re-enters the PVS, it's the same Entity again (see Entity.OnEnterPVS).
 // Check Equipment.Entity() != nil && !Equipment.Entity().InPVS() (or use Entity.OnLeavePVS) for what's stale.
 // Player.Weapons() follows the player's m_hMyWeapons instead.
+//
+// Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
+// handlers; copy it (e.g. maps.Clone) to keep it.
 func (gs *GameState) Weapons() map[int]*common.Equipment {
 	return gs.weapons
 }
@@ -222,6 +232,9 @@ func (gs *GameState) Weapons() map[int]*common.Equipment {
 //
 // Entities that left the snapshot (PVS) without being deleted stay listed (with InPVS() == false) until they're
 // destroyed. If they re-enter the PVS, they're the same Entity again, see Entity.OnLeavePVS and Entity.OnEnterPVS.
+//
+// Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
+// handlers; copy it (e.g. maps.Clone) to keep it.
 func (gs *GameState) Entities() map[int]*st.Entity {
 	return gs.entities
 }
@@ -560,6 +573,9 @@ func (gr *GameRules) BombTime() (time.Duration, error) {
 // ConVars returns a map of CVar keys and values.
 // Not all values might be set.
 // See also: https://developer.valvesoftware.com/wiki/List_of_CS:GO_Cvars.
+//
+// Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
+// handlers; copy it (e.g. maps.Clone) to keep it.
 func (gr *GameRules) ConVars() map[string]string {
 	return gr.conVars
 }
@@ -573,7 +589,8 @@ func (gr *GameRules) Entity() *st.Entity {
 // E.g. ByUserID(), ByEntityID(), TeamMembers(), etc.
 //
 // It's obtained from GameState.Participants() and holds references to the parser's internal player maps,
-// so it's always up-to-date. The zero value has no participants.
+// so it's always up-to-date. The maps and slices its methods return are new on every call and aren't updated afterwards.
+// The zero value has no participants.
 type Participants struct {
 	playersByUserID   map[int]*common.Player // Maps user-IDs to players
 	playersByEntityID map[int]*common.Player // Maps entity-IDs to players
@@ -742,6 +759,7 @@ func (ptcp Participants) initializeSliceFromByUserID() ([]*common.Player, map[in
 // SpottersOf returns a list of all players who have spotted the passed player, sorted like All().
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
+// Returns a new slice on every call.
 func (ptcp Participants) SpottersOf(spotted *common.Player) (spotters []*common.Player) {
 	for _, other := range ptcp.All() {
 		if spotted.IsSpottedBy(other) {
@@ -755,6 +773,7 @@ func (ptcp Participants) SpottersOf(spotted *common.Player) (spotters []*common.
 // SpottedBy returns a list of all players that the passed player has spotted, sorted like All().
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
+// Returns a new slice on every call.
 func (ptcp Participants) SpottedBy(spotter *common.Player) (spotted []*common.Player) {
 	for _, other := range ptcp.All() {
 		if other.Entity() != nil && other.IsSpottedBy(spotter) {

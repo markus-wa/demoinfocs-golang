@@ -110,7 +110,7 @@ type ServerClasses struct {
 }
 
 // All returns all server-classes, sorted by ID.
-// It returns nil if there are none.
+// Returns a new slice on every call, nil if there are none.
 func (sc ServerClasses) All() []*ServerClass {
 	if len(sc.byID) == 0 {
 		return nil

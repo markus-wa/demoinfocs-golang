@@ -45,7 +45,7 @@ parser.On(func(event events.GenericGameEvent) {
 > `1` in demos where the cohort is still absent; the cohort's absence is a property of the
 > game-event networking layer, so it cannot be re-enabled server-side for broadcast-GOTV. Most of
 > the signal is still recoverable from the entity/net-prop layer. Server ConVars themselves are
-> readable via the `events.ConVarsUpdated` event and `GameState.ConVars()`.
+> readable via the `events.ConVarsUpdated` event and `GameRules.ConVars()`.
 
 | Event name                      | GOTV | POV |
 | ------------------------------- | ---- | --- |

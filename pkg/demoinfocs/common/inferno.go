@@ -62,6 +62,7 @@ func (inf *Inferno) Thrower() *Player {
 
 // Fires returns all fires (past + present).
 // Some are currently active and some have extinguished (see Fire.IsBurning).
+// Returns a new Fires on every call, which isn't updated afterwards.
 func (inf *Inferno) Fires() Fires {
 	entity := inf.entity
 	origin := entity.Position()
@@ -116,6 +117,7 @@ func propertyInt(entity *st.Entity, name string) int {
 }
 
 // Active returns all currently active fires (only Fire.IsBurning == true).
+// Returns a new Fires on every call.
 func (f Fires) Active() Fires {
 	allFires := f.s
 	active := make([]Fire, 0, len(allFires))
@@ -131,6 +133,7 @@ func (f Fires) Active() Fires {
 
 // List returns fires a list of the raw Fire entities. This can be useful
 // if you need to do custom calculations on the fires.
+// The slice is f's own; Inferno.Fires() and Active() build it fresh, so the parser never updates it.
 func (f Fires) List() []Fire {
 	return f.s
 }
