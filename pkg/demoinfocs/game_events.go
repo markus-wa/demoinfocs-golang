@@ -652,27 +652,27 @@ func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1Le
 
 	if !geh.parser.disableMimicSource1GameEvents {
 		geh.dispatch(events.FlashExplode{
-			GrenadeEvent: nadeEvent,
+			GrenadeEventBase: nadeEvent,
 		})
 	}
 }
 
 func (geh gameEventHandler) heGrenadeDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.HeExplode{
-		GrenadeEvent: geh.nadeEvent(data, common.EqHE),
+		GrenadeEventBase: geh.nadeEvent(data, common.EqHE),
 	})
 }
 
 func (geh gameEventHandler) decoyStarted(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.DecoyStart{
-		GrenadeEvent: geh.nadeEvent(data, common.EqDecoy),
+		GrenadeEventBase: geh.nadeEvent(data, common.EqDecoy),
 	})
 }
 
 func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	event := geh.nadeEvent(data, common.EqDecoy)
 	geh.dispatch(events.DecoyExpired{
-		GrenadeEvent: event,
+		GrenadeEventBase: event,
 	})
 
 	geh.parser.delayedEventHandlers = append(geh.parser.delayedEventHandlers, func() {
@@ -682,14 +682,14 @@ func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1Legacy
 
 func (geh gameEventHandler) smokeGrenadeDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.SmokeStart{
-		GrenadeEvent: geh.nadeEvent(data, common.EqSmoke),
+		GrenadeEventBase: geh.nadeEvent(data, common.EqSmoke),
 	})
 }
 
 func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	event := geh.nadeEvent(data, common.EqSmoke)
 	geh.dispatch(events.SmokeExpired{
-		GrenadeEvent: event,
+		GrenadeEventBase: event,
 	})
 
 	geh.removeThrownGrenade(event.Grenade)
@@ -697,13 +697,13 @@ func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1
 
 func (geh gameEventHandler) infernoStartBurn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.FireGrenadeStart{
-		GrenadeEvent: geh.nadeEvent(data, common.EqIncendiary),
+		GrenadeEventBase: geh.nadeEvent(data, common.EqIncendiary),
 	})
 }
 
 func (geh gameEventHandler) infernoExpire(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.FireGrenadeExpired{
-		GrenadeEvent: geh.nadeEvent(data, common.EqIncendiary),
+		GrenadeEventBase: geh.nadeEvent(data, common.EqIncendiary),
 	})
 }
 
@@ -772,7 +772,7 @@ func (geh gameEventHandler) playerConnect(data map[string]*msg.CMsgSource1Legacy
 		}
 	}
 
-	if !pl.IsFakePlayer && !pl.IsHltv && pl.XUID > 0 && pl.UserID <= math.MaxUint8 {
+	if !pl.IsFakePlayer && !pl.IsHLTV && pl.XUID > 0 && pl.UserID <= math.MaxUint8 {
 		pl.UserID |= math.MaxUint8 << 8
 	}
 
@@ -836,7 +836,7 @@ func (geh gameEventHandler) bombBeginPlant(data map[string]*msg.CMsgSource1Legac
 		return
 	}
 
-	event := events.BombPlantBegin{BombEvent: bombEvent}
+	event := events.BombPlantBegin{BombEventBase: bombEvent}
 	geh.parser.gameState.currentPlanter = event.Player
 	geh.dispatch(event)
 }
@@ -852,7 +852,7 @@ func (geh gameEventHandler) bombPlanted(data map[string]*msg.CMsgSource1LegacyGa
 		return
 	}
 
-	event := events.BombPlanted{BombEvent: bombEvent}
+	event := events.BombPlanted{BombEventBase: bombEvent}
 
 	geh.parser.gameState.currentPlanter = nil
 	geh.dispatch(event)
@@ -870,7 +870,7 @@ func (geh gameEventHandler) bombDefused(data map[string]*msg.CMsgSource1LegacyGa
 	}
 
 	geh.gameState().currentDefuser = nil
-	geh.dispatch(events.BombDefused{BombEvent: bombEvent})
+	geh.dispatch(events.BombDefused{BombEventBase: bombEvent})
 }
 
 func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
@@ -890,7 +890,7 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 	}
 
 	geh.gameState().currentDefuser = nil
-	geh.dispatch(events.BombExplode{BombEvent: bombEvent})
+	geh.dispatch(events.BombExplode{BombEventBase: bombEvent})
 }
 
 // ErrBombsiteIndexNotFound indicates that a game-event occurred that contained an unknown bombsite index.
@@ -898,8 +898,8 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 // See https://github.com/markus-wa/demoinfocs-golang/issues/314
 var ErrBombsiteIndexNotFound = errors.New("bombsite index not found")
 
-func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (events.BombEvent, error) {
-	bombEvent := events.BombEvent{Player: geh.playerByUserID32(data["userid"].GetValShort())}
+func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (events.BombEventBase, error) {
+	bombEvent := events.BombEventBase{Player: geh.playerByUserID32(data["userid"].GetValShort())}
 
 	const gameEventKeyTypeLong = 3
 
@@ -1114,7 +1114,7 @@ func (geh gameEventHandler) bombPickup(data map[string]*msg.CMsgSource1LegacyGam
 }
 
 // Just so we can nicely create GrenadeEvents in one line
-func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT, nadeType common.EquipmentType) events.GrenadeEvent {
+func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT, nadeType common.EquipmentType) events.GrenadeEventBase {
 	// Sometimes only the position and the entityid are present.
 	thrower := geh.playerByUserIDOrPawn(data)
 
@@ -1140,7 +1140,7 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 		grenade = geh.getThrownGrenade(thrower, nadeType)
 	}
 
-	return events.GrenadeEvent{
+	return events.GrenadeEventBase{
 		GrenadeType:     nadeType,
 		Grenade:         grenade,
 		Projectile:      projectile,
@@ -1387,7 +1387,7 @@ func guidToSteamID64(guid string) (uint64, error) {
 		return 0, nil
 	}
 
-	steamID32, err := common.ConvertSteamIDTxtTo32(guid)
+	steamID32, err := common.ParseSteamID32(guid)
 	if err != nil {
 		return 0, err
 	}

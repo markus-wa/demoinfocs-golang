@@ -401,17 +401,7 @@ func (p *Parser) parseUserInfo(data []byte, playerIndex int) {
 		Name:         name,
 		UserID:       int(userInfo.GetUserid()),
 		IsFakePlayer: userInfo.GetFakeplayer(),
-		IsHltv:       userInfo.GetIshltv(),
-		// Fields not available with CS2 demos
-		Version:         0,
-		GUID:            "",
-		FriendsID:       0,
-		FriendsName:     "",
-		CustomFiles0:    0,
-		CustomFiles1:    0,
-		CustomFiles2:    0,
-		CustomFiles3:    0,
-		FilesDownloaded: 0,
+		IsHLTV:       userInfo.GetIshltv(),
 	}
 	p.setRawPlayer(playerIndex, playerInfo)
 

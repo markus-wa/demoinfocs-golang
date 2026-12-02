@@ -195,25 +195,25 @@ func TestTeamState_MoneySpentTotal(t *testing.T) {
 	assert.Equal(t, 300, state.MoneySpentTotal())
 }
 
-func TestConvertSteamIDTxtTo32(t *testing.T) {
-	id, err := ConvertSteamIDTxtTo32("STEAM_0:1:26343269")
+func TestParseSteamID32(t *testing.T) {
+	id, err := ParseSteamID32("STEAM_0:1:26343269")
 
 	assert.Nil(t, err)
 	assert.Equal(t, uint32(52686539), id)
 }
 
-func TestConvertSteamIDTxtTo32_Error(t *testing.T) {
-	id, err := ConvertSteamIDTxtTo32("STEAM_0:1:a")
+func TestParseSteamID32_Error(t *testing.T) {
+	id, err := ParseSteamID32("STEAM_0:1:a")
 
 	assert.Equal(t, uint32(0), id)
 	assert.NotNil(t, err)
 
-	id, err = ConvertSteamIDTxtTo32("STEAM_0:b:21643603")
+	id, err = ParseSteamID32("STEAM_0:b:21643603")
 
 	assert.Equal(t, uint32(0), id)
 	assert.NotNil(t, err)
 
-	id, err = ConvertSteamIDTxtTo32("STEAM_0:b")
+	id, err = ParseSteamID32("STEAM_0:b")
 
 	assert.Equal(t, uint32(0), id)
 	assert.NotNil(t, err)

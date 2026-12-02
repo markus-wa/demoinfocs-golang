@@ -585,7 +585,7 @@ func testDemoSet(t *testing.T, path string) {
 				p := demoinfocs.NewParser(f)
 
 				p.On(func(warn events.ParserWarn) {
-					switch warn.Type {
+					switch warn.Type { //nolint:exhaustive // other warnings fail the test (default)
 					case events.WarnTypeTeamSwapPlayerNil:
 						t.Log("expected known issue with team swaps occurred:", warn.Message)
 						return
@@ -756,7 +756,7 @@ func TestPolymorphicGameModeRules(t *testing.T) {
 
 		val, ok := entity.PropertyValue("m_pGameRules.m_pGameModeRules")
 		if ok {
-			activated = activated || val.BoolVal()
+			activated = activated || val.Bool()
 		}
 	})
 

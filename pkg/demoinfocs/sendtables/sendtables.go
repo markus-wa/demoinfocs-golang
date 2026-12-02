@@ -10,20 +10,6 @@ import (
 	"github.com/golang/geo/r3"
 )
 
-// PropertyValueType specifies the type of PropertyValue
-type PropertyValueType int
-
-// Possible types of property values.
-const (
-	ValTypeInt PropertyValueType = iota
-	ValTypeFloat32
-	ValTypeFloat64 // Like ValTypeFloat32 but with additional cast to float64
-	ValTypeString
-	ValTypeVector
-	ValTypeArray
-	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
-)
-
 // PropertyValue stores parsed & decoded send-table values.
 // For instance player health, location etc.
 type PropertyValue struct {
@@ -62,7 +48,7 @@ func (v PropertyValue) Int64() int64 {
 	return v.Any.(int64)
 }
 
-func (v PropertyValue) UInt64() uint64 {
+func (v PropertyValue) Uint64() uint64 {
 	return v.Any.(uint64)
 }
 
@@ -70,12 +56,12 @@ func (v PropertyValue) Array() []any {
 	return v.Any.([]any)
 }
 
-func (v PropertyValue) UInt32() uint32 {
+func (v PropertyValue) Uint32() uint32 {
 	return v.Any.(uint32)
 }
 
 func (v PropertyValue) Handle() uint64 {
-	return v.UInt64()
+	return v.Uint64()
 }
 
 func (v PropertyValue) Float() float32 {
@@ -90,8 +76,8 @@ func (v PropertyValue) String() string {
 	return fmt.Sprint(v.Any)
 }
 
-// BoolVal returns the value as a bool.
-func (v PropertyValue) BoolVal() bool {
+// Bool returns the value as a bool.
+func (v PropertyValue) Bool() bool {
 	return v.Any.(bool)
 }
 

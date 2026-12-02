@@ -15,15 +15,15 @@ This will create a JPEG with grenade trajectories of the first five rounds. The 
 ## Tracking individual grenades
 
 `GrenadeProjectile.UniqueID()` identifies an individual thrown grenade, whereas `Equipment.UniqueID()` identifies the weapon it was thrown from (several throws can share it).
-Grenade events like `HeExplode`, `FlashExplode` or `SmokeStart` reference the projectile they're about via `GrenadeEvent.Projectile`, so you can link a throw to its effect:
+Grenade events like `HeExplode`, `FlashExplode` or `SmokeStart` reference the projectile they're about via `GrenadeEventBase.Projectile`, so you can link a throw to its effect:
 
 ```go
 p.On(func(e events.GrenadeProjectileThrow) {
 	fmt.Println("thrown", e.Projectile.UniqueID())
 })
 
-p.On(func(e events.GrenadeEventIf) {
-	// nil if the projectile couldn't be resolved, see GrenadeEvent.Projectile
+p.On(func(e events.GrenadeEvent) {
+	// nil if the projectile couldn't be resolved, see GrenadeEventBase.Projectile
 	if proj := e.Base().Projectile; proj != nil {
 		fmt.Printf("%T %s\n", e, proj.UniqueID())
 	}

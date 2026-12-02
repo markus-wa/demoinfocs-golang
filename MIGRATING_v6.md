@@ -94,3 +94,18 @@ One line per breaking change, old → new.
 - `common.NewEquipment(wep, id)` → `NewEquipment(demoInfoProvider, entity, wep, id)`.
 - `common.NewGrenadeProjectile(id)` → `NewGrenadeProjectile(demoInfoProvider, entity, thrower, id)`.
 - `common.NewTeamState(team, members, demoInfoProvider)` → `NewTeamState(team, members, demoInfoProvider, opponent)`.
+- `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
+- `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
+- `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
+- `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
+- `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
+- `pl.ColorOrErr()` → `pl.Color()`.
+- `common.ConvertSteamIDTxtTo32(s)` → `common.ParseSteamID32(s)`.
+- `SayText.EntIdx` / `SayText2.EntIdx` → `SayText.EntityIndex` / `SayText2.EntityIndex`.
+- `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
+- `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
+- `common.EquipmentIndexMapping`, `KnifeTypeIndexMapping`, `KnifeTypeNames`, `KnifeTypes` (mutable maps) → functions returning a copy, e.g. `common.KnifeTypes()`; custom knives can no longer be registered.
+- `events.BomsiteUnknown` → `events.BombsiteUnknown`.
+- Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
+- Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns `GrenadeEventBase`); the old names stay as deprecated aliases until v7.
+- `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).

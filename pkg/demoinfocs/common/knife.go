@@ -2,16 +2,15 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 )
 
 // KnifeType identifies the concrete knife model of a piece of equipment whose
 // Type is EqKnife. It is KnifeTypeUnknown for all other equipment.
 //
-// As Valve can add new knives over time, the known names and item definition
-// indexes are exposed through the mutable maps KnifeTypes and
-// KnifeTypeIndexMapping so new knives can be registered without upgrading the
-// library.
+// The known names and item definition indexes are available through
+// KnifeTypes() and KnifeTypeIndexMapping().
 type KnifeType int
 
 // All currently known knife types.
@@ -40,12 +39,14 @@ const (
 	KnifeTypeKukri         KnifeType = 21 // weapon_knife_kukri
 )
 
-// KnifeTypes maps the names of knives as they appear in game events and
-// MapEquipment (e.g. "knife_karambit") to their KnifeType.
-//
-// This map is mutable so new knives can be registered without upgrading the
-// library. The "weapon_" prefix, if present, is stripped before lookup.
-var KnifeTypes = map[string]KnifeType{
+// KnifeTypes returns a new copy of the mapping of the names of knives as they appear in game events and
+// MapEquipment (e.g. "knife_karambit") to their KnifeType on every call.
+// The names don't have the "weapon_" prefix, see MapKnifeType().
+func KnifeTypes() map[string]KnifeType {
+	return maps.Clone(knifeTypes)
+}
+
+var knifeTypes = map[string]KnifeType{
 	"knife":                 KnifeTypeDefault,
 	"knife_t":               KnifeTypeDefault,
 	"bayonet":               KnifeTypeBayonet,
@@ -70,13 +71,15 @@ var KnifeTypes = map[string]KnifeType{
 	"knife_kukri":           KnifeTypeKukri,
 }
 
-// KnifeTypeIndexMapping maps m_iItemDefinitionIndex values of knives to their
-// KnifeType.
-//
-// This map is mutable so new knives can be registered without upgrading the
-// library. The novelty knifegg (41) and ghost (80) knives are intentionally
+// KnifeTypeIndexMapping returns a new copy of the mapping of m_iItemDefinitionIndex values of knives to their
+// KnifeType on every call.
+// The novelty knifegg (41) and ghost (80) knives are intentionally
 // not mapped and resolve to KnifeTypeUnknown.
-var KnifeTypeIndexMapping = map[uint64]KnifeType{
+func KnifeTypeIndexMapping() map[uint64]KnifeType {
+	return maps.Clone(knifeTypeIndexMapping)
+}
+
+var knifeTypeIndexMapping = map[uint64]KnifeType{
 	42:  KnifeTypeDefault,
 	59:  KnifeTypeDefault,
 	500: KnifeTypeBayonet,
@@ -101,11 +104,12 @@ var KnifeTypeIndexMapping = map[uint64]KnifeType{
 	526: KnifeTypeKukri,
 }
 
-// KnifeTypeNames contains the display names of all known knife types.
-//
-// This map is mutable so display names can be registered for custom knife
-// types added to KnifeTypes / KnifeTypeIndexMapping.
-var KnifeTypeNames = map[KnifeType]string{
+// KnifeTypeNames returns a new copy of the display names of all known knife types on every call.
+func KnifeTypeNames() map[KnifeType]string {
+	return maps.Clone(knifeTypeNames)
+}
+
+var knifeTypeNames = map[KnifeType]string{
 	KnifeTypeDefault:       "Default Knife",
 	KnifeTypeBayonet:       "Bayonet",
 	KnifeTypeClassic:       "Classic Knife",
@@ -132,7 +136,7 @@ var KnifeTypeNames = map[KnifeType]string{
 // String returns the human readable name of the knife type.
 // E.g. 'Karambit', 'Shadow Daggers', 'Kukri Knife' etc.
 func (k KnifeType) String() string {
-	if name, ok := KnifeTypeNames[k]; ok {
+	if name, ok := knifeTypeNames[k]; ok {
 		return name
 	}
 
@@ -144,5 +148,5 @@ func (k KnifeType) String() string {
 // "weapon_knife_karambit" map to KnifeTypeKarambit.
 // Returns KnifeTypeUnknown for names that don't map to a known knife type.
 func MapKnifeType(eqName string) KnifeType {
-	return KnifeTypes[strings.TrimPrefix(eqName, weaponPrefix)]
+	return knifeTypes[strings.TrimPrefix(eqName, weaponPrefix)]
 }

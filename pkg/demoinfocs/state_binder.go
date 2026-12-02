@@ -7,6 +7,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -44,9 +45,9 @@ func (b *stateBinder) bindGameRules() {
 
 		b.gameState.rules.entity = entity
 
-		roundTime := entity.PropertyValueMust(grPrefix("m_iRoundTime")).Int()
-		hasRescueZone := entity.PropertyValueMust(grPrefix("m_bMapHasRescueZone")).BoolVal()
-		hasBombTarget := entity.PropertyValueMust(grPrefix("m_bMapHasBombTarget")).BoolVal()
+		roundTime := entity.MustPropertyValue(grPrefix("m_iRoundTime")).Int()
+		hasRescueZone := entity.MustPropertyValue(grPrefix("m_bMapHasRescueZone")).Bool()
+		hasBombTarget := entity.MustPropertyValue(grPrefix("m_bMapHasBombTarget")).Bool()
 
 		dispatchRoundStart := func() {
 			b.clearGrenadeProjectiles()
@@ -82,7 +83,7 @@ func (b *stateBinder) bindGameRules() {
 		})
 
 		stOnUpdate(entity.Property(grPrefix("m_bFreezePeriod")), func(val st.PropertyValue) {
-			newIsFreezetime := val.BoolVal()
+			newIsFreezetime := val.Bool()
 			freezetimeEvent := events.RoundFreezetimeChanged{
 				OldIsFreezetime: b.gameState.isFreezetime,
 				NewIsFreezetime: newIsFreezetime,
@@ -114,10 +115,10 @@ func (b *stateBinder) bindGameRules() {
 			}
 		})
 
-		stBindProperty(entity, grPrefix("m_totalRoundsPlayed"), &b.gameState.totalRoundsPlayed, st.ValTypeInt)
+		stBindProperty(entity, grPrefix("m_totalRoundsPlayed"), &b.gameState.totalRoundsPlayed, stbridge.ValTypeInt)
 		stOnUpdate(entity.Property(grPrefix("m_bWarmupPeriod")), func(val st.PropertyValue) {
 			oldIsWarmupPeriod := b.gameState.isWarmupPeriod
-			b.gameState.isWarmupPeriod = val.BoolVal()
+			b.gameState.isWarmupPeriod = val.Bool()
 
 			b.eventDispatcher.Dispatch(events.IsWarmupPeriodChanged{
 				OldIsWarmupPeriod: oldIsWarmupPeriod,
@@ -127,7 +128,7 @@ func (b *stateBinder) bindGameRules() {
 
 		stOnUpdate(entity.Property(grPrefix("m_bHasMatchStarted")), func(val st.PropertyValue) {
 			oldMatchStarted := b.gameState.isMatchStarted
-			newMatchStarted := val.BoolVal()
+			newMatchStarted := val.Bool()
 
 			event := events.MatchStartedChanged{
 				OldIsStarted: oldMatchStarted,
@@ -138,7 +139,7 @@ func (b *stateBinder) bindGameRules() {
 				// First round start event detection, we can't detect it by listening for a m_eRoundWinReason prop update
 				// because there is no update triggered when the first round starts as the prop value is already 0.
 				if newMatchStarted {
-					winRoundReason := events.RoundEndReason(entity.PropertyValueMust(grPrefix("m_eRoundWinReason")).Int())
+					winRoundReason := events.RoundEndReason(entity.MustPropertyValue(grPrefix("m_eRoundWinReason")).Int())
 					if winRoundReason == events.RoundEndReasonStillInProgress {
 						dispatchRoundStart()
 					}

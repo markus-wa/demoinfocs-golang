@@ -159,7 +159,7 @@ func TestEncryptedNetMessage_WrongKeyWarnsAndKeepsParsing(t *testing.T) {
 
 	assert.Empty(t, res.sayText)
 	require.Len(t, res.warns, 1)
-	assert.Equal(t, events.WarnType(events.WarnTypeCantReadEncryptedNetMessage), res.warns[0].Type)
+	assert.Equal(t, events.WarnTypeCantReadEncryptedNetMessage, res.warns[0].Type)
 	assert.NoError(t, res.err, "a wrong key must not abort parsing")
 }
 
@@ -173,7 +173,7 @@ func TestEncryptedNetMessage_MissingKeyWarns(t *testing.T) {
 
 	assert.Empty(t, res.sayText)
 	require.Len(t, res.warns, 1)
-	assert.Equal(t, events.WarnType(events.WarnTypeMissingNetMessageDecryptionKey), res.warns[0].Type)
+	assert.Equal(t, events.WarnTypeMissingNetMessageDecryptionKey, res.warns[0].Type)
 	assert.NoError(t, res.err)
 }
 
@@ -196,7 +196,7 @@ func TestEncryptedNetMessage_MalformedPayloadsWarn(t *testing.T) {
 
 			assert.Empty(t, res.sayText)
 			require.Len(t, res.warns, 1)
-			assert.Equal(t, events.WarnType(events.WarnTypeCantReadEncryptedNetMessage), res.warns[0].Type)
+			assert.Equal(t, events.WarnTypeCantReadEncryptedNetMessage, res.warns[0].Type)
 			assert.NoError(t, res.err)
 		})
 	}

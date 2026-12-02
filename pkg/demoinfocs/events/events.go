@@ -194,15 +194,20 @@ type WeaponReload struct {
 	Player *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 }
 
-// GrenadeEventIf is the interface for all GrenadeEvents (except GrenadeProjectile* events).
+// GrenadeEvent is the interface for all grenade events (except GrenadeProjectile* events).
 // Used to catch the different events with the same handler.
-type GrenadeEventIf interface {
-	Base() GrenadeEvent
+type GrenadeEvent interface {
+	Base() GrenadeEventBase
 }
 
-// GrenadeEvent contains the common attributes of nade events. Dont register
-// handlers on this tho, you want GrenadeEventIf for that
-type GrenadeEvent struct {
+// GrenadeEventIf is the old name of GrenadeEvent.
+//
+// Deprecated: use GrenadeEvent. GrenadeEventIf will be removed in v7.
+type GrenadeEventIf = GrenadeEvent
+
+// GrenadeEventBase contains the common attributes of nade events. Dont register
+// handlers on this tho, you want GrenadeEvent for that
+type GrenadeEventBase struct {
 	// GrenadeType is the type of grenade the event is about.
 	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type() to tell molotovs and incendiaries apart.
 	GrenadeType common.EquipmentType
@@ -234,39 +239,39 @@ type GrenadeEvent struct {
 	GrenadeEntityID int
 }
 
-// Base returns the GrenadeEvent itself, used for catching all events with GrenadeEventIf.
-func (ne GrenadeEvent) Base() GrenadeEvent {
+// Base returns the GrenadeEventBase itself, used for catching all events with GrenadeEvent.
+func (ne GrenadeEventBase) Base() GrenadeEventBase {
 	return ne
 }
 
 // HeExplode signals the explosion of a HE.
 type HeExplode struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // FlashExplode signals the explosion of a Flash.
 type FlashExplode struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // DecoyStart signals the start of a decoy.
 type DecoyStart struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // DecoyExpired signals the end of a decoy.
 type DecoyExpired struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // SmokeStart signals the start of a smoke (pop).
 type SmokeStart struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // SmokeExpired signals that a smoke as completely faded away.
 type SmokeExpired struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // FireGrenadeStart signals the start of a molly/incendiary.
@@ -274,7 +279,7 @@ type SmokeExpired struct {
 // The game-event doesn't contain the thrower, Thrower and Grenade are taken from Projectile if it's known.
 // May not be triggered with Source 2 demos and contain missing/incorrect data, it's recommended to use InfernoStart instead.
 type FireGrenadeStart struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // FireGrenadeExpired signals that all fires of a molly/incendiary have extinguished.
@@ -282,7 +287,7 @@ type FireGrenadeStart struct {
 // The game-event doesn't contain the thrower, Thrower and Grenade are taken from Projectile if it's known.
 // May not be triggered with Source 2 demos and contain missing/incorrect data, it's recommended to use InfernoExpired instead.
 type FireGrenadeExpired struct {
-	GrenadeEvent
+	GrenadeEventBase
 }
 
 // GrenadeProjectileBounce signals that a nade has just bounced off a wall/floor/ceiling or object.
@@ -328,10 +333,15 @@ func (e PlayerFlashed) FlashDuration() time.Duration {
 	return e.Player.FlashDurationTime()
 }
 
-// BombEventIf is the interface for all the bomb events. Like GrenadeEventIf for GrenadeEvents.
-type BombEventIf interface {
-	implementsBombEventIf()
+// BombEvent is the interface for all the bomb events. Like GrenadeEvent for grenade events.
+type BombEvent interface {
+	implementsBombEvent()
 }
+
+// BombEventIf is the old name of BombEvent.
+//
+// Deprecated: use BombEvent. BombEventIf will be removed in v7.
+type BombEventIf = BombEvent
 
 type Bombsite rune
 
@@ -340,24 +350,21 @@ const (
 	BombsiteUnknown Bombsite = 0
 	BombsiteA       Bombsite = 'A'
 	BombsiteB       Bombsite = 'B'
-
-	// Deprecated: use BombsiteUnknown.
-	BomsiteUnknown = BombsiteUnknown
 )
 
-// BombEvent contains the common attributes of bomb events. Dont register
-// handlers on this tho, you want BombEventIf for that.
-type BombEvent struct {
+// BombEventBase contains the common attributes of bomb events. Dont register
+// handlers on this tho, you want BombEvent for that.
+type BombEventBase struct {
 	Player *common.Player // Can be nil with POV demos
 	Site   Bombsite
 }
 
-// Make BombEvent implement BombEventIf
-func (BombEvent) implementsBombEventIf() {}
+// Make BombEventBase implement BombEvent
+func (BombEventBase) implementsBombEvent() {}
 
 // BombPlantBegin signals the start of a plant.
 type BombPlantBegin struct {
-	BombEvent
+	BombEventBase
 }
 
 // BombPlantAborted signals the abortion of a plant.
@@ -365,21 +372,21 @@ type BombPlantAborted struct {
 	Player *common.Player
 }
 
-func (BombPlantAborted) implementsBombEventIf() {}
+func (BombPlantAborted) implementsBombEvent() {}
 
 // BombPlanted signals that the bomb has been planted.
 type BombPlanted struct {
-	BombEvent
+	BombEventBase
 }
 
 // BombDefused signals that the bomb has been defused.
 type BombDefused struct {
-	BombEvent
+	BombEventBase
 }
 
 // BombExplode signals that the bomb has exploded.
 type BombExplode struct {
-	BombEvent
+	BombEventBase
 }
 
 // BombDefuseStart signals the start of defusing.
@@ -389,14 +396,14 @@ type BombDefuseStart struct {
 	Site   Bombsite // The bomb site being defused. Same value as the preceding BombPlanted / following BombDefused.
 }
 
-func (BombDefuseStart) implementsBombEventIf() {}
+func (BombDefuseStart) implementsBombEvent() {}
 
 // BombDefuseAborted signals that the defuser aborted the action.
 type BombDefuseAborted struct {
 	Player *common.Player
 }
 
-func (BombDefuseAborted) implementsBombEventIf() {}
+func (BombDefuseAborted) implementsBombEvent() {}
 
 // BombDropped signals that the bomb (C4) has been dropped onto the ground.
 // Not fired if it has been dropped to another player (see BombPickup for this).
@@ -537,13 +544,13 @@ type StringTablePlayerUpdateApplied struct {
 
 // SayText signals a chat message. It contains the raw
 // network message data for admin / console messages.
-// EntIdx will probably always be 0
+// EntityIndex will probably always be 0
 // See ChatMessage and SayText2 for player chat messages.
 type SayText struct {
-	EntIdx    int // Not sure what this is, doesn't seem to be the entity-ID
-	Text      string
-	IsChat    bool // Not sure, from the net-message
-	IsChatAll bool // Seems to always be false, team chat might not be recorded
+	EntityIndex int // Not sure what this is, doesn't seem to be the entity-ID
+	Text        string
+	IsChat      bool // Not sure, from the net-message
+	IsChatAll   bool // Seems to always be false, team chat might not be recorded
 }
 
 // SayText2 signals a chat message. It just contains the raw network message.
@@ -551,11 +558,11 @@ type SayText struct {
 // Team chat is generally not recorded so IsChatAll will probably always be false.
 // See SayText for admin / console messages.
 type SayText2 struct {
-	EntIdx    int      // Not sure what this is, doesn't seem to be the entity-ID
-	MsgName   string   // The message type, e.g. Cstrike_Chat_All for global chat
-	Params    []string // The message's parameters, for Cstrike_Chat_All parameter 1 is the player and 2 the message for example
-	IsChat    bool     // Not sure, from the net-message
-	IsChatAll bool     // Seems to always be false, team chat might not be recorded
+	EntityIndex int      // Not sure what this is, doesn't seem to be the entity-ID
+	MsgName     string   // The message type, e.g. Cstrike_Chat_All for global chat
+	Params      []string // The message's parameters, for Cstrike_Chat_All parameter 1 is the player and 2 the message for example
+	IsChat      bool     // Not sure, from the net-message
+	IsChatAll   bool     // Seems to always be false, team chat might not be recorded
 }
 
 // TickRateInfoAvailable signals that the tick-rate information has been received via CSVCMsg_ServerInfo.
@@ -668,11 +675,11 @@ type StringTableCreated struct {
 type WarnType int
 
 const (
-	WarnTypeUndefined                  = iota
-	WarnTypeBombsiteUnknown            // may occur on de_grind for bombsite B as the bounding box of the bombsite is wrong
-	WarnTypeTeamSwapPlayerNil          // TODO: figure out why this happens
-	WarnTypeGameEventBeforeDescriptors // may occur in POV demos
-	WarnUnknownDemoCommandMessageType  // occur when we have an unknown EDemoCommands message type, the protobuf messages probably need to be updated
+	WarnTypeUndefined                     WarnType = iota
+	WarnTypeBombsiteUnknown                        // may occur on de_grind for bombsite B as the bounding box of the bombsite is wrong
+	WarnTypeTeamSwapPlayerNil                      // TODO: figure out why this happens
+	WarnTypeGameEventBeforeDescriptors             // may occur in POV demos
+	WarnTypeUnknownDemoCommandMessageType          // occurs when a demo-command message type is unknown (the protobuf messages probably need to be updated) - contact a maintainer
 	WarnTypeUnknownEquipmentIndex
 	WarnTypeMissingItemDefinitionIndex
 	WarnTypeStringTableParsingFailure // Should happen only with CS2 POV demos
@@ -716,9 +723,6 @@ const (
 	WarnTypeBrokenFullPacket
 )
 
-// WarnTypeUnknownDemoCommandMessageType occurs when a demo-command message type is unknown - contact a maintainer.
-const WarnTypeUnknownDemoCommandMessageType = WarnUnknownDemoCommandMessageType
-
 // ParserWarn signals that a non-fatal problem occurred during parsing.
 type ParserWarn struct {
 	Message string
@@ -739,7 +743,7 @@ type GenericGameEvent struct {
 type InfernoStart struct {
 	Inferno *common.Inferno
 	// Projectile is the molotov / incendiary projectile the inferno was spawned from.
-	// May be nil, see GrenadeEvent.Projectile.
+	// May be nil, see GrenadeEventBase.Projectile.
 	Projectile *common.GrenadeProjectile
 }
 
@@ -764,7 +768,7 @@ type InfernoFireOut struct {
 type InfernoExpired struct {
 	Inferno *common.Inferno
 	// Projectile is the molotov / incendiary projectile the inferno was spawned from.
-	// May be nil, see GrenadeEvent.Projectile.
+	// May be nil, see GrenadeEventBase.Projectile.
 	Projectile *common.GrenadeProjectile
 }
 

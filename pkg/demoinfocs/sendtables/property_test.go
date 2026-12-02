@@ -7,6 +7,8 @@ import (
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 )
 
 // A held *Property follows the entity's updates, and Entity.Property() hands out the same handle again.
@@ -32,7 +34,7 @@ func TestPropertyValueHeld(t *testing.T) {
 	assert.Equal(t, float32(2), y.Value().Any)
 
 	assert.Same(t, hp, e.Property("m_iHealth"))
-	assert.Equal(t, hp.Value(), e.PropertyValueMust("m_iHealth"))
+	assert.Equal(t, hp.Value(), e.MustPropertyValue("m_iHealth"))
 }
 
 // assertHeldReadsLikeLookup asserts that the held property p reads want, which is what a lookup of its
@@ -181,7 +183,7 @@ func BenchmarkPropertyValue(b *testing.B) {
 	}
 }
 
-// bind converts the property value to each PropertyValueType's Go type.
+// bind converts the property value to each value type's Go type.
 func TestBind(t *testing.T) {
 	t.Parallel()
 
@@ -197,12 +199,12 @@ func TestBind(t *testing.T) {
 		vec r3.Vector
 	)
 
-	e.bindProperty("m_int", &i, ValTypeInt)
-	e.bindProperty("m_bool", &b, ValTypeBoolInt)
-	e.bindProperty("m_float", &f, ValTypeFloat32)
-	e.bindProperty("m_float", &f64, ValTypeFloat64)
-	e.bindProperty("m_string", &s, ValTypeString)
-	e.bindProperty("m_vec", &vec, ValTypeVector)
+	e.bindProperty("m_int", &i, stbridge.ValTypeInt)
+	e.bindProperty("m_bool", &b, stbridge.ValTypeBoolInt)
+	e.bindProperty("m_float", &f, stbridge.ValTypeFloat32)
+	e.bindProperty("m_float", &f64, stbridge.ValTypeFloat64)
+	e.bindProperty("m_string", &s, stbridge.ValTypeString)
+	e.bindProperty("m_vec", &vec, stbridge.ValTypeVector)
 
 	syntheticSet(e, nil, names, []any{int32(5), true, float32(2.5), "x", [3]float32{1, 2, 3}}, true, false)
 

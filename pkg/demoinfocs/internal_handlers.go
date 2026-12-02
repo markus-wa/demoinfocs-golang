@@ -33,7 +33,7 @@ func stOnEntityCreated(class *st.ServerClass, h st.EntityCreatedHandler) {
 }
 
 // stBindProperty binds the entity's property prop to the pointer variable, for the parser's own bindings.
-func stBindProperty(entity *st.Entity, prop string, variable any, t st.PropertyValueType) {
+func stBindProperty(entity *st.Entity, prop string, variable any, t stbridge.PropertyValueType) {
 	stbridge.BindProperty(entity, prop, variable, t)
 }
 

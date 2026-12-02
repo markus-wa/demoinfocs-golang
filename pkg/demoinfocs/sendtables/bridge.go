@@ -11,8 +11,8 @@ func init() {
 	stbridge.OnEntityCreated = func(class, handler any) {
 		class.(*ServerClass).onEntityCreated(handler.(EntityCreatedHandler))
 	}
-	stbridge.BindProperty = func(entity any, prop string, variable, t any) {
-		entity.(*Entity).bindProperty(prop, variable, t.(PropertyValueType))
+	stbridge.BindProperty = func(entity any, prop string, variable any, t stbridge.PropertyValueType) {
+		entity.(*Entity).bindProperty(prop, variable, t)
 	}
 	stbridge.OnDestroy = func(entity any, delegate func()) {
 		entity.(*Entity).addOnDestroy(delegate)

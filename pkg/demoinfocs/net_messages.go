@@ -61,10 +61,10 @@ func (p *Parser) handleMessageSayText(msg *msg.CUserMessageSayText) {
 	}
 
 	p.eventDispatcher.Dispatch(events.SayText{
-		EntIdx:    int(msg.GetPlayerindex()),
-		IsChat:    msg.GetChat(),
-		IsChatAll: false,
-		Text:      msg.GetText(),
+		EntityIndex: int(msg.GetPlayerindex()),
+		IsChat:      msg.GetChat(),
+		IsChatAll:   false,
+		Text:        msg.GetText(),
 	})
 }
 
@@ -74,11 +74,11 @@ func (p *Parser) handleMessageSayText2(msg *msg.CUserMessageSayText2) {
 	}
 
 	p.eventDispatcher.Dispatch(events.SayText2{
-		EntIdx:    int(msg.GetEntityindex()),
-		IsChat:    msg.GetChat(),
-		IsChatAll: false,
-		MsgName:   msg.GetMessagename(),
-		Params:    []string{msg.GetParam1(), msg.GetParam2(), msg.GetParam3(), msg.GetParam4()},
+		EntityIndex: int(msg.GetEntityindex()),
+		IsChat:      msg.GetChat(),
+		IsChatAll:   false,
+		MsgName:     msg.GetMessagename(),
+		Params:      []string{msg.GetParam1(), msg.GetParam2(), msg.GetParam3(), msg.GetParam4()},
 	})
 
 	switch msg.GetMessagename() {

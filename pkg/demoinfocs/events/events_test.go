@@ -24,14 +24,14 @@ func TestPlayerFlashed_FlashDuration(t *testing.T) {
 }
 
 func TestGrenadeEvent_Base(t *testing.T) {
-	base := GrenadeEvent{GrenadeEntityID: 1}
+	base := GrenadeEventBase{GrenadeEntityID: 1}
 	flashEvent := FlashExplode{base}
 
 	assert.Equal(t, base, flashEvent.Base())
 }
 
 func TestBombEvents(t *testing.T) {
-	events := []BombEventIf{
+	events := []BombEvent{
 		BombDefuseStart{},
 		BombDefuseAborted{},
 		BombDefused{},
@@ -41,7 +41,7 @@ func TestBombEvents(t *testing.T) {
 	}
 
 	for _, e := range events {
-		e.implementsBombEventIf()
+		e.implementsBombEvent()
 	}
 }
 

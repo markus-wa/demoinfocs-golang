@@ -67,7 +67,7 @@ func TestEquipmentElement_Name(t *testing.T) {
 	assert.Equal(t, "Dual Berettas", EqDualBerettas.String(), "EqDualBerettas should be named correctly")
 	assert.Equal(t, "Medi-Shot", EqHealthShot.String())
 
-	for index, eq := range EquipmentIndexMapping {
+	for index, eq := range equipmentIndexMapping {
 		assert.NotEmpty(t, eq.String(), "item definition index %d (%d) has no name", index, eq)
 	}
 }

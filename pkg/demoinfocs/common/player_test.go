@@ -1110,7 +1110,7 @@ func TestPlayer_Score(t *testing.T) {
 func TestPlayer_Color(t *testing.T) {
 	pl := playerWithProperty("m_iCompTeammateColor", st.PropertyValue{Any: int32(Yellow)})
 
-	color, err := pl.ColorOrErr()
+	color, err := pl.Color()
 	assert.NoError(t, err)
 	assert.Equal(t, Yellow, color)
 
@@ -1119,7 +1119,7 @@ func TestPlayer_Color(t *testing.T) {
 		demoInfoProvider: demoInfoProviderMock{},
 	}
 
-	_, err = pl.ColorOrErr()
+	_, err = pl.Color()
 	assert.ErrorIs(t, ErrDataNotAvailable, err)
 }
 

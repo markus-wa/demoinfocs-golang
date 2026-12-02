@@ -17,9 +17,9 @@ func TestNewEntity_Properties(t *testing.T) {
 	assert.Equal(t, 7, e.ID())
 	assert.Equal(t, 0, e.SerialNum())
 
-	assert.Equal(t, 100, e.PropertyValueMust("m_iHealth").Int())
+	assert.Equal(t, 100, e.MustPropertyValue("m_iHealth").Int())
 	assert.Equal(t, uint64(3), e.Property("m_pWeaponServices.m_hActiveWeapon").Value().Handle())
-	assert.Equal(t, int32(100), e.PropertyValueMust("m_iHealth").Any)
+	assert.Equal(t, int32(100), e.MustPropertyValue("m_iHealth").Any)
 
 	v, ok := e.PropertyValue("m_unset")
 	assert.True(t, ok)
@@ -30,7 +30,7 @@ func TestNewEntity_Properties(t *testing.T) {
 
 	_, ok = e.PropertyValue("m_missing")
 	assert.False(t, ok)
-	assert.Panics(t, func() { e.PropertyValueMust("m_missing") })
+	assert.Panics(t, func() { e.MustPropertyValue("m_missing") })
 
 	props := e.Properties()
 	names := make([]string, 0, len(props))
@@ -49,7 +49,7 @@ func TestNewEntity_Properties(t *testing.T) {
 func TestNewEntity_PropertyValueIsUnwrapped(t *testing.T) {
 	e := stfake.NewEntity(1, stfake.P("m_x", st.PropertyValue{Any: float32(1.5)}))
 
-	assert.Equal(t, float32(1.5), e.PropertyValueMust("m_x").Float())
+	assert.Equal(t, float32(1.5), e.MustPropertyValue("m_x").Float())
 }
 
 func TestNewEntity_DuplicatePropPanics(t *testing.T) {
@@ -97,7 +97,7 @@ func TestSet_Silent(t *testing.T) {
 	stfake.Set(e, stfake.P("m_x", int32(2)))
 
 	assert.Zero(t, fired)
-	assert.Equal(t, 2, e.PropertyValueMust("m_x").Int())
+	assert.Equal(t, 2, e.MustPropertyValue("m_x").Int())
 }
 
 func TestSet_UndeclaredPanics(t *testing.T) {
@@ -120,7 +120,7 @@ func TestUpdate_FieldOrderThenFinished(t *testing.T) {
 
 	// m_b's handler sees m_a's new value but not yet m_c's
 	e.Property("m_b").OnUpdate(func(st.PropertyValue) {
-		log = append(log, "m_b sees a="+e.PropertyValueMust("m_a").String()+" c="+e.PropertyValueMust("m_c").String())
+		log = append(log, "m_b sees a="+e.MustPropertyValue("m_a").String()+" c="+e.MustPropertyValue("m_c").String())
 	})
 
 	e.OnUpdateFinished(func() {
@@ -171,7 +171,7 @@ func TestCreate_Order(t *testing.T) {
 
 		assert.Equal(t, "CBar", e.ServerClass().Name())
 		assert.Equal(t, sc.ID(), e.ServerClass().ID())
-		assert.Equal(t, 2, e.PropertyValueMust("m_b").Int(), "values are set before the created-handlers fire")
+		assert.Equal(t, 2, e.MustPropertyValue("m_b").Int(), "values are set before the created-handlers fire")
 
 		e.Property("m_b").OnUpdate(func(v st.PropertyValue) { log = append(log, "m_b="+v.String()) })
 		e.Property("m_a").OnUpdate(func(v st.PropertyValue) { log = append(log, "m_a="+v.String()) })
@@ -287,7 +287,7 @@ func TestWithoutParser_AllFuncs(t *testing.T) {
 	stfake.UpdateUnfinished(e, stfake.P("m_a", int32(4)))
 	stfake.Destroy(e)
 
-	assert.Equal(t, 4, e.PropertyValueMust("m_a").Int())
+	assert.Equal(t, 4, e.MustPropertyValue("m_a").Int())
 	assert.Equal(t, 2, destroyed)
 }
 

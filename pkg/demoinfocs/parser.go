@@ -27,7 +27,7 @@ import (
 
 // header contains information from a demo's header.
 type header struct {
-	Filestamp       string        // aka. File-type, must be HL2DEMO
+	Filestamp       string        // aka. File-type
 	NetworkProtocol int           // Not sure what this is for
 	ServerName      string        // Server's 'hostname' config value
 	ClientName      string        // Usually 'GOTV Demo'
@@ -268,7 +268,7 @@ func (p *Parser) FrameCount() int {
 On registers a handler for game events of type E and returns a function that removes it again.
 
 Events are delivered by value: E is an event type from package events (e.g. events.Kill),
-an interface that event types implement (e.g. events.BombEventIf) or any for all events.
+an interface that event types implement (e.g. events.BombEvent) or any for all events.
 On panics if E is a pointer type, since such a handler would never be called.
 
 Example:
@@ -596,7 +596,7 @@ func (p demoInfoProvider) RecordingPlayerSlot() int {
 }
 
 func (p demoInfoProvider) FindPlayerByHandle(handle uint64) *common.Player {
-	return p.parser.gameState.Participants().FindByHandle64(handle)
+	return p.parser.gameState.Participants().FindByControllerHandle(handle)
 }
 
 func (p demoInfoProvider) FindPlayerByPawnHandle(handle uint64) *common.Player {

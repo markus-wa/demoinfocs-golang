@@ -403,14 +403,14 @@ func TestPrecedence_CancelCauseOverDecodeError(t *testing.T) {
 	assert.NotErrorIs(t, err, demoinfocs.ErrDecodeFailed)
 }
 
-// panicInLibraryCode makes library code panic: PropertyValue.UInt64() on an int32 property fails its type assertion.
+// panicInLibraryCode makes library code panic: PropertyValue.Uint64() on an int32 property fails its type assertion.
 // It's not inlined so that its frame shows up in the stack trace TestHandlerPanic_InLibraryCode asserts on.
 //
 //go:noinline
 func panicInLibraryCode(p *demoinfocs.Parser) {
 	for _, e := range p.GameState().Entities() {
 		if v, ok := e.PropertyValue("m_iHealth"); ok {
-			v.UInt64() // m_iHealth is an int32: the type assertion in the library panics
+			v.Uint64() // m_iHealth is an int32: the type assertion in the library panics
 		}
 	}
 }
@@ -434,10 +434,10 @@ func TestHandlerPanic_InLibraryCode(t *testing.T) {
 	assert.NoError(t, p.Close())
 }
 
-// lookUpMissingProperty calls PropertyValueMust() for a property that doesn't exist.
+// lookUpMissingProperty calls MustPropertyValue() for a property that doesn't exist.
 func lookUpMissingProperty(p *demoinfocs.Parser) {
 	for _, e := range p.GameState().Entities() {
-		e.PropertyValueMust("m_doesNotExist")
+		e.MustPropertyValue("m_doesNotExist")
 	}
 }
 
@@ -461,7 +461,7 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 		if assert.ErrorAs(t, err, &de) {
 			assert.Positive(t, de.Frame)
 			assert.Contains(t, string(de.Stack), "TestPropertyNotFoundInHandler.func")
-			assert.Contains(t, string(de.Stack), "PropertyValueMust")
+			assert.Contains(t, string(de.Stack), "MustPropertyValue")
 		}
 	}
 
@@ -497,7 +497,7 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 
 			p.On(func(events.DataTablesParsed) {
 				p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(func(e *st.Entity) {
-					e.PropertyValueMust("m_doesNotExist")
+					e.MustPropertyValue("m_doesNotExist")
 				})
 			})
 

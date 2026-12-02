@@ -169,7 +169,7 @@ func (gt *thrownGrenadeTest) throwFrom(t *testing.T, projectileID, pawnID int, i
 
 	wep := gt.p.gameState.grenadeProjectiles[projectileID].WeaponInstance()
 	require.NotNil(t, wep)
-	assert.True(t, isSameGrenadeType(common.EquipmentIndexMapping[item], wep.Type()), "type %v", wep.Type())
+	assert.True(t, isSameGrenadeType(equipmentIndexMapping[item], wep.Type()), "type %v", wep.Type())
 
 	return wep
 }
