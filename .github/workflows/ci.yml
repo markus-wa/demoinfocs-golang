@@ -102,8 +102,11 @@ jobs:
         uses: actions/cache@v4
         id: demos-cache
         with:
-          path: cs-demo-analyzer/cs-demos
-          key: demos-${{ hashFiles('cs-demo-analyzer/demos.txt') }}
+          # download-demos.sh also fetches the map geometry CSDA's tests need
+          path: |
+            cs-demo-analyzer/cs-demos
+            cs-demo-analyzer/cs2-map-geometry
+          key: demos-v2-${{ hashFiles('cs-demo-analyzer/demos.txt') }}
 
       - name: Download demos
         if: steps.demos-cache.outputs.cache-hit != 'true'
