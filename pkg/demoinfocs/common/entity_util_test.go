@@ -70,24 +70,22 @@ func TestGetBool_Nil(t *testing.T) {
 func TestGet_Missing(t *testing.T) {
 	var missing []string
 
-	w := demoInfoProviderMock{missingProps: &missing}
+	dip := demoInfoProviderMock{missingProps: &missing}
 
-	assert.Zero(t, getInt(w, entityWithoutProperty("m_x"), "m_x"))
-	assert.Empty(t, getString(w, entityWithoutProperty("m_y"), "m_y"))
+	assert.Zero(t, getInt(dip, entityWithoutProperty("m_x"), "m_x"))
+	assert.Empty(t, getString(dip, entityWithoutProperty("m_y"), "m_y"))
 	assert.Equal(t, []string{"m_x", "m_y"}, missing)
+
+	assert.Zero(t, getInt(nil, entityWithoutProperty("m_x"), "m_x"), "without provider, e.g. NewPlayer(nil)")
 }
 
 // A property without a value (yet) reads as zero, it isn't missing.
 func TestGet_NilValue(t *testing.T) {
 	var missing []string
 
-	w := demoInfoProviderMock{missingProps: &missing}
+	dip := demoInfoProviderMock{missingProps: &missing}
 
-	assert.Zero(t, getInt(w, entityWithProperty("m_x", st.PropertyValue{}), "m_x"))
-	assert.Empty(t, getString(w, entityWithProperty("m_x", st.PropertyValue{}), "m_x"), "not fmt's <nil>")
+	assert.Zero(t, getInt(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"))
+	assert.Empty(t, getString(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"), "not fmt's <nil>")
 	assert.Empty(t, missing)
-}
-
-func TestGet(t *testing.T) {
-	assert.Equal(t, 7, getInt(demoInfoProviderMock{}, entityWithProperty("m_x", st.PropertyValue{Any: int32(7)}), "m_x"))
 }

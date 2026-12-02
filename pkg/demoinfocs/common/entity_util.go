@@ -6,10 +6,10 @@ import (
 )
 
 // get returns as(value) of the entity's property, the zero value if the entity is nil, the property has no value
-// or the entity doesn't have it. A missing property is reported to w, it may have been renamed in a game update
-// or be newer than the demo.
+// or the entity doesn't have it. A missing property is reported to dip (if set), it may have been renamed in a
+// game update or be newer than the demo.
 // Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
-func get[T any](w demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
 	var zero T
 
 	if entity == nil {
@@ -18,7 +18,9 @@ func get[T any](w demoInfoProvider, entity *st.Entity, propName string, as func(
 
 	value, ok := entity.PropertyValue(propName)
 	if !ok {
-		w.PropertyMissing(entity, propName)
+		if dip != nil { // e.g. NewPlayer(nil)
+			dip.PropertyMissing(entity, propName)
+		}
 
 		return zero
 	}
@@ -30,16 +32,16 @@ func get[T any](w demoInfoProvider, entity *st.Entity, propName string, as func(
 	return as(value)
 }
 
-func getInt(w demoInfoProvider, entity *st.Entity, propName string) int {
-	return get(w, entity, propName, st.PropertyValue.Int)
+func getInt(dip demoInfoProvider, entity *st.Entity, propName string) int {
+	return get(dip, entity, propName, st.PropertyValue.Int)
 }
 
-func getUint64(w demoInfoProvider, entity *st.Entity, propName string) uint64 {
-	return get(w, entity, propName, st.PropertyValue.Uint64)
+func getUint64(dip demoInfoProvider, entity *st.Entity, propName string) uint64 {
+	return get(dip, entity, propName, st.PropertyValue.Uint64)
 }
 
-func getFloat(w demoInfoProvider, entity *st.Entity, propName string) float32 {
-	return get(w, entity, propName, st.PropertyValue.Float)
+func getFloat(dip demoInfoProvider, entity *st.Entity, propName string) float32 {
+	return get(dip, entity, propName, st.PropertyValue.Float)
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
@@ -60,12 +62,12 @@ func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
 	return floatVal, true
 }
 
-func getString(w demoInfoProvider, entity *st.Entity, propName string) string {
-	return get(w, entity, propName, st.PropertyValue.String)
+func getString(dip demoInfoProvider, entity *st.Entity, propName string) string {
+	return get(dip, entity, propName, st.PropertyValue.String)
 }
 
-func getBool(w demoInfoProvider, entity *st.Entity, propName string) bool {
-	return get(w, entity, propName, st.PropertyValue.Bool)
+func getBool(dip demoInfoProvider, entity *st.Entity, propName string) bool {
+	return get(dip, entity, propName, st.PropertyValue.Bool)
 }
 
 // getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).

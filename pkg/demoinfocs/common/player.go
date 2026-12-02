@@ -549,9 +549,9 @@ func (p *Player) ControlledBot() *Player {
 		return nil
 	}
 
-	controllerHandler := p.state.Entity.Property("m_hOriginalControllerOfCurrentPawn").Value().Uint64()
+	controllerHandle := getUint64(p.demoInfoProvider, p.state.Entity, "m_hOriginalControllerOfCurrentPawn")
 
-	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandler)
+	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandle)
 }
 
 // Health returns the player's health points, normally 0-100.
@@ -601,17 +601,7 @@ func (p *Player) Money() int {
 
 // EquipmentValueCurrent returns the current value of equipment in the player's inventory.
 func (p *Player) EquipmentValueCurrent() int {
-	pawnEntity := p.PlayerPawnEntity()
-	if pawnEntity == nil {
-		return 0
-	}
-
-	equipmentValue, exists := pawnEntity.PropertyValue("m_unCurrentEquipmentValue")
-	if !exists {
-		return 0
-	}
-
-	return int(equipmentValue.Uint64()) //#nosec G115
+	return int(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_unCurrentEquipmentValue")) //#nosec G115
 }
 
 // EquipmentValueRoundStart returns the value of equipment in the player's inventory at the time of the round start.
@@ -1107,6 +1097,7 @@ type demoInfoProvider interface {
 	TeamState(team Team) *TeamState
 	// PropertyMissing is called when a getter reads a property the entity doesn't have, the getter returns
 	// the zero value. The parser dispatches a ParserWarn once per server-class and property.
+	// Like the getters' entity reads, it's not safe for concurrent use with parsing or other getters.
 	PropertyMissing(entity *st.Entity, name string)
 }
 
