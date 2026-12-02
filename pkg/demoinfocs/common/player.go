@@ -162,14 +162,17 @@ func (p *Player) IsUnknown() bool {
 }
 
 // IsConnected returns true if the player controller's m_iConnected says the player is connected.
-// It's false once the controller is destroyed.
+// It's false once the controller is destroyed, and while the controller has no m_iConnected value.
 func (p *Player) IsConnected() bool {
 	ctl := p.state.Entity
 	if ctl == nil || p.demoInfoProvider.FindEntityByID(ctl.ID()) != ctl {
 		return false
 	}
 
-	return ctl.PropertyValueMust("m_iConnected").UInt32() == 0
+	v, ok := ctl.PropertyValue("m_iConnected")
+	connected, _ := v.Any.(uint32)
+
+	return ok && v.Any != nil && connected == 0
 }
 
 // Team returns the player's team (the player controller's m_iTeamNum),

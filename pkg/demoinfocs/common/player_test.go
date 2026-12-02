@@ -113,6 +113,12 @@ func TestPlayer_IsConnected(t *testing.T) {
 	assert.False(t, destroyed.IsConnected(), "controller destroyed")
 
 	assert.False(t, NewPlayer(demoInfoProviderMock{}).IsConnected(), "no controller")
+
+	noProp := stfake.NewEntity(id)
+	assert.False(t, (&Player{
+		state:            commonbridge.PlayerState{Entity: noProp, EntityID: id},
+		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: noProp}},
+	}).IsConnected(), "controller without m_iConnected")
 }
 
 func TestPlayer_IsDefusing(t *testing.T) {
