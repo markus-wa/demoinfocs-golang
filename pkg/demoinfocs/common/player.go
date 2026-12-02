@@ -166,7 +166,7 @@ func (p *Player) ActiveWeaponID() int {
 		return 0
 	}
 
-	return int(handle & constants.EntityHandleIndexMaskSource2)
+	return int(handle & constants.EntityHandleIndexMaskSource2) //nolint:gosec // masked to 14 bits
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player.
