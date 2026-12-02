@@ -34,7 +34,7 @@ func newFakeController(p *Parser, id int, steamID uint64, name string) *st.Entit
 		props = append(props, stfake.P(prop, values[prop]))
 	}
 
-	// no pawn, see playerWithPawn
+	// no pawn, see newTestPawn
 	props = append(props,
 		stfake.P("m_hPawn", uint64(constants.InvalidEntityHandleSource2)),
 		stfake.P("m_hPlayerPawn", uint64(constants.InvalidEntityHandleSource2)),

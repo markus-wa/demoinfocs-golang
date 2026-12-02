@@ -1,13 +1,10 @@
 package demoinfocs_test
 
 import (
-	"errors"
-	"os"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
@@ -23,14 +20,7 @@ func TestBotTakeOver_Weapons(t *testing.T) {
 		t.Skip("skipping test")
 	}
 
-	// shortcut: skipped until bot_takeover.dem (5eplay nuke, 14 take-overs) is in the s2.7z archive of cs-demos
-	f, err := os.Open(demSetPathS2 + "/bot_takeover.dem")
-	if errors.Is(err, os.ErrNotExist) {
-		t.Skip("test demo missing")
-	}
-
-	require.NoError(t, err)
-
+	f := openFile(t, s2BotTakeOverDemPath)
 	defer mustClose(t, f)
 
 	p := demoinfocs.NewParser(f)
@@ -79,6 +69,10 @@ func TestBotTakeOver_Weapons(t *testing.T) {
 			}
 
 			checked["frame"]++
+
+			if bot.IsAlive() {
+				assert.NotEmpty(t, h.Weapons(), "%s controls the bot %s", h, bot)
+			}
 
 			assert.Equal(t, bot.Weapons(), h.Weapons(), "%s and the bot %s it controls", h, bot)
 			assert.Same(t, bot.ActiveWeapon(), h.ActiveWeapon(), "%s and the bot %s it controls", h, bot)
