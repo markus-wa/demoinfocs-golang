@@ -1,5 +1,5 @@
 // Package commonbridge gives package demoinfocs write access to the parser state that package common keeps in
-// unexported fields, e.g. of a Player.
+// unexported fields, e.g. of a Player, and read access to unexported lookups, e.g. a Player's active weapon ID.
 //
 // Package common sets the hooks in its init(). They take any because package common imports this package,
 // so this package can't import it back.
@@ -65,6 +65,9 @@ type BombState struct {
 
 // Bomb returns the parser state of b, a *common.Bomb.
 var Bomb func(b any) *BombState
+
+// ActiveWeaponID returns the entity ID of the active weapon of p, a *common.Player, 0 if it has none.
+var ActiveWeaponID func(p any) int
 
 // SetTeamStateEntity sets the CCSTeam entity of ts, a *common.TeamState.
 var SetTeamStateEntity func(ts any, entity *st.Entity)

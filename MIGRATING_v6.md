@@ -79,6 +79,7 @@ One line per breaking change, old → new.
 - `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`.
 - `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
 - `pl.IsConnected` → `pl.IsConnected()`.
+- `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
