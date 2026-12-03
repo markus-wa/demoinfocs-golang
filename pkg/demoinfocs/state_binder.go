@@ -30,7 +30,7 @@ type stateBinder struct {
 	serverClasses func() st.ServerClasses
 
 	// bombsiteA and bombsiteB get their centers from CCSPlayerResource, their indices from the bomb
-	// game-events, see gameEventHandler.bombEvent().
+	// game-events, see bombsiteByIndex().
 	bombsiteA bombsite
 	bombsiteB bombsite
 	triggers  map[int]*boundingBoxInformation // Maps entity IDs to triggers (used for bombsites)

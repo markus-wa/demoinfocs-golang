@@ -427,6 +427,51 @@ func TestStateBinder_BindBombSites(t *testing.T) {
 	}
 }
 
+func TestStateBinder_BombsiteByIndex(t *testing.T) {
+	newBinder := func() *stateBinder {
+		return &stateBinder{
+			bombsiteA: bombsite{index: -1, center: r3.Vector{X: 1, Y: 1, Z: 1}},
+			bombsiteB: bombsite{index: -1, center: r3.Vector{X: 9, Y: 9, Z: 9}},
+			triggers: map[int]*boundingBoxInformation{
+				3: {min: r3.Vector{}, max: r3.Vector{X: 2, Y: 2, Z: 2}},                    // contains A
+				4: {min: r3.Vector{X: 8, Y: 8, Z: 8}, max: r3.Vector{X: 10, Y: 10, Z: 10}}, // contains B
+				5: {min: r3.Vector{X: 4, Y: 4, Z: 4}, max: r3.Vector{X: 5, Y: 5, Z: 5}},    // contains neither (de_grind, #280)
+			},
+		}
+	}
+
+	for _, tc := range []struct {
+		name      string
+		index     int
+		wantSite  events.Bombsite
+		wantFound bool
+	}{
+		{"trigger containing A", 3, events.BombsiteA, true},
+		{"trigger containing B", 4, events.BombsiteB, true},
+		{"trigger containing neither", 5, events.BombsiteUnknown, true},
+		{"no trigger (e.g. retakes)", 0, events.BombsiteUnknown, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			site, found := newBinder().bombsiteByIndex(tc.index)
+
+			assert.Equal(t, tc.wantSite, site)
+			assert.Equal(t, tc.wantFound, found)
+		})
+	}
+
+	t.Run("learned index is cached", func(t *testing.T) {
+		b := newBinder()
+		b.bombsiteByIndex(3)
+		delete(b.triggers, 3)
+
+		site, found := b.bombsiteByIndex(3)
+
+		assert.Equal(t, events.BombsiteA, site)
+		assert.True(t, found)
+		assert.Equal(t, 3, b.bombsiteA.index)
+	})
+}
+
 func TestStateBinder_GetClosestBombsiteFromPosition(t *testing.T) {
 	b := stateBinder{
 		bombsiteA: bombsite{center: r3.Vector{X: 2, Y: 3, Z: 1}},

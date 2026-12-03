@@ -912,37 +912,21 @@ func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGame
 		site = int(data["site"].GetValShort())
 	}
 
-	switch site {
-	case geh.parser.stateBinder.bombsiteA.index:
-		bombEvent.Site = events.BombsiteA
-	case geh.parser.stateBinder.bombsiteB.index:
-		bombEvent.Site = events.BombsiteB
-	default:
-		t := geh.parser.stateBinder.triggers[site]
+	var found bool
 
-		// when not found, only error if site is not 0, for retake games it may be 0 => unknown
-		if t == nil {
-			if !geh.ignoreBombsiteIndexNotFound {
-				return bombEvent, fmt.Errorf("bombsite with index %d not found: %w", site, ErrBombsiteIndexNotFound)
-			}
-		} else {
-			if t.contains(geh.parser.stateBinder.bombsiteA.center) {
-				bombEvent.Site = events.BombsiteA
-				geh.parser.stateBinder.bombsiteA.index = site
-			} else if t.contains(geh.parser.stateBinder.bombsiteB.center) {
-				bombEvent.Site = events.BombsiteB
-				geh.parser.stateBinder.bombsiteB.index = site
-			}
-		}
+	bombEvent.Site, found = geh.parser.stateBinder.bombsiteByIndex(site)
+	// when not found, only error if site is not 0, for retake games it may be 0 => unknown
+	if !found && !geh.ignoreBombsiteIndexNotFound {
+		return bombEvent, fmt.Errorf("bombsite with index %d not found: %w", site, ErrBombsiteIndexNotFound)
+	}
 
-		if bombEvent.Site == events.BombsiteUnknown {
-			// this may occur on de_grind for bombsite B, really makes you think
-			// see https://github.com/markus-wa/demoinfocs-golang/issues/280
-			geh.dispatch(events.ParserWarn{
-				Message: "bombsite unknown for bomb related event",
-				Type:    events.WarnTypeBombsiteUnknown,
-			})
-		}
+	if bombEvent.Site == events.BombsiteUnknown {
+		// this may occur on de_grind for bombsite B, really makes you think
+		// see https://github.com/markus-wa/demoinfocs-golang/issues/280
+		geh.dispatch(events.ParserWarn{
+			Message: "bombsite unknown for bomb related event",
+			Type:    events.WarnTypeBombsiteUnknown,
+		})
 	}
 
 	return bombEvent, nil

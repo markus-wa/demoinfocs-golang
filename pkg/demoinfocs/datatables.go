@@ -1593,6 +1593,37 @@ func getDistanceBetweenVectors(vectorA r3.Vector, vectorB r3.Vector) float64 {
 	return math.Sqrt((vectorA.X-vectorB.X)*(vectorA.X-vectorB.X) + (vectorA.Y-vectorB.Y)*(vectorA.Y-vectorB.Y) + (vectorA.Z-vectorB.Z)*(vectorA.Z-vectorB.Z))
 }
 
+// bombsiteByIndex resolves the site index of a bomb game-event to A or B. The first time an index is
+// seen, it's matched to the site whose center its trigger contains, and remembered for that site.
+// found is false if no trigger has that index (e.g. retake games report 0).
+func (b *stateBinder) bombsiteByIndex(index int) (site events.Bombsite, found bool) {
+	switch index {
+	case b.bombsiteA.index:
+		return events.BombsiteA, true
+	case b.bombsiteB.index:
+		return events.BombsiteB, true
+	}
+
+	t := b.triggers[index]
+	if t == nil {
+		return events.BombsiteUnknown, false
+	}
+
+	if t.contains(b.bombsiteA.center) {
+		b.bombsiteA.index = index
+
+		return events.BombsiteA, true
+	}
+
+	if t.contains(b.bombsiteB.center) {
+		b.bombsiteB.index = index
+
+		return events.BombsiteB, true
+	}
+
+	return events.BombsiteUnknown, true
+}
+
 func (b *stateBinder) getClosestBombsiteFromPosition(position r3.Vector) events.Bombsite {
 	distanceFromBombsiteA := getDistanceBetweenVectors(position, b.bombsiteA.center)
 	distanceFromBombsiteB := getDistanceBetweenVectors(position, b.bombsiteB.center)
