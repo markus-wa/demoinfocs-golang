@@ -213,7 +213,7 @@ func (ts *TeamState) Flag() string {
 }
 
 // Members returns the players that are members of the team.
-// Returns a new slice on every call, nil for a TeamState not created by the parser.
+// Returns a new slice on every call, nil for a TeamState not created by the parser or cstest.Teams().
 func (ts *TeamState) Members() []*Player {
 	if ts.membersCallback == nil {
 		return nil

@@ -85,7 +85,7 @@ One line per breaking change, old → new.
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
-- `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`), otherwise parse a demo.
+- `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`, `Player(Name(…), Team(…), Health(…), SteamID64(…))`), otherwise parse a demo.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `Equipment.AmmoType()` → removed (always 0 with CS2 demos).
