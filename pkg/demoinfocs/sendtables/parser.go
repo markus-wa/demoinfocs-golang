@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"google.golang.org/protobuf/proto"
 )
@@ -52,7 +53,7 @@ var itemCounts = map[string]int{
 
 type tuple struct {
 	ent *Entity
-	op  EntityOp
+	op  stbridge.EntityOp
 	// reentry is set if ent re-entered the PVS as a same-serial re-create, see Entity.reenter()
 	reentry *reentry
 }
@@ -70,7 +71,7 @@ type parser struct {
 	classesByName     map[string]*ServerClass
 	entityFullPackets int
 	entities          map[int32]*Entity
-	entityHandlers    []EntityHandler
+	entityHandlers    []func(*Entity, stbridge.EntityOp) error
 	pathCache         []*fieldPath
 	tuplesCache       []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to

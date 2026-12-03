@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 )
 
 // pvsTestParser returns a budgetTestParser that logs the entity handlers' ops and the
@@ -17,7 +19,7 @@ func pvsTestParser(t *testing.T) (*parser, *[]string) {
 
 	var log []string
 
-	p.OnEntity(func(e *Entity, op EntityOp) error {
+	p.OnEntity(func(e *Entity, op stbridge.EntityOp) error {
 		log = append(log, fmt.Sprintf("%d/%d %v", e.index, e.serial, op))
 
 		return nil

@@ -108,7 +108,7 @@ func parserOf(e *st.Entity) any {
 }
 
 // Parser is a send-tables parser, see stbridge.Parser.
-type Parser = stbridge.Parser[st.ServerClasses, st.EntityHandler]
+type Parser = stbridge.Parser[st.ServerClasses, func(*st.Entity, stbridge.EntityOp) error]
 
 // NewParser returns a send-tables parser that knows server-classes with the given names, and nothing else.
 func NewParser(classes ...string) Parser {

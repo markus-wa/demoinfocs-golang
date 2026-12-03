@@ -11,14 +11,15 @@ import (
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-func (p *Parser) onEntity(e *sendtables.Entity, op sendtables.EntityOp) error {
-	if op&sendtables.EntityOpCreated > 0 {
+func (p *Parser) onEntity(e *sendtables.Entity, op stbridge.EntityOp) error {
+	if op&stbridge.EntityOpCreated > 0 {
 		p.gameState.entities[e.ID()] = e
-	} else if op&sendtables.EntityOpDeleted > 0 {
+	} else if op&stbridge.EntityOpDeleted > 0 {
 		delete(p.gameState.entities, e.ID())
 	}
 

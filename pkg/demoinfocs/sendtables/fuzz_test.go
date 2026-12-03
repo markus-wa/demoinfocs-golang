@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/fuzzcheck"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -128,8 +129,8 @@ func newS2Parser(tb testing.TB, sendTables []byte) (*parser, error) {
 	}
 
 	// bind a property of each new entity, so update handlers run
-	p.OnEntity(func(e *Entity, op EntityOp) error {
-		if op&EntityOpCreated != 0 {
+	p.OnEntity(func(e *Entity, op stbridge.EntityOp) error {
+		if op&stbridge.EntityOpCreated != 0 {
 			for _, prop := range e.Properties() {
 				prop.OnUpdate(func(PropertyValue) {})
 

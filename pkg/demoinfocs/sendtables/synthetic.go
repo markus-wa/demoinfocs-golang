@@ -115,7 +115,7 @@ func (c *ServerClass) addSyntheticField(name string) {
 	})
 }
 
-func fireSyntheticEntityHandlers(p *parser, e *Entity, op EntityOp) {
+func fireSyntheticEntityHandlers(p *parser, e *Entity, op stbridge.EntityOp) {
 	if p == nil {
 		return
 	}
@@ -143,7 +143,7 @@ func syntheticCreate(e *Entity, p *parser) {
 		f()
 	}
 
-	fireSyntheticEntityHandlers(p, e, EntityOpCreated|EntityOpEntered)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpCreated|stbridge.EntityOpEntered)
 
 	e.fireInitialUpdateHandlers()
 	e.fireUpdateFinished()
@@ -180,12 +180,12 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 	// Like parser.OnPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
 	// the PVS before its fields are read, also without finish (so Destroy and Leave work again afterwards).
 	// Only finish fires the entity handlers (Entered).
-	op := EntityOpUpdated
+	op := stbridge.EntityOpUpdated
 
 	if !e.inPVS { // destroy() clears inPVS too
 		e.active = true
 		e.inPVS = true
-		op |= EntityOpEntered
+		op |= stbridge.EntityOpEntered
 	}
 
 	fp := newFieldPath()
@@ -216,7 +216,7 @@ func syntheticDestroy(e *Entity, p *parser) {
 	}
 
 	e.destroy()
-	fireSyntheticEntityHandlers(p, e, EntityOpLeft|EntityOpDeleted)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft|stbridge.EntityOpDeleted)
 }
 
 // syntheticLeave mirrors parser.OnPacketEntities for an entity that leaves the PVS without being deleted.
@@ -226,5 +226,5 @@ func syntheticLeave(e *Entity, p *parser) {
 	}
 
 	e.leavePVS()
-	fireSyntheticEntityHandlers(p, e, EntityOpLeft)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft)
 }

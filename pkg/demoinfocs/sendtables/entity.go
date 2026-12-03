@@ -566,7 +566,7 @@ func (e *Entity) OnLeavePVS(delegate func()) {
 // The server usually sends a re-entry as a re-create of the entity with the same serial, on POV demos also for entities
 // it never sent a leave op for (so OnLeavePVS doesn't always fire before). The entity's state is then read anew
 // (instance baseline plus the sent fields), so properties the server doesn't send fall back to their baseline value.
-// The parser's entity handlers see EntityOpUpdated|EntityOpEntered, ServerClass.OnEntityCreated() and OnCreateFinished
+// The parser sees an update, not a create: ServerClass.OnEntityCreated() and OnCreateFinished
 // don't fire again. Property update handlers fire once with the new value of each property whose value changed
 // (for arrays: whose length changed), properties without a value don't fire. Then OnEnterPVS and OnUpdateFinished fire.
 //
@@ -714,7 +714,7 @@ func (e *Entity) leavePVS() {
 // later in the packet are read and before the parser's entity handlers run for this entity.
 // For created entities it is called after the initial firing of all update handlers, which
 // happens after the parser's entity handlers. The same applies to entities that re-enter the PVS
-// as a re-create (reported as EntityOpUpdated|EntityOpEntered, see OnEnterPVS). It isn't called when an entity leaves the PVS
+// as a re-create (reported as an update, see OnEnterPVS). It isn't called when an entity leaves the PVS
 // or is deleted, for skipped updates, or if the packet fails to parse.
 //
 // The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name(), SteamID64(), UserID())
@@ -1108,7 +1108,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 	for ; updates > 0; updates-- {
 		var (
 			e  *Entity
-			op EntityOp
+			op stbridge.EntityOp
 			re *reentry
 		)
 
@@ -1138,7 +1138,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 						old.replaced = true
 						old.destroy()
 
-						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: EntityOpLeft | EntityOpDeleted})
+						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
 					}
 
 					p.entityBudget.refund(old)
@@ -1151,10 +1151,10 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				if old != nil && old.active && old.serial == serial && old.class == class {
 					e = old
 					re = e.reenter(r, baseline, &p.pathCache, &p.entityBudget)
-					op = EntityOpUpdated | EntityOpEntered
+					op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 				} else {
 					e = p.createEntity(r, index, serial, class, baseline)
-					op = EntityOpCreated | EntityOpEntered
+					op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
 				}
 			} else {
 				if m.GetHasPvsVisBitsDeprecated() > 0 && r.readBits(2)&0x01 != 0 {
@@ -1166,18 +1166,18 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 					_panicf("unable to find existing entity %d", index)
 				}
 
-				op = EntityOpUpdated
+				op = stbridge.EntityOpUpdated
 
 				// The entity left the PVS or was destroyed (destroy() clears inPVS too).
 				if !e.inPVS {
 					e.active = true
 					e.inPVS = true
-					op |= EntityOpEntered
+					op |= stbridge.EntityOpEntered
 				}
 
 				e.readFields(r, &p.pathCache, &p.entityBudget)
 
-				if op&EntityOpEntered != 0 {
+				if op&stbridge.EntityOpEntered != 0 {
 					e.fireEnterPVS()
 				}
 
@@ -1193,12 +1193,12 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				continue // entity has already been destroyed
 			}
 
-			op = EntityOpLeft
+			op = stbridge.EntityOpLeft
 
 			switch {
 			case cmd&0x02 != 0:
 				// also if the entity already left the PVS, the delete still destroys it
-				op |= EntityOpDeleted
+				op |= stbridge.EntityOpDeleted
 
 				e.destroy()
 			case !e.inPVS:
@@ -1222,7 +1222,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 		}
 
 		switch {
-		case t.op&EntityOpCreated != 0:
+		case t.op&stbridge.EntityOpCreated != 0:
 			e.fireInitialUpdateHandlers()
 			e.fireUpdateFinished()
 		case t.reentry != nil:
@@ -1265,8 +1265,8 @@ func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass
 	return e
 }
 
-// OnEntity registers an EntityHandler that will be called when an entity
+// OnEntity registers a handler that will be called when an entity
 // is created, updated, deleted, etc.
-func (p *parser) OnEntity(h EntityHandler) {
+func (p *parser) OnEntity(h func(*Entity, stbridge.EntityOp) error) {
 	p.entityHandlers = append(p.entityHandlers, h)
 }

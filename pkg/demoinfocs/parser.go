@@ -25,7 +25,7 @@ import (
 )
 
 // sendTablesParser is the send-tables parser, see stbridge.Parser.
-type sendTablesParser = stbridge.Parser[st.ServerClasses, st.EntityHandler]
+type sendTablesParser = stbridge.Parser[st.ServerClasses, func(*st.Entity, stbridge.EntityOp) error]
 
 // header contains information from a demo's header.
 type header struct {

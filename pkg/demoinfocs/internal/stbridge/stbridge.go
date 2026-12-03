@@ -1,7 +1,8 @@
 // Package stbridge gives other internal packages access to unexported functionality of the send-tables package:
 // package demoinfocs to the send-tables parser and the registration of its own (internal) entity callbacks,
 // internal/stfake to parsers with synthetic server-classes and their synthetic entities.
-// It also owns PropertyValueType and the ValType* constants, which both packages use for BindProperty.
+// It also owns PropertyValueType and the ValType* constants, which both packages use for BindProperty,
+// and EntityOp, which the parser passes to its entity handlers (see Parser.OnEntity).
 //
 // The send-tables package sets the hooks in its init(). They are typed with any because the
 // send-tables package imports this package, so this package can't import it back.
@@ -11,8 +12,8 @@ package stbridge
 import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 
 // Parser is the send-tables parser, the unexported *sendtables.parser, as returned by NewParser.
-// SC is sendtables.ServerClasses and H sendtables.EntityHandler; they are type parameters because this package
-// can't import the send-tables package.
+// SC is sendtables.ServerClasses and H func(*sendtables.Entity, EntityOp) error; they are type parameters because
+// this package can't import the send-tables package.
 type Parser[SC, H any] interface {
 	// ServerClasses returns a view of all known server-classes, which includes classes added later on.
 	ServerClasses() SC
@@ -34,6 +35,39 @@ type Parser[SC, H any] interface {
 // Package demoinfocs passes none: its parser learns the server-classes from the demo.
 // internal/stfake passes the classes of its synthetic entities.
 var NewParser func(classes []string) any
+
+// EntityOp is a bitmask representing the type of operation performed on an Entity.
+type EntityOp int
+
+// Possible entity operations.
+const (
+	EntityOpNone           EntityOp = 0x00
+	EntityOpCreated        EntityOp = 0x01
+	EntityOpUpdated        EntityOp = 0x02
+	EntityOpDeleted        EntityOp = 0x04
+	EntityOpEntered        EntityOp = 0x08
+	EntityOpLeft           EntityOp = 0x10
+	EntityOpCreatedEntered EntityOp = EntityOpCreated | EntityOpEntered
+	EntityOpUpdatedEntered EntityOp = EntityOpUpdated | EntityOpEntered
+	EntityOpDeletedLeft    EntityOp = EntityOpDeleted | EntityOpLeft
+)
+
+var entityOpNames = map[EntityOp]string{
+	EntityOpNone:           "None",
+	EntityOpCreated:        "Created",
+	EntityOpUpdated:        "Updated",
+	EntityOpDeleted:        "Deleted",
+	EntityOpEntered:        "Entered",
+	EntityOpLeft:           "Left",
+	EntityOpCreatedEntered: "Created+Entered",
+	EntityOpUpdatedEntered: "Updated+Entered",
+	EntityOpDeletedLeft:    "Deleted+Left",
+}
+
+// String returns a human identifiable string for the EntityOp.
+func (o EntityOp) String() string {
+	return entityOpNames[o]
+}
 
 // PropertyValueType specifies which field of a PropertyValue a BindProperty binding uses.
 type PropertyValueType int
