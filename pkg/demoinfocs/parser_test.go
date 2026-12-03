@@ -224,3 +224,17 @@ func TestParser_SetError_UnregistersHandlers(t *testing.T) {
 	assert.Zero(t, atomic.LoadInt32(&msgCalls))
 	assert.Zero(t, atomic.LoadInt32(&eventCalls))
 }
+
+type DevNullReader struct {
+}
+
+func (DevNullReader) Read(p []byte) (n int, err error) {
+	return len(p), nil
+}
+
+func newParser() *Parser {
+	p := NewParser(new(DevNullReader))
+	p.header = &header{}
+
+	return p
+}

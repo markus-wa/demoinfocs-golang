@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/golang/geo/r3"
 	dp "github.com/markus-wa/godispatch"
 	"google.golang.org/protobuf/proto"
 
@@ -137,22 +136,6 @@ type Parser struct {
 // race-detector-clean if that ever changes.
 func (p *Parser) nextUniqueID() cs.UniqueID {
 	return cs.UniqueID(atomic.AddUint64(&p.lastUniqueID, 1))
-}
-
-type bombsite struct {
-	index  int
-	center r3.Vector
-}
-
-type boundingBoxInformation struct {
-	min r3.Vector
-	max r3.Vector
-}
-
-func (bbi boundingBoxInformation) contains(point r3.Vector) bool {
-	return point.X >= bbi.min.X && point.X <= bbi.max.X &&
-		point.Y >= bbi.min.Y && point.Y <= bbi.max.Y &&
-		point.Z >= bbi.min.Z && point.Z <= bbi.max.Z
 }
 
 // ServerClasses returns the server-classes of this demo.

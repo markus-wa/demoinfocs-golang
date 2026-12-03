@@ -1,11 +1,12 @@
 package demoinfocs
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
@@ -13,20 +14,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
-
-type DevNullReader struct {
-}
-
-func (DevNullReader) Read(p []byte) (n int, err error) {
-	return len(p), nil
-}
-
-func newParser() *Parser {
-	p := NewParser(new(DevNullReader))
-	p.header = &header{}
-
-	return p
-}
 
 // TestBindBomb_NilEntityChecks tests that bindBomb handles nil entities gracefully
 // when processing m_bStartedArming updates. This prevents nil pointer dereference
@@ -479,153 +466,149 @@ func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
 	assert.Len(t, pickups, 2)
 }
 
-// testWeaponEntityID is the entity-ID of the weapons created by fakeWeaponEntity.
-const testWeaponEntityID = 300
+func TestStateBinder_BindBombSites(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		triggerClasses []string
+		wantTriggerIDs []int
+	}{
+		{"bomb targets", []string{"CBombTarget", "CBaseTrigger"}, []int{7}},
+		// CBombTarget is missing in CS2 demos from the early days of the limited test
+		{"base triggers without bomb targets", []string{"CBaseTrigger"}, []int{8}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newBinderHarness(append([]string{"CCSPlayerResource"}, tc.triggerClasses...)...)
+			h.binder.bindBombSites()
 
-// fakeWeaponEntity creates a weapon entity for bindWeapon.
-func fakeWeaponEntity(serial int, itemIndex uint64) *st.Entity {
-	return stfake.New(stfake.Spec{
-		ID:     testWeaponEntityID,
-		Serial: serial,
-		Props: []stfake.Prop{
-			stfake.P("m_iItemDefinitionIndex", itemIndex),
-			stfake.P("CBodyComponent.m_hModel", uint64(1)),
-			stfake.P("m_hOwnerEntity", uint64(constants.InvalidEntityHandleSource2)),
-			stfake.P("m_fLastShotTime", nil),
-			stfake.P("m_iClip1", nil),
-		},
-	})
-}
+			stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CCSPlayerResource", ID: 1, Props: []stfake.Prop{
+				stfake.P("m_bombsiteCenterA", [3]float32{1, 2, 3}),
+				stfake.P("m_bombsiteCenterB", [3]float32{4, 5, 6}),
+			}}))
 
-// The server may create a new weapon entity at the index of one it never deleted, and assign it to a player
-// (m_hMyWeapons, read earlier in the same packet) before it's created.
-// The player's inventory must get the new weapon, not the replaced one (#601).
-// bindFakePawnWeapons returns a player whose pawn's weapon slots are bound and a function
-// that updates the first slot to the given handle.
-func bindFakePawnWeapons(p *Parser) (pl *cs.Player, setSlot0 func(handle uint64)) {
-	pawn := newTestPawn(p, testThrowerPawnID)
-	pl = newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, 1)
+			for _, class := range tc.triggerClasses {
+				id := map[string]int{"CBombTarget": 7, "CBaseTrigger": 8}[class]
+				stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: class, ID: id, Props: []stfake.Prop{
+					stfake.P("m_vecMins", [3]float32{-1, -2, -3}),
+					stfake.P("m_vecMaxs", [3]float32{1, 2, 3}),
+				}}))
+			}
 
-	p.stateBinder.bindPlayerWeapons(pawn, func() *cs.Player { return pl })
+			assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, h.binder.bombsiteA.center)
+			assert.Equal(t, r3.Vector{X: 4, Y: 5, Z: 6}, h.binder.bombsiteB.center)
+			assert.ElementsMatch(t, tc.wantTriggerIDs, slices.Collect(maps.Keys(h.binder.triggers)))
 
-	return pl, func(handle uint64) {
-		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))
-	}
-}
-
-func weaponHandle(serial int) uint64 {
-	return uint64(testWeaponEntityID) | uint64(serial)<<constants.MaxEdictBitsSource2
-}
-
-// replacementSerials are the serials of a replaced weapon entity and of the entity replacing it at the same
-// index. Serial numbers have 10 bits and wrap around, see isNewerSerial.
-var replacementSerials = []struct {
-	name     string
-	old, new int
-}{
-	{"incremented", 1, 2},
-	{"wrapped around", 1023, 0},
-}
-
-// The server may create a new weapon entity at the index of one it never deleted, and assign it to a player
-// (m_hMyWeapons, read earlier in the same packet) before it's created.
-// The player's inventory must get the new weapon, not the replaced one (#601).
-func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testing.T) {
-	for _, serials := range replacementSerials {
-		t.Run(serials.name, func(t *testing.T) {
-			p := newParser()
-
-			oldEntity := fakeWeaponEntity(serials.old, 1) // Desert Eagle
-			p.stateBinder.bindWeapon(oldEntity)
-			oldWeapon := p.gameState.weapons[testWeaponEntityID]
-
-			pl, setSlot0 := bindFakePawnWeapons(p)
-
-			// 1. the pawn gets the new weapon while the old entity is still at the index
-			setSlot0(weaponHandle(serials.new))
-
-			// 2. the old entity is destroyed (replaced) and 3. the new one is created
-			stfake.Destroy(oldEntity)
-
-			newEntity := fakeWeaponEntity(serials.new, 61) // USP-S
-			p.stateBinder.bindWeapon(newEntity)
-
-			require.Len(t, pl.Weapons(), 1)
-			wep := pl.Weapons()[0]
-			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
-			assert.Equal(t, cs.EqUSP, wep.Type())
-			assert.Same(t, newEntity, wep.Entity())
-			assert.NotSame(t, oldWeapon, wep)
-			assert.Equal(t, cs.EqDeagle, oldWeapon.Type(), "the replaced weapon must not be modified")
+			for _, trigger := range h.binder.triggers {
+				assert.Equal(t, boundingBoxInformation{min: r3.Vector{X: -1, Y: -2, Z: -3}, max: r3.Vector{X: 1, Y: 2, Z: 3}}, *trigger)
+			}
 		})
 	}
 }
 
-// The other way around: the new weapon entity is created before the pawn's slots are updated,
-// slots may still reference the previous serial in the meantime - that must not replace the new weapon.
-func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testing.T) {
-	p := newParser()
-
-	oldEntity := fakeWeaponEntity(1, 1) // Desert Eagle
-	p.stateBinder.bindWeapon(oldEntity)
-
-	pl, setSlot0 := bindFakePawnWeapons(p)
-	setSlot0(weaponHandle(1))
-
-	// 1. the old entity is destroyed (replaced) and the new one is created
-	stfake.Destroy(oldEntity)
-
-	newEntity := fakeWeaponEntity(2, 61) // USP-S
-	p.stateBinder.bindWeapon(newEntity)
-	newWeapon := p.gameState.weapons[testWeaponEntityID]
-
-	// 2. the inventory is re-read while the slot still has the previous serial
-	setSlot0(weaponHandle(1))
-
-	assert.Same(t, newWeapon, p.gameState.weapons[testWeaponEntityID], "the new weapon must not be replaced by a placeholder")
-	assert.Equal(t, []*cs.Equipment{newWeapon}, pl.Weapons())
-
-	// 3. the slot is updated to the new serial
-	setSlot0(weaponHandle(2))
-
-	assert.Equal(t, []*cs.Equipment{newWeapon}, pl.Weapons())
-	assert.Same(t, newEntity, newWeapon.Entity())
-	assert.Equal(t, cs.EqUSP, newWeapon.Type())
-}
-
-func TestBindGameRules_RulesAreLive(t *testing.T) {
-	p := newParser()
-	stParser := stfake.NewParser("CCSGameRulesProxy")
-	p.stParser = stParser
-	p.stateBinder.bindGameRules()
-
-	rules := p.GameState().Rules()
-	assert.Nil(t, rules.Entity())
-
-	gr := func(name string, val any) stfake.Prop {
-		return stfake.P(gameRulesPrefixS2+"."+name, val)
+func TestStateBinder_BombsiteByIndex(t *testing.T) {
+	newBinder := func() *stateBinder {
+		return &stateBinder{
+			bombsiteA: bombsite{index: -1, center: r3.Vector{X: 1, Y: 1, Z: 1}},
+			bombsiteB: bombsite{index: -1, center: r3.Vector{X: 9, Y: 9, Z: 9}},
+			triggers: map[int]*boundingBoxInformation{
+				3: {min: r3.Vector{}, max: r3.Vector{X: 2, Y: 2, Z: 2}},                    // contains A
+				4: {min: r3.Vector{X: 8, Y: 8, Z: 8}, max: r3.Vector{X: 10, Y: 10, Z: 10}}, // contains B
+				5: {min: r3.Vector{X: 4, Y: 4, Z: 4}, max: r3.Vector{X: 5, Y: 5, Z: 5}},    // contains neither (de_grind, #280)
+			},
+		}
 	}
 
-	entity := stfake.New(stfake.Spec{
-		Parser: stParser,
-		Class:  "CCSGameRulesProxy",
-		ID:     10,
-		Props: []stfake.Prop{
-			gr("m_iRoundTime", int32(115)),
-			gr("m_bMapHasRescueZone", false),
-			gr("m_bMapHasBombTarget", true),
-			gr("m_bFreezePeriod", false),
-			gr("m_gamePhase", int32(0)),
-			gr("m_totalRoundsPlayed", int32(0)),
-			gr("m_bWarmupPeriod", false),
-			gr("m_bHasMatchStarted", false),
-			gr("m_nOvertimePlaying", int32(0)),
-			gr("m_eRoundWinReason", int32(0)),
-		},
+	for _, tc := range []struct {
+		name      string
+		index     int
+		wantSite  events.Bombsite
+		wantFound bool
+	}{
+		{"trigger containing A", 3, events.BombsiteA, true},
+		{"trigger containing B", 4, events.BombsiteB, true},
+		{"trigger containing neither", 5, events.BombsiteUnknown, true},
+		{"no trigger (e.g. retakes)", 0, events.BombsiteUnknown, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			site, found := newBinder().bombsiteByIndex(tc.index)
+
+			assert.Equal(t, tc.wantSite, site)
+			assert.Equal(t, tc.wantFound, found)
+		})
+	}
+
+	t.Run("learned index is cached", func(t *testing.T) {
+		b := newBinder()
+		b.bombsiteByIndex(3)
+		delete(b.triggers, 3)
+
+		site, found := b.bombsiteByIndex(3)
+
+		assert.Equal(t, events.BombsiteA, site)
+		assert.True(t, found)
+		assert.Equal(t, 3, b.bombsiteA.index)
+	})
+}
+
+func TestStateBinder_GetClosestBombsiteFromPosition(t *testing.T) {
+	b := stateBinder{
+		bombsiteA: bombsite{center: r3.Vector{X: 2, Y: 3, Z: 1}},
+		bombsiteB: bombsite{center: r3.Vector{X: 4, Y: 5, Z: 7}},
+	}
+
+	assert.Equal(t, events.BombsiteA, b.getClosestBombsiteFromPosition(r3.Vector{X: -2, Y: 2, Z: 2}))
+	assert.Equal(t, events.BombsiteB, b.getClosestBombsiteFromPosition(r3.Vector{X: 3, Y: 6, Z: 5}))
+}
+
+func newBombHarness() *binderHarness {
+	h := newBinderHarness("CC4", "CPlantedC4")
+	h.binder.bindBomb()
+
+	return h
+}
+
+func TestStateBinder_BindBomb(t *testing.T) {
+	invalid := uint64(constants.InvalidEntityHandleSource2)
+	plantedProps := []string{"m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused"}
+
+	t.Run("pickup and drop", func(t *testing.T) {
+		h := newBombHarness()
+		pl := addFakeBombCarrier(h.gameState)
+
+		setOwner, _ := createFakeC4(h.stParser, invalid)
+		setOwner(testBombPawnHandle)
+		assert.Same(t, pl, h.gameState.Bomb().Carrier())
+
+		setOwner(invalid)
+		assert.Nil(t, h.gameState.Bomb().Carrier())
+
+		assert.Equal(t, []events.BombPickup{{Player: pl}}, dispatchedOf[events.BombPickup](h.dispatched))
+		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, dispatchedOf[events.BombDropped](h.dispatched))
 	})
 
-	stfake.Create(entity)
+	t.Run("planted and exploded", func(t *testing.T) {
+		h := newBombHarness()
+		h.frame = 42
+		pl := addFakeBombCarrier(h.gameState)
 
-	assert.Same(t, entity, rules.Entity())
-	assert.Same(t, rules, p.GameState().Rules())
+		update := createFakePlantedC4WithOwner(h.stParser, testBombPawnHandle, plantedProps...)
+		update("m_bHasExploded", true)
+
+		base := events.BombEventBase{Player: pl}
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: base}}, dispatchedOf[events.BombPlanted](h.dispatched))
+		assert.Equal(t, []events.BombExplode{{BombEventBase: base}}, dispatchedOf[events.BombExplode](h.dispatched))
+		assert.Equal(t, []int{42}, h.bombExplodedFrames)
+	})
+
+	// e.g. the recording starts after the plant and the planted C4 comes before the planter's pawn in the first packet
+	t.Run("planter resolves at the end of the frame", func(t *testing.T) {
+		h := newBombHarness()
+
+		createFakePlantedC4WithOwner(h.stParser, testBombPawnHandle, plantedProps...)
+		assert.Empty(t, dispatchedOf[events.BombPlanted](h.dispatched))
+
+		pl := addFakeBombCarrier(h.gameState)
+		h.endFrame()
+
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, dispatchedOf[events.BombPlanted](h.dispatched))
+	})
 }
