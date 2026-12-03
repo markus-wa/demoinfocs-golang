@@ -1,9 +1,12 @@
 package demoinfocs
 
 import (
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/golang/geo/r3"
 	dp "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,6 +50,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 		gameState:               h.gameState,
 		eventDispatcher:         dispatcher,
 		serverClasses:           h.stParser.ServerClasses,
+		triggers:                make(map[int]*boundingBoxInformation),
 		clearGrenadeProjectiles: func() { h.clearedGrenadeProjectiles++ },
 		setError:                func(err error) { h.errs = append(h.errs, err) },
 	}
@@ -347,4 +351,52 @@ func TestStateBinder_BindTeamStates(t *testing.T) {
 			}, dispatchedOf[events.TeamClanNameUpdated](h.dispatched))
 		})
 	}
+}
+
+func TestStateBinder_BindBombSites(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		triggerClasses []string
+		wantTriggerIDs []int
+	}{
+		{"bomb targets", []string{"CBombTarget", "CBaseTrigger"}, []int{7}},
+		// CBombTarget is missing in CS2 demos from the early days of the limited test
+		{"base triggers without bomb targets", []string{"CBaseTrigger"}, []int{8}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newBinderHarness(append([]string{"CCSPlayerResource"}, tc.triggerClasses...)...)
+			h.binder.bindBombSites()
+
+			stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CCSPlayerResource", ID: 1, Props: []stfake.Prop{
+				stfake.P("m_bombsiteCenterA", [3]float32{1, 2, 3}),
+				stfake.P("m_bombsiteCenterB", [3]float32{4, 5, 6}),
+			}}))
+
+			for _, class := range tc.triggerClasses {
+				id := map[string]int{"CBombTarget": 7, "CBaseTrigger": 8}[class]
+				stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: class, ID: id, Props: []stfake.Prop{
+					stfake.P("m_vecMins", [3]float32{-1, -2, -3}),
+					stfake.P("m_vecMaxs", [3]float32{1, 2, 3}),
+				}}))
+			}
+
+			assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, h.binder.bombsiteA.center)
+			assert.Equal(t, r3.Vector{X: 4, Y: 5, Z: 6}, h.binder.bombsiteB.center)
+			assert.ElementsMatch(t, tc.wantTriggerIDs, slices.Collect(maps.Keys(h.binder.triggers)))
+
+			for _, trigger := range h.binder.triggers {
+				assert.Equal(t, boundingBoxInformation{min: r3.Vector{X: -1, Y: -2, Z: -3}, max: r3.Vector{X: 1, Y: 2, Z: 3}}, *trigger)
+			}
+		})
+	}
+}
+
+func TestStateBinder_GetClosestBombsiteFromPosition(t *testing.T) {
+	b := stateBinder{
+		bombsiteA: bombsite{center: r3.Vector{X: 2, Y: 3, Z: 1}},
+		bombsiteB: bombsite{center: r3.Vector{X: 4, Y: 5, Z: 7}},
+	}
+
+	assert.Equal(t, events.BombsiteA, b.getClosestBombsiteFromPosition(r3.Vector{X: -2, Y: 2, Z: 2}))
+	assert.Equal(t, events.BombsiteB, b.getClosestBombsiteFromPosition(r3.Vector{X: 3, Y: 6, Z: 5}))
 }

@@ -24,6 +24,12 @@ type stateBinder struct {
 	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.
 	serverClasses func() st.ServerClasses
 
+	// bombsiteA and bombsiteB get their centers from CCSPlayerResource, their indices from the bomb
+	// game-events, see gameEventHandler.bombEvent().
+	bombsiteA bombsite
+	bombsiteB bombsite
+	triggers  map[int]*boundingBoxInformation // Maps entity IDs to triggers (used for bombsites)
+
 	// shortcut: copied from the Parser at construction, so changing p.disableMimicSource1GameEvents
 	// afterwards (some tests do) doesn't reach the binder; read it through a func once a binder test needs that.
 	disableMimicSource1GameEvents bool

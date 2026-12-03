@@ -914,12 +914,12 @@ func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGame
 	}
 
 	switch site {
-	case geh.parser.bombsiteA.index:
+	case geh.parser.stateBinder.bombsiteA.index:
 		bombEvent.Site = events.BombsiteA
-	case geh.parser.bombsiteB.index:
+	case geh.parser.stateBinder.bombsiteB.index:
 		bombEvent.Site = events.BombsiteB
 	default:
-		t := geh.parser.triggers[site]
+		t := geh.parser.stateBinder.triggers[site]
 
 		// when not found, only error if site is not 0, for retake games it may be 0 => unknown
 		if t == nil {
@@ -927,12 +927,12 @@ func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGame
 				return bombEvent, fmt.Errorf("bombsite with index %d not found: %w", site, ErrBombsiteIndexNotFound)
 			}
 		} else {
-			if t.contains(geh.parser.bombsiteA.center) {
+			if t.contains(geh.parser.stateBinder.bombsiteA.center) {
 				bombEvent.Site = events.BombsiteA
-				geh.parser.bombsiteA.index = site
-			} else if t.contains(geh.parser.bombsiteB.center) {
+				geh.parser.stateBinder.bombsiteA.index = site
+			} else if t.contains(geh.parser.stateBinder.bombsiteB.center) {
 				bombEvent.Site = events.BombsiteB
-				geh.parser.bombsiteB.index = site
+				geh.parser.stateBinder.bombsiteB.index = site
 			}
 		}
 
@@ -967,7 +967,7 @@ func (geh gameEventHandler) bombBeginDefuse(data map[string]*msg.CMsgSource1Lega
 	// in which case the site is left unset (getClosestBombsiteFromPosition would otherwise map the zero
 	// origin to a real bombsite).
 	if pos := geh.gameState().Bomb().Position(); pos != (r3.Vector{}) {
-		e.Site = geh.parser.getClosestBombsiteFromPosition(pos)
+		e.Site = geh.parser.stateBinder.getClosestBombsiteFromPosition(pos)
 	}
 
 	geh.dispatch(e)

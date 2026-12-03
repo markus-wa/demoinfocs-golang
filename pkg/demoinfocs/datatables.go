@@ -20,7 +20,7 @@ import (
 // Bind the attributes of the various entities to our structs on the parser
 func (p *Parser) bindEntities() {
 	p.stateBinder.bindTeamStates()
-	p.bindBombSites()
+	p.stateBinder.bindBombSites()
 	p.bindPlayers()
 	p.bindWeapons()
 	p.bindBomb()
@@ -118,7 +118,7 @@ func (p *Parser) bindBomb() {
 				case 2:
 					site = events.BombsiteB
 				case 0:
-					site = p.getClosestBombsiteFromPosition(planter.Position())
+					site = p.stateBinder.getClosestBombsiteFromPosition(planter.Position())
 				}
 
 				if !p.disableMimicSource1GameEvents {
@@ -410,28 +410,28 @@ func (b *stateBinder) bindTeamStates() {
 	})
 }
 
-func (p *Parser) bindBombSites() {
-	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CCSPlayerResource"), func(playerResource *st.Entity) {
-		stBindProperty(playerResource, "m_bombsiteCenterA", &p.bombsiteA.center, stbridge.ValTypeVector)
-		stBindProperty(playerResource, "m_bombsiteCenterB", &p.bombsiteB.center, stbridge.ValTypeVector)
+func (b *stateBinder) bindBombSites() {
+	stOnEntityCreated(b.serverClasses().FindByName("CCSPlayerResource"), func(playerResource *st.Entity) {
+		stBindProperty(playerResource, "m_bombsiteCenterA", &b.bombsiteA.center, stbridge.ValTypeVector)
+		stBindProperty(playerResource, "m_bombsiteCenterB", &b.bombsiteB.center, stbridge.ValTypeVector)
 	})
 
 	onBombTargetEntityCreated := func(target *st.Entity) {
 		t := new(boundingBoxInformation)
-		p.triggers[target.ID()] = t
+		b.triggers[target.ID()] = t
 
 		stBindProperty(target, "m_vecMins", &t.min, stbridge.ValTypeVector)
 		stBindProperty(target, "m_vecMaxs", &t.max, stbridge.ValTypeVector)
 	}
 
 	// CBombTarget is not available with CS2 demos created in the early days of the limited test.
-	bombTargetClass := p.stParser.ServerClasses().FindByName("CBombTarget")
+	bombTargetClass := b.serverClasses().FindByName("CBombTarget")
 	if bombTargetClass != nil {
 		stOnEntityCreated(bombTargetClass, onBombTargetEntityCreated)
 		return
 	}
 
-	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CBaseTrigger"), onBombTargetEntityCreated)
+	stOnEntityCreated(b.serverClasses().FindByName("CBaseTrigger"), onBombTargetEntityCreated)
 }
 
 func (p *Parser) bindPlayers() {
@@ -1593,9 +1593,9 @@ func getDistanceBetweenVectors(vectorA r3.Vector, vectorB r3.Vector) float64 {
 	return math.Sqrt((vectorA.X-vectorB.X)*(vectorA.X-vectorB.X) + (vectorA.Y-vectorB.Y)*(vectorA.Y-vectorB.Y) + (vectorA.Z-vectorB.Z)*(vectorA.Z-vectorB.Z))
 }
 
-func (p *Parser) getClosestBombsiteFromPosition(position r3.Vector) events.Bombsite {
-	distanceFromBombsiteA := getDistanceBetweenVectors(position, p.bombsiteA.center)
-	distanceFromBombsiteB := getDistanceBetweenVectors(position, p.bombsiteB.center)
+func (b *stateBinder) getClosestBombsiteFromPosition(position r3.Vector) events.Bombsite {
+	distanceFromBombsiteA := getDistanceBetweenVectors(position, b.bombsiteA.center)
+	distanceFromBombsiteB := getDistanceBetweenVectors(position, b.bombsiteB.center)
 
 	if distanceFromBombsiteA < distanceFromBombsiteB {
 		return events.BombsiteA

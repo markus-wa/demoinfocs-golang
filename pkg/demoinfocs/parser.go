@@ -113,12 +113,9 @@ type Parser struct {
 
 	// Additional fields, mainly caching & tracking things
 
-	bombsiteA             bombsite
-	bombsiteB             bombsite
 	rawPlayers            map[int]*cs.PlayerInfo                                   // Maps entity IDs to 'raw' player info
 	dirtyControllers      map[int]*dirtyPlayerController                           // Player controllers whose identity / connection state changed in the current entity packet
 	provisionalNames      map[*cs.Player]struct{}                                  // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
-	triggers              map[int]*boundingBoxInformation                          // Maps entity IDs to triggers (used for bombsites)
 	gameEventDescs        map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
 	equipmentTypePerModel map[uint64]cs.EquipmentType                              // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
 	stringTables          []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
@@ -476,7 +473,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.rawPlayers = make(map[int]*cs.PlayerInfo)
 	p.dirtyControllers = make(map[int]*dirtyPlayerController)
 	p.provisionalNames = make(map[*cs.Player]struct{})
-	p.triggers = make(map[int]*boundingBoxInformation)
 	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
@@ -484,8 +480,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.userCmdStates = make(map[int32]*userCmdPlayerState)
 	p.userCmdButtonStates = make(map[int32]*userCmdButtonPlayerState)
 	p.gameEventHandler = newGameEventHandler(&p, cfg.IgnoreErrBombsiteIndexNotFound)
-	p.bombsiteA.index = -1
-	p.bombsiteB.index = -1
 	p.recordingPlayerSlot = -1
 	p.snapshotTick = -1
 	p.disableMimicSource1GameEvents = cfg.DisableMimicSource1Events
@@ -535,6 +529,9 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
 		serverClasses:                 p.ServerClasses,
+		bombsiteA:                     bombsite{index: -1},
+		bombsiteB:                     bombsite{index: -1},
+		triggers:                      make(map[int]*boundingBoxInformation),
 		disableMimicSource1GameEvents: p.disableMimicSource1GameEvents,
 		clearGrenadeProjectiles:       func() { p.gameEventHandler.clearGrenadeProjectiles() },
 		setError:                      p.setError,
