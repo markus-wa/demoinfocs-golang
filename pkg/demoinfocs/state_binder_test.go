@@ -125,8 +125,19 @@ func newRulesHarness(t *testing.T, opts rulesOptions) *rulesHarness {
 	h.binder.disableMimicSource1GameEvents = opts.disableMimic
 	h.binder.bindGameRules()
 
-	h.entity = stfake.New(stfake.Spec{
-		Parser: h.stParser,
+	h.entity = newRulesEntity(h.stParser, opts)
+	stfake.Create(h.entity)
+
+	// the create packet fires the initial property updates - clear them so tests see only their own input
+	h.resetCaptured()
+
+	return h
+}
+
+// newRulesEntity returns a CCSGameRulesProxy (not created yet) with every property the family reads.
+func newRulesEntity(stParser stfake.Parser, opts rulesOptions) *st.Entity {
+	return stfake.New(stfake.Spec{
+		Parser: stParser,
 		Class:  "CCSGameRulesProxy",
 		ID:     10,
 		Props: []stfake.Prop{
@@ -142,12 +153,6 @@ func newRulesHarness(t *testing.T, opts rulesOptions) *rulesHarness {
 			rulesProp("m_eRoundWinReason", int32(events.RoundEndReasonStillInProgress)),
 		},
 	})
-	stfake.Create(h.entity)
-
-	// the create packet fires the initial property updates - clear them so tests see only their own input
-	h.resetCaptured()
-
-	return h
 }
 
 func rulesProp(name string, val any) stfake.Prop {
@@ -733,4 +738,45 @@ func TestStateBinder_BindNewInferno(t *testing.T) {
 
 	assert.Equal(t, []events.InfernoExpired{{Inferno: inf}}, dispatchedOf[events.InfernoExpired](h.dispatched))
 	assert.Empty(t, h.gameState.infernos)
+}
+
+// TestStateBinder_BindEntities checks the fan-out: one entity per family's server-class gets bound.
+// The families' own tests cover what each binding does.
+func TestStateBinder_BindEntities(t *testing.T) {
+	h := newBinderHarness("CCSTeam", "CCSPlayerResource", "CBombTarget", "CBaseTrigger", "CCSPlayerController",
+		"CCSPlayerPawn", "CInferno", "CC4", "CPlantedC4", "CCSGameRulesProxy", "CHostage")
+	h.binder.bindEntities()
+
+	stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CCSTeam", ID: 5, Props: []stfake.Prop{
+		stfake.P("m_szTeamname", "CT"),
+		stfake.P("m_iScore", int32(0)),
+		stfake.P("m_szClanTeamname", ""),
+	}}))
+	assert.NotNil(t, h.gameState.TeamCounterTerrorists().Entity, "team states")
+
+	stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CBombTarget", ID: 7, Props: []stfake.Prop{
+		stfake.P("m_vecMins", [3]float32{}),
+		stfake.P("m_vecMaxs", [3]float32{}),
+	}}))
+	assert.Contains(t, h.binder.triggers, 7, "bomb sites")
+
+	stfake.Create(h.newHarnessController(1, testSteamIDA, "A", 2))
+	assert.NotNil(t, h.gameState.playersByEntityID[1], "players")
+
+	stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CInferno", ID: 400, Props: []stfake.Prop{
+		stfake.P("m_hOwnerEntity", uint64(constants.InvalidEntityHandleSource2)),
+	}}))
+	assert.Contains(t, h.gameState.infernos, 400, "weapons and grenades")
+
+	_, c4 := createFakeC4(h.stParser, uint64(constants.InvalidEntityHandleSource2))
+	assert.Same(t, c4, csBomb(&h.gameState.bomb).C4, "bomb")
+
+	rules := newRulesEntity(h.stParser, rulesOptions{})
+	stfake.Create(rules)
+	assert.Same(t, rules, h.gameState.Rules().Entity(), "game rules")
+
+	stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CHostage", ID: 30, Props: []stfake.Prop{
+		stfake.P("m_nHostageState", int32(cs.HostageStateIdle)),
+	}}))
+	assert.Len(t, h.gameState.Hostages(), 1, "hostages")
 }
