@@ -221,7 +221,7 @@ func (b *stateBinder) bindBomb() {
 				return
 			}
 
-			b.frameToBombExploded[b.currentFrame()] = true
+			b.bombExploded()
 			b.eventDispatcher.Dispatch(events.BombExplode{
 				BombEventBase: events.BombEventBase{
 					Player: planter,

@@ -35,6 +35,7 @@ type binderHarness struct {
 	frame     int // the binder's current frame
 
 	clearedGrenadeProjectiles int
+	bombExplodedFrames        []int
 	dispatched                []any
 	errs                      []error
 	delayed                   []func()
@@ -68,7 +69,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 		setError:                func(err error) { h.errs = append(h.errs, err) },
 		delay:                   func(handler func()) { h.delayed = append(h.delayed, handler) },
 		currentFrame:            func() int { return h.frame },
-		frameToBombExploded:     make(map[int]bool),
+		bombExploded:            func() { h.bombExplodedFrames = append(h.bombExplodedFrames, h.frame) },
 		nextUniqueID: func() cs.UniqueID {
 			lastID++
 
@@ -524,7 +525,7 @@ func TestStateBinder_BindBomb(t *testing.T) {
 		base := events.BombEventBase{Player: pl}
 		assert.Equal(t, []events.BombPlanted{{BombEventBase: base}}, dispatchedOf[events.BombPlanted](h.dispatched))
 		assert.Equal(t, []events.BombExplode{{BombEventBase: base}}, dispatchedOf[events.BombExplode](h.dispatched))
-		assert.Equal(t, map[int]bool{42: true}, h.binder.frameToBombExploded)
+		assert.Equal(t, []int{42}, h.bombExplodedFrames)
 	})
 
 	// e.g. the recording starts after the plant and the planted C4 comes before the planter's pawn in the first packet

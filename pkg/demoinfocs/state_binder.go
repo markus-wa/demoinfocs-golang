@@ -49,9 +49,9 @@ type stateBinder struct {
 	delay        func(handler func())
 	currentFrame func() int
 
-	// frameToBombExploded is the gameEventHandler's: a player_hurt without weapon in a frame where the
-	// bomb exploded is bomb damage.
-	frameToBombExploded map[int]bool
+	// bombExploded records that the bomb exploded in the current frame: a player_hurt without weapon in
+	// that frame is bomb damage. The gameEventHandler owns the record.
+	bombExploded func()
 
 	nextUniqueID func() cs.UniqueID
 	currentTime  func() time.Duration

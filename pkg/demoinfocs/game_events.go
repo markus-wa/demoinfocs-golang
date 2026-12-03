@@ -875,11 +875,16 @@ func (geh gameEventHandler) bombDefused(data map[string]*msg.CMsgSource1LegacyGa
 	geh.dispatch(events.BombDefused{BombEventBase: bombEvent})
 }
 
+// recordBombExploded records that the bomb exploded in the current frame, see playerHurt.
+func (geh gameEventHandler) recordBombExploded() {
+	geh.frameToBombExploded[geh.parser.CurrentFrame()] = true
+}
+
 func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	// Always record the explosion frame, even when the BombExplode event itself is
 	// dispatched from entity-prop updates (mimic mode): player_hurt events
 	// of the same frame need it to distinguish bomb damage from world damage.
-	geh.frameToBombExploded[geh.parser.CurrentFrame()] = true
+	geh.recordBombExploded()
 
 	if !geh.parser.disableMimicSource1GameEvents {
 		return

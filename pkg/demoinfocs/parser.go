@@ -529,7 +529,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		setError:                      p.setError,
 		delay:                         func(handler func()) { p.delayedEventHandlers = append(p.delayedEventHandlers, handler) },
 		currentFrame:                  p.CurrentFrame,
-		frameToBombExploded:           p.gameEventHandler.frameToBombExploded,
+		bombExploded:                  func() { p.gameEventHandler.recordBombExploded() },
 		nextUniqueID:                  p.nextUniqueID,
 		currentTime:                   p.CurrentTime,
 		hasUserCmdMessages:            func() bool { return p.hasUserCmdMessages },
