@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"encoding/json"
@@ -14,11 +14,6 @@ func TestUniqueID_String(t *testing.T) {
 	assert.Equal(t, "42", UniqueID(42).String())
 	assert.Equal(t, "18446744073709551615", UniqueID(1<<64-1).String())
 	assert.Equal(t, "42", fmt.Sprint(UniqueID(42)))
-}
-
-func TestUniqueID_Uint64(t *testing.T) {
-	assert.Equal(t, uint64(42), UniqueID(42).Uint64())
-	assert.Equal(t, uint64(1<<64-1), UniqueID(1<<64-1).Uint64())
 }
 
 func TestUniqueID_JSON(t *testing.T) {

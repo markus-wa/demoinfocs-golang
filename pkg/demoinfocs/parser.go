@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
@@ -113,12 +113,12 @@ type Parser struct {
 
 	bombsiteA             bombsite
 	bombsiteB             bombsite
-	rawPlayers            map[int]*common.PlayerInfo                               // Maps entity IDs to 'raw' player info
+	rawPlayers            map[int]*cs.PlayerInfo                                   // Maps entity IDs to 'raw' player info
 	dirtyControllers      map[int]*dirtyPlayerController                           // Player controllers whose identity / connection state changed in the current entity packet
-	provisionalNames      map[*common.Player]struct{}                              // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
+	provisionalNames      map[*cs.Player]struct{}                                  // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
 	triggers              map[int]*boundingBoxInformation                          // Maps entity IDs to triggers (used for bombsites)
 	gameEventDescs        map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
-	equipmentTypePerModel map[uint64]common.EquipmentType                          // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
+	equipmentTypePerModel map[uint64]cs.EquipmentType                              // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
 	stringTables          []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
 	delayedEventHandlers  []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
 	pendingMessagesCache  []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
@@ -140,8 +140,8 @@ type Parser struct {
 //
 // All construction happens on the message-handling goroutine, but the atomic keeps it
 // race-detector-clean if that ever changes.
-func (p *Parser) nextUniqueID() common.UniqueID {
-	return common.UniqueID(atomic.AddUint64(&p.lastUniqueID, 1))
+func (p *Parser) nextUniqueID() cs.UniqueID {
+	return cs.UniqueID(atomic.AddUint64(&p.lastUniqueID, 1))
 }
 
 type bombsite struct {
@@ -471,14 +471,14 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	p.config = cfg
 	p.demostream = demostream
 
-	p.rawPlayers = make(map[int]*common.PlayerInfo)
+	p.rawPlayers = make(map[int]*cs.PlayerInfo)
 	p.dirtyControllers = make(map[int]*dirtyPlayerController)
-	p.provisionalNames = make(map[*common.Player]struct{})
+	p.provisionalNames = make(map[*cs.Player]struct{})
 	p.triggers = make(map[int]*boundingBoxInformation)
 	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
-	p.equipmentTypePerModel = make(map[uint64]common.EquipmentType)
+	p.equipmentTypePerModel = make(map[uint64]cs.EquipmentType)
 	p.userCmdStates = make(map[int32]*userCmdPlayerState)
 	p.userCmdButtonStates = make(map[int32]*userCmdButtonPlayerState)
 	p.gameEventHandler = newGameEventHandler(&p, cfg.IgnoreErrBombsiteIndexNotFound)
@@ -597,11 +597,11 @@ func (p demoInfoProvider) RecordingPlayerSlot() int {
 	return p.parser.recordingPlayerSlot
 }
 
-func (p demoInfoProvider) FindPlayerByControllerHandle(handle uint64) *common.Player {
+func (p demoInfoProvider) FindPlayerByControllerHandle(handle uint64) *cs.Player {
 	return p.parser.gameState.Participants().FindByControllerHandle(handle)
 }
 
-func (p demoInfoProvider) FindPlayerByPawnHandle(handle uint64) *common.Player {
+func (p demoInfoProvider) FindPlayerByPawnHandle(handle uint64) *cs.Player {
 	return p.parser.gameState.Participants().FindByPawnHandle(handle)
 }
 
@@ -613,11 +613,11 @@ func (p demoInfoProvider) FindEntityByID(id int) *st.Entity {
 	return p.parser.gameState.entities[id]
 }
 
-func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *common.Equipment {
+func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *cs.Equipment {
 	return p.parser.gameState.weapons[entityID]
 }
 
-func (p demoInfoProvider) TeamState(team common.Team) *common.TeamState {
+func (p demoInfoProvider) TeamState(team cs.Team) *cs.TeamState {
 	return p.parser.gameState.Team(team)
 }
 

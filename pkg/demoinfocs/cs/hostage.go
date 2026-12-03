@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"github.com/golang/geo/r3"

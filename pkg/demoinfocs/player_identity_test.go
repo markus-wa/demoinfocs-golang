@@ -7,10 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -27,7 +28,7 @@ func newFakeController(p *Parser, id int, steamID uint64, name string) *st.Entit
 		"m_steamID":       steamID,
 		"m_iszPlayerName": name,
 		"m_iConnected":    uint32(0),
-		"m_iTeamNum":      uint64(common.TeamTerrorists),
+		"m_iTeamNum":      uint64(cs.TeamTerrorists),
 	}
 
 	props := make([]stfake.Prop, 0, len(controllerFieldOrder)+2)
@@ -86,7 +87,7 @@ func TestPlayerIdentity_NameAndSteamIDFromControllerOnBind(t *testing.T) {
 	p, evs := newIdentityTestParser(t)
 
 	// userinfo carries the Steam name, the controller the server-enforced one (e.g. FACEIT)
-	p.setRawPlayer(3, common.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 3})
+	p.setRawPlayer(3, cs.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 3})
 
 	ctrl := newFakeController(p, 4, testSteamIDA, "FACEIT name")
 	stfake.Create(ctrl)
@@ -99,7 +100,7 @@ func TestPlayerIdentity_NameAndSteamIDFromControllerOnBind(t *testing.T) {
 	assert.False(t, pl.IsBot())
 	assert.False(t, pl.IsUnknown())
 	assert.Same(t, pl, p.gameState.playersByUserID[3])
-	assert.Same(t, pl, p.gameState.playersBySteamID32[common.ConvertSteamID64To32(testSteamIDA)])
+	assert.Same(t, pl, p.gameState.playersBySteamID32[steamid.To32(testSteamIDA)])
 	assert.Empty(t, evs.nameChanges)
 }
 
@@ -117,7 +118,7 @@ func TestPlayerIdentity_NameFromControllerWithoutUserInfo(t *testing.T) {
 	assert.False(t, pl.IsUnknown())
 
 	// userinfo arriving later maps the player to its user-ID without renaming it
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0})
+	p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0})
 
 	assert.Same(t, pl, p.gameState.playersByEntityID[1])
 	assert.Same(t, pl, p.gameState.playersByUserID[0])
@@ -131,7 +132,7 @@ func TestPlayerIdentity_NameFromControllerWithoutUserInfo(t *testing.T) {
 func TestPlayerIdentity_RenameOnControllerNameUpdate(t *testing.T) {
 	p, evs := newIdentityTestParser(t)
 
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "old", UserID: 0})
+	p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "old", UserID: 0})
 
 	ctrl := newFakeController(p, 1, testSteamIDA, "old")
 	stfake.Create(ctrl)
@@ -145,7 +146,7 @@ func TestPlayerIdentity_RenameOnControllerNameUpdate(t *testing.T) {
 	assert.Equal(t, []events.PlayerNameChange{{Player: pl, OldName: "old", NewName: "new"}}, evs.nameChanges)
 
 	// stale userinfo with the old name must not revert it
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "stale", UserID: 0})
+	p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "stale", UserID: 0})
 
 	assert.Equal(t, "new", pl.Name())
 	assert.Len(t, evs.nameChanges, 1)
@@ -154,7 +155,7 @@ func TestPlayerIdentity_RenameOnControllerNameUpdate(t *testing.T) {
 func TestPlayerIdentity_NoNameChangeEventWhenUnchanged(t *testing.T) {
 	p, evs := newIdentityTestParser(t)
 
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "name", UserID: 0})
+	p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "name", UserID: 0})
 
 	ctrl := newFakeController(p, 1, testSteamIDA, "name")
 	stfake.Create(ctrl)
@@ -170,7 +171,7 @@ func TestPlayerIdentity_NoNameChangeEventWhenUnchanged(t *testing.T) {
 func TestPlayerIdentity_BotRenameDoesNotDispatchNameChange(t *testing.T) {
 	p, evs := newIdentityTestParser(t)
 
-	p.setRawPlayer(0, common.PlayerInfo{Name: "Bot A", UserID: 0, IsFakePlayer: true})
+	p.setRawPlayer(0, cs.PlayerInfo{Name: "Bot A", UserID: 0, IsFakePlayer: true})
 
 	ctrl := newFakeController(p, 1, 0, "Bot A")
 	stfake.Create(ctrl)
@@ -188,12 +189,12 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 	t.Run("controller re-created", func(t *testing.T) {
 		p, evs := newIdentityTestParser(t)
 
-		p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
+		p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
 		stfake.Create(newFakeController(p, 5, testSteamIDA, "A"))
 		a := p.gameState.playersByEntityID[5]
 
 		// the GOTV proxy's state dump may contain the slot's next occupant before they connect
-		p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
+		p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
 
 		assert.Same(t, a, p.gameState.playersByEntityID[5])
 		assert.Equal(t, "A", a.Name())
@@ -216,7 +217,7 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 	t.Run("controller updated in place", func(t *testing.T) {
 		p, evs := newIdentityTestParser(t)
 
-		p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
+		p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
 
 		ctrl := newFakeController(p, 5, testSteamIDA, "A")
 		stfake.Create(ctrl)
@@ -242,15 +243,15 @@ func TestPlayerIdentity_NewPlayerWhenDifferentPersonTakesOverSlot(t *testing.T) 
 		assert.Equal(t, []events.PlayerConnect{{Player: a}, {Player: b}}, evs.connects)
 
 		// controller prop updates now apply to the new player
-		stfake.Update(ctrl, stfake.P("m_iTeamNum", uint64(common.TeamCounterTerrorists)))
-		assert.Equal(t, common.TeamCounterTerrorists, b.Team())
-		assert.Equal(t, common.TeamUnassigned, a.Team(), "no controller")
+		stfake.Update(ctrl, stfake.P("m_iTeamNum", uint64(cs.TeamCounterTerrorists)))
+		assert.Equal(t, cs.TeamCounterTerrorists, b.Team())
+		assert.Equal(t, cs.TeamUnassigned, a.Team(), "no controller")
 	})
 
 	t.Run("same person reconnecting keeps the player", func(t *testing.T) {
 		p, evs := newIdentityTestParser(t)
 
-		p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
+		p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
 		stfake.Create(newFakeController(p, 5, testSteamIDA, "A"))
 		a := p.gameState.playersByEntityID[5]
 
@@ -267,7 +268,7 @@ func TestPlayerIdentity_PlayerInfoOnlyOnChange(t *testing.T) {
 
 	stfake.Create(newFakeController(p, 1, testSteamIDA, "name"))
 
-	info := common.PlayerInfo{XUID: testSteamIDA, Name: "name", UserID: 0}
+	info := cs.PlayerInfo{XUID: testSteamIDA, Name: "name", UserID: 0}
 
 	p.setRawPlayer(0, info)
 	p.setRawPlayer(0, info) // identical re-send (e.g. periodic CDemoStringTables dump)
@@ -297,7 +298,7 @@ func TestPlayerIdentity_PlayerInfoOnlyOnChange(t *testing.T) {
 func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	p, evs := newIdentityTestParser(t)
 
-	p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
+	p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: 4})
 
 	ctrl := newFakeController(p, 5, testSteamIDA, "A")
 	stfake.Set(ctrl, stfake.P("m_iConnected", uint32(2))) // connecting
@@ -310,30 +311,30 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	require.Equal(t, []events.PlayerConnect{{Player: a}}, evs.connects)
 
 	// the controller's pawn and its weapons
-	knife := commontest.Equipment(common.EqKnife)
-	flash := commontest.Equipment(common.EqFlash)
+	knife := cstest.Equipment(cs.EqKnife)
+	flash := cstest.Equipment(cs.EqFlash)
 	pawn := newTestPawn(p, testThrowerPawnID)
 	stfake.Set(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(100)), stfake.P(constants.PlayerWeaponSlotProps[1], uint64(101)))
 	stfake.Set(ctrl, stfake.P("m_hPawn", uint64(testThrowerPawnID)), stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)))
 	p.gameState.weapons[100], p.gameState.weapons[101] = knife, flash
-	require.Equal(t, []*common.Equipment{knife, flash}, a.Weapons())
+	require.Equal(t, []*cs.Equipment{knife, flash}, a.Weapons())
 
 	// B takes over the slot (on the other team) while A's connection state is re-sent in the same packet
-	p.setRawPlayer(4, common.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
-	stfake.Update(ctrl, stfake.P("m_iTeamNum", uint64(common.TeamCounterTerrorists)), stfake.P("m_iConnected", uint32(0)),
+	p.setRawPlayer(4, cs.PlayerInfo{XUID: testSteamIDB, Name: "B", UserID: 4})
+	stfake.Update(ctrl, stfake.P("m_iTeamNum", uint64(cs.TeamCounterTerrorists)), stfake.P("m_iConnected", uint32(0)),
 		stfake.P("m_iszPlayerName", "B"), stfake.P("m_steamID", testSteamIDB))
 
 	b := p.gameState.playersByEntityID[5]
 	require.NotSame(t, a, b)
 	assert.Empty(t, p.dirtyControllers)
 
-	assert.Equal(t, common.TeamUnassigned, a.Team(), "the previous occupant has no controller, it mustn't get the new occupant's team")
-	assert.Equal(t, common.TeamCounterTerrorists, b.Team())
+	assert.Equal(t, cs.TeamUnassigned, a.Team(), "the previous occupant has no controller, it mustn't get the new occupant's team")
+	assert.Equal(t, cs.TeamCounterTerrorists, b.Team())
 
 	assert.Empty(t, a.Weapons())
-	assert.Equal(t, []*common.Equipment{knife, flash}, b.Weapons(), "the pawn's weapons belong to the new occupant")
+	assert.Equal(t, []*cs.Equipment{knife, flash}, b.Weapons(), "the pawn's weapons belong to the new occupant")
 	assert.Same(t, b, knife.Owner(), "entity-less weapons get the new occupant as owner")
-	assert.Same(t, flash, p.gameState.lastKnownGrenadeWeapon(b, common.EqFlash), "grenade fallback (#580) for the new occupant")
+	assert.Same(t, flash, p.gameState.lastKnownGrenadeWeapon(b, cs.EqFlash), "grenade fallback (#580) for the new occupant")
 
 	assert.Equal(t, "A", a.Name(), "the previous occupant must not be renamed")
 	assert.Equal(t, testSteamIDA, a.SteamID64())
@@ -381,7 +382,7 @@ func TestPlayerIdentity_SteamIDPlaceholderName(t *testing.T) {
 	t.Run("userinfo name until the controller is named", func(t *testing.T) {
 		p, evs := newIdentityTestParser(t)
 
-		p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0})
+		p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0})
 
 		ctrl := newFakeController(p, 1, testSteamIDA, placeholder)
 		stfake.Create(ctrl)
@@ -466,7 +467,7 @@ func TestPlayerIdentity_DestroyedControllerKeepsUserIDOwner(t *testing.T) {
 	require.True(t, unknown.IsUnknown())
 	require.Nil(t, p.gameState.playersByUserID[unknown.UserID()])
 
-	p.setRawPlayer(0, common.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: unknown.UserID()})
+	p.setRawPlayer(0, cs.PlayerInfo{XUID: testSteamIDA, Name: "A", UserID: unknown.UserID()})
 	stfake.Create(newFakeController(p, 1, testSteamIDA, "A"))
 	owner := p.gameState.playersByEntityID[1]
 	require.NotSame(t, unknown, owner)

@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"slices"
@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -98,7 +98,7 @@ func TestPlayer_Team(t *testing.T) {
 
 func TestPlayer_IsBot(t *testing.T) {
 	assert.True(t, new(Player).IsBot())
-	assert.False(t, (&Player{state: commonbridge.PlayerState{SteamID64: 76561198012952267}}).IsBot())
+	assert.False(t, (&Player{state: csbridge.PlayerState{SteamID64: 76561198012952267}}).IsBot())
 }
 
 func TestPlayer_IsConnected(t *testing.T) {
@@ -108,7 +108,7 @@ func TestPlayer_IsConnected(t *testing.T) {
 		ctl := stfake.NewEntity(id, stfake.P("m_iConnected", state))
 
 		return &Player{
-			state:            commonbridge.PlayerState{Entity: ctl, EntityID: id},
+			state:            csbridge.PlayerState{Entity: ctl, EntityID: id},
 			demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: ctl}},
 		}
 	}
@@ -124,7 +124,7 @@ func TestPlayer_IsConnected(t *testing.T) {
 
 	noProp := stfake.NewEntity(id)
 	assert.False(t, (&Player{
-		state:            commonbridge.PlayerState{Entity: noProp, EntityID: id},
+		state:            csbridge.PlayerState{Entity: noProp, EntityID: id},
 		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: noProp}},
 	}).IsConnected(), "controller without m_iConnected")
 }
@@ -186,7 +186,7 @@ func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
 	const handle = uint64(1)
 
 	pl := &Player{
-		state: commonbridge.PlayerState{Entity: stfake.NewEntity(2,
+		state: csbridge.PlayerState{Entity: stfake.NewEntity(2,
 			stfake.P("m_hPawn", handle),
 			stfake.P("m_hPlayerPawn", handle),
 			stfake.P("m_bPawnIsAlive", false),
@@ -231,7 +231,7 @@ func TestPlayer_FlashDuration_Dead(t *testing.T) {
 	const ownPawn, observerPawn = 1, 3
 
 	pl := &Player{
-		state: commonbridge.PlayerState{Entity: stfake.NewEntity(2,
+		state: csbridge.PlayerState{Entity: stfake.NewEntity(2,
 			stfake.P("m_hPawn", uint64(observerPawn)),
 			stfake.P("m_hPlayerPawn", uint64(ownPawn)),
 		), FlashTick: 50},
@@ -279,7 +279,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 	}
 	player := func(id int, pawnHandle, playerPawnHandle uint64) *Player {
 		return &Player{
-			state: commonbridge.PlayerState{Entity: stfake.NewEntity(id,
+			state: csbridge.PlayerState{Entity: stfake.NewEntity(id,
 				stfake.P("m_hPawn", pawnHandle),
 				stfake.P("m_hPlayerPawn", playerPawnHandle),
 			)},
@@ -601,7 +601,7 @@ func newVelocityFixture(networkProtocol int) *velocityFixture {
 	f.provider.entitiesByHandle[velocityFixtureControllerID] = controller
 
 	f.pl = &Player{
-		state:            commonbridge.PlayerState{Entity: controller, EntityID: velocityFixtureControllerID},
+		state:            csbridge.PlayerState{Entity: controller, EntityID: velocityFixtureControllerID},
 		demoInfoProvider: f.provider,
 	}
 
@@ -1090,7 +1090,7 @@ func TestPlayer_ControlledBot_NilEntity(t *testing.T) {
 }
 
 func TestPlayer_ControlledBot(t *testing.T) {
-	dave := &Player{state: commonbridge.PlayerState{Name: "Dave"}}
+	dave := &Player{state: csbridge.PlayerState{Name: "Dave"}}
 	demoInfoProvider := &demoInfoProviderMock{
 		playersByHandle: map[uint64]*Player{
 			12: dave,
@@ -1146,7 +1146,7 @@ func TestPlayer_Color(t *testing.T) {
 	assert.Equal(t, Yellow, color)
 
 	pl = &Player{
-		state:            commonbridge.PlayerState{EntityID: 1},
+		state:            csbridge.PlayerState{EntityID: 1},
 		demoInfoProvider: demoInfoProviderMock{},
 	}
 
@@ -1191,7 +1191,7 @@ func TestPlayer_UtilityDamage(t *testing.T) {
 }
 
 func TestPlayer_SteamID32(t *testing.T) {
-	pl := &Player{state: commonbridge.PlayerState{SteamID64: 76561198012952267}}
+	pl := &Player{state: csbridge.PlayerState{SteamID64: 76561198012952267}}
 
 	assert.Equal(t, uint32(52686539), pl.SteamID32())
 }
@@ -1228,7 +1228,7 @@ func TestPlayer_ViewmodelOffset(t *testing.T) {
 		{propName: "m_flViewmodelOffsetZ", value: st.PropertyValue{Any: float32(-0.5)}},
 	})
 
-	pl := &Player{state: commonbridge.PlayerState{Entity: controllerEntity}}
+	pl := &Player{state: csbridge.PlayerState{Entity: controllerEntity}}
 	pl.demoInfoProvider = demoInfoProviderMock{
 		entitiesByHandle: map[uint64]*st.Entity{
 			1: pawnEntity,
@@ -1248,7 +1248,7 @@ func TestPlayer_ViewmodelFOV(t *testing.T) {
 	// Set up pawn entity with viewmodel FOV property
 	pawnEntity := pawnWithProperties([]fakeProp{{propName: "m_flViewmodelFOV", value: st.PropertyValue{Any: float32(60)}}})
 
-	pl := &Player{state: commonbridge.PlayerState{Entity: controllerEntity}}
+	pl := &Player{state: csbridge.PlayerState{Entity: controllerEntity}}
 	pl.demoInfoProvider = demoInfoProviderMock{
 		entitiesByHandle: map[uint64]*st.Entity{
 			1: pawnEntity,
@@ -1263,14 +1263,14 @@ func playerAtTick(tick int) *Player {
 }
 
 func playerWithProperty(propName string, value st.PropertyValue) *Player {
-	return &Player{state: commonbridge.PlayerState{Entity: entityWithProperty(propName, value)}}
+	return &Player{state: csbridge.PlayerState{Entity: entityWithProperty(propName, value)}}
 }
 
 func playerWithPawnProperties(props []fakeProp) *Player {
 	h := uint64(1)
 
 	return &Player{
-		state: commonbridge.PlayerState{Entity: entityWithProperties([]fakeProp{
+		state: csbridge.PlayerState{Entity: entityWithProperties([]fakeProp{
 			{propName: "m_hPawn", value: st.PropertyValue{Any: h}},
 			{propName: "m_hPlayerPawn", value: st.PropertyValue{Any: h}},
 		})},
@@ -1295,7 +1295,7 @@ func playerWithPawnPositionAndProperties(pos r3.Vector, props []fakeProp) *Playe
 	stfake.Set(pawnEntity, stfake.Pos(pos))
 
 	return &Player{
-		state: commonbridge.PlayerState{Entity: entityWithProperties([]fakeProp{
+		state: csbridge.PlayerState{Entity: entityWithProperties([]fakeProp{
 			{propName: "m_hPawn", value: st.PropertyValue{Any: h}},
 			{propName: "m_hPlayerPawn", value: st.PropertyValue{Any: h}},
 		})},

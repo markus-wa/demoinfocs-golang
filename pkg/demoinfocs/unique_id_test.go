@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -18,13 +18,13 @@ func TestUniqueID_Deterministic(t *testing.T) {
 		t.Skip("skipping test")
 	}
 
-	parse := func() []common.UniqueID {
+	parse := func() []cs.UniqueID {
 		f := openFile(t, s2DemPath)
 		defer mustClose(t, f)
 
 		p := demoinfocs.NewParser(f)
 
-		var ids []common.UniqueID
+		var ids []cs.UniqueID
 
 		p.On(func(e events.WeaponFire) { ids = append(ids, e.Weapon.UniqueID()) })
 		p.On(func(e events.ItemPickup) { ids = append(ids, e.Weapon.UniqueID()) })
@@ -39,6 +39,6 @@ func TestUniqueID_Deterministic(t *testing.T) {
 	first := parse()
 
 	assert.NotEmpty(t, first)
-	assert.NotContains(t, first, common.UniqueID(0), "zero ids must never be assigned")
+	assert.NotContains(t, first, cs.UniqueID(0), "zero ids must never be assigned")
 	assert.Equal(t, first, parse())
 }

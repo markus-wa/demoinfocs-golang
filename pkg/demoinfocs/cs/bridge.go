@@ -1,52 +1,52 @@
-package common
+package cs
 
 import (
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// Constructors of and write access to the parser state of common types for package demoinfocs, see commonbridge.
+// Constructors of and write access to the parser state of cs types for package demoinfocs, see csbridge.
 func init() {
-	commonbridge.NewPlayer = func(demoInfo any) any {
+	csbridge.NewPlayer = func(demoInfo any) any {
 		return newPlayer(orNil[demoInfoProvider](demoInfo))
 	}
-	commonbridge.NewEquipment = func(demoInfo any, entity *st.Entity, typ int, id uint64) any {
+	csbridge.NewEquipment = func(demoInfo any, entity *st.Entity, typ int, id uint64) any {
 		return newEquipment(orNil[demoInfoProvider](demoInfo), entity, EquipmentType(typ), UniqueID(id))
 	}
-	commonbridge.NewGrenadeProjectile = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
+	csbridge.NewGrenadeProjectile = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
 		return newGrenadeProjectile(orNil[demoInfoProvider](demoInfo), entity, orNil[*Player](thrower), UniqueID(id))
 	}
-	commonbridge.NewInferno = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
+	csbridge.NewInferno = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
 		return newInferno(orNil[demoInfoProvider](demoInfo), entity, orNil[*Player](thrower), UniqueID(id))
 	}
-	commonbridge.NewHostage = func(demoInfo any, entity *st.Entity) any {
+	csbridge.NewHostage = func(demoInfo any, entity *st.Entity) any {
 		return &Hostage{demoInfoProvider: orNil[demoInfoProvider](demoInfo), entity: entity}
 	}
-	commonbridge.InitTeamStates = func(t, ct, members, demoInfo any) {
+	csbridge.InitTeamStates = func(t, ct, members, demoInfo any) {
 		tState, ctState := t.(*TeamState), ct.(*TeamState)
 		membersCallback, provider := orNil[func(Team) []*Player](members), orNil[demoInfoProvider](demoInfo)
 		*tState = newTeamState(TeamTerrorists, membersCallback, provider, ctState)
 		*ctState = newTeamState(TeamCounterTerrorists, membersCallback, provider, tState)
 	}
-	commonbridge.Player = func(p any) *commonbridge.PlayerState {
+	csbridge.Player = func(p any) *csbridge.PlayerState {
 		return &p.(*Player).state
 	}
-	commonbridge.Equipment = func(e any) *commonbridge.EquipmentState {
+	csbridge.Equipment = func(e any) *csbridge.EquipmentState {
 		return &e.(*Equipment).state
 	}
-	commonbridge.GrenadeProjectile = func(g any) *commonbridge.GrenadeProjectileState {
+	csbridge.GrenadeProjectile = func(g any) *csbridge.GrenadeProjectileState {
 		return &g.(*GrenadeProjectile).state
 	}
-	commonbridge.Bomb = func(b any) *commonbridge.BombState {
+	csbridge.Bomb = func(b any) *csbridge.BombState {
 		return &b.(*Bomb).state
 	}
-	commonbridge.ActiveWeaponID = func(p any) int {
+	csbridge.ActiveWeaponID = func(p any) int {
 		return p.(*Player).activeWeaponID()
 	}
-	commonbridge.ActingPawn = func(p any) *st.Entity {
+	csbridge.ActingPawn = func(p any) *st.Entity {
 		return p.(*Player).actingPawn()
 	}
-	commonbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
+	csbridge.SetTeamStateEntity = func(ts any, entity *st.Entity) {
 		ts.(*TeamState).entity = entity
 	}
 }

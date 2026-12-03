@@ -1,4 +1,4 @@
-// Package bitread provides a wrapper for github.com/markus-wa/gobitread with CS:GO demo parsing specific helpers.
+// Package bitread provides a wrapper for github.com/markus-wa/gobitread with CS2 demo parsing specific helpers.
 //
 // Intended for internal use only.
 package bitread
@@ -19,7 +19,7 @@ const (
 	maxVarintBytes   = 10
 )
 
-// BitReader wraps github.com/markus-wa/gobitread.BitReader and provides additional functionality specific to CS:GO demos.
+// BitReader wraps github.com/markus-wa/gobitread.BitReader and provides additional functionality specific to CS2 demos.
 type BitReader struct {
 	bitread.BitReader
 	buffer *[]byte

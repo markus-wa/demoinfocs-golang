@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -47,7 +47,7 @@ func (p *Parser) updatePlayerFromRawIfExists(index int) {
 // setRawPlayer stores raw player info for a slot (or a legacy user-ID, see playerConnect) and
 // dispatches PlayerInfo - only if the info actually changed, as the GOTV proxy & periodic
 // CDemoStringTables dumps re-send identical info.
-func (p *Parser) setRawPlayer(index int, player common.PlayerInfo) {
+func (p *Parser) setRawPlayer(index int, player cs.PlayerInfo) {
 	existing := p.rawPlayers[index]
 
 	if player.UserID == math.MaxUint16 && existing != nil {
@@ -396,7 +396,7 @@ func (p *Parser) parseUserInfo(data []byte, playerIndex int) {
 		return
 	}
 
-	playerInfo := common.PlayerInfo{
+	playerInfo := cs.PlayerInfo{
 		XUID:         xuid,
 		Name:         name,
 		UserID:       int(userInfo.GetUserid()),

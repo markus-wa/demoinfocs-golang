@@ -10,7 +10,8 @@ import (
 
 	"github.com/golang/geo/r3"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -22,7 +23,7 @@ type FrameDone struct{}
 // If this event is dispatched, it means it's a client-side (POV) demo.
 type POVRecordingPlayerDetected struct {
 	PlayerSlot int
-	PlayerInfo common.PlayerInfo
+	PlayerInfo cs.PlayerInfo
 }
 
 // MatchStart signals that the match has started.
@@ -82,9 +83,9 @@ const (
 type RoundEnd struct {
 	Message     string
 	Reason      RoundEndReason
-	Winner      common.Team
-	WinnerState *common.TeamState // TeamState of the winner. May be nil if it's a draw (Winner == TeamSpectators)
-	LoserState  *common.TeamState // TeamState of the loser. May be nil if it's a draw (Winner == TeamSpectators)
+	Winner      cs.Team
+	WinnerState *cs.TeamState // TeamState of the winner. May be nil if it's a draw (Winner == TeamSpectators)
+	LoserState  *cs.TeamState // TeamState of the loser. May be nil if it's a draw (Winner == TeamSpectators)
 }
 
 // RoundEndOfficial signals that the round has 'officially' ended.
@@ -107,7 +108,7 @@ const (
 
 // RoundMVPAnnouncement signals the announcement of the last rounds MVP.
 type RoundMVPAnnouncement struct {
-	Player *common.Player
+	Player *cs.Player
 	Reason RoundMVPReason
 }
 
@@ -125,23 +126,23 @@ type AnnouncementWinPanelMatch struct{}
 
 // Footstep occurs when a player makes a footstep.
 type Footstep struct {
-	Player *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 }
 
 // PlayerTeamChange occurs when a player swaps teams.
 type PlayerTeamChange struct {
-	Player *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 
 	// TeamState of the old team.
 	// May be nil if player changed from spectators/unassigned (OldTeam == TeamSpectators || OldTeam == TeamUnassigned).
-	NewTeamState *common.TeamState
+	NewTeamState *cs.TeamState
 
 	// TeamState of the old team.
 	// May be nil if player changed from spectators/unassigned (OldTeam == TeamSpectators || OldTeam == TeamUnassigned).
-	OldTeamState *common.TeamState
+	OldTeamState *cs.TeamState
 
-	NewTeam common.Team
-	OldTeam common.Team
+	NewTeam cs.Team
+	OldTeam cs.Team
 
 	Silent bool
 	IsBot  bool
@@ -149,7 +150,7 @@ type PlayerTeamChange struct {
 
 // PlayerJump signals that a player has jumped.
 type PlayerJump struct {
-	Player *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 
 	// Position of the player at the moment of the jump. Zero vector if Player is nil.
 	Position r3.Vector
@@ -157,17 +158,17 @@ type PlayerJump struct {
 
 // PlayerSound signals that a player emitted a sound.
 type PlayerSound struct {
-	Player   *common.Player
+	Player   *cs.Player
 	Radius   int
 	Duration time.Duration
 }
 
 // Kill signals that a player has been killed.
 type Kill struct {
-	Weapon            *common.Equipment
-	Victim            *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Killer            *common.Player // May be nil for world damage (EqWorld) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Assister          *common.Player
+	Weapon            *cs.Equipment
+	Victim            *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Killer            *cs.Player // May be nil for world damage (EqWorld) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Assister          *cs.Player
 	PenetratedObjects int
 	IsHeadshot        bool
 	AssistedFlash     bool
@@ -184,18 +185,18 @@ func (k Kill) IsWallBang() bool {
 
 // BotTakenOver signals that a player took over a bot.
 type BotTakenOver struct {
-	Taker *common.Player
+	Taker *cs.Player
 }
 
 // WeaponFire signals that a weapon has been fired.
 type WeaponFire struct {
-	Shooter *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Weapon  *common.Equipment
+	Shooter *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Weapon  *cs.Equipment
 }
 
 // WeaponReload signals that a player started to reload his weapon.
 type WeaponReload struct {
-	Player *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 }
 
 // GrenadeEvent is the interface for all grenade events (except GrenadeProjectile* events).
@@ -214,7 +215,7 @@ type GrenadeEventIf = GrenadeEvent
 type GrenadeEventBase struct {
 	// GrenadeType is the type of grenade the event is about.
 	// For FireGrenadeStart & FireGrenadeExpired it's always EqIncendiary, see Grenade.Type() to tell molotovs and incendiaries apart.
-	GrenadeType common.EquipmentType
+	GrenadeType cs.EquipmentType
 	// Grenade is the weapon that was thrown - a per-throw copy of the inventory item, so it's not the same pointer
 	// as the one in Player.Weapons() (but has the same UniqueID()).
 	// If Projectile is known this is Projectile.WeaponInstance(), otherwise it's the last grenade of
@@ -225,7 +226,7 @@ type GrenadeEventBase struct {
 	// Use Projectile.UniqueID() to track an individual grenade.
 	//
 	// May be nil for FireGrenadeStart & FireGrenadeExpired if Projectile is nil and the thrower is unknown.
-	Grenade *common.Equipment
+	Grenade *cs.Equipment
 	// Projectile is the projectile of the grenade this event is about,
 	// i.e. the same instance as in GrenadeProjectileThrow / GrenadeProjectileDestroy and GameState().GrenadeProjectiles().
 	// Use Projectile.UniqueID() to follow an individual grenade from throw to effect.
@@ -237,9 +238,9 @@ type GrenadeEventBase struct {
 	// is sent before the inferno entity is created (FireGrenadeExpired is linked); see InfernoStart.Projectile.
 	// May also be nil if the projectile entity isn't known (anymore), e.g. events after the end of a round,
 	// a recording that started mid-round, or in POV demos for entities outside of the recording player's PVS.
-	Projectile      *common.GrenadeProjectile
+	Projectile      *cs.GrenadeProjectile
 	Position        r3.Vector
-	Thrower         *common.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172). Taken from Projectile if the event itself doesn't contain it.
+	Thrower         *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172). Taken from Projectile if the event itself doesn't contain it.
 	GrenadeEntityID int
 }
 
@@ -296,14 +297,14 @@ type FireGrenadeExpired struct {
 
 // GrenadeProjectileBounce signals that a nade has just bounced off a wall/floor/ceiling or object.
 type GrenadeProjectileBounce struct {
-	Projectile *common.GrenadeProjectile
+	Projectile *cs.GrenadeProjectile
 	BounceNr   int
 }
 
 // GrenadeProjectileThrow signals that a nade has just been thrown.
 // This is different from the WeaponFired because it's sent out when the projectile entity is created.
 type GrenadeProjectileThrow struct {
-	Projectile *common.GrenadeProjectile
+	Projectile *cs.GrenadeProjectile
 }
 
 // GrenadeProjectileDestroy signals that a nade entity is being destroyed (i.e. it detonated / expired).
@@ -314,14 +315,14 @@ type GrenadeProjectileThrow struct {
 //
 // Mainly useful for getting the full trajectory of the projectile.
 type GrenadeProjectileDestroy struct {
-	Projectile *common.GrenadeProjectile
+	Projectile *cs.GrenadeProjectile
 }
 
 // PlayerFlashed signals that a player was flashed.
 type PlayerFlashed struct {
-	Player     *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Attacker   *common.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Projectile *common.GrenadeProjectile
+	Player     *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Attacker   *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Projectile *cs.GrenadeProjectile
 }
 
 // FlashDuration returns the duration of the blinding effect.
@@ -362,7 +363,7 @@ const (
 // BombEventBase contains the common attributes of bomb events.
 // It's never dispatched itself: to handle all bomb events, register a handler for BombEvent.
 type BombEventBase struct {
-	Player *common.Player // Can be nil with POV demos
+	Player *cs.Player // Can be nil with POV demos
 	Site   Bombsite
 }
 
@@ -376,7 +377,7 @@ type BombPlantBegin struct {
 
 // BombPlantAborted signals the abortion of a plant.
 type BombPlantAborted struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 func (BombPlantAborted) implementsBombEvent() {}
@@ -398,7 +399,7 @@ type BombExplode struct {
 
 // BombDefuseStart signals the start of defusing.
 type BombDefuseStart struct {
-	Player *common.Player
+	Player *cs.Player
 	HasKit bool
 	Site   Bombsite // The bomb site being defused. Same value as the preceding BombPlanted / following BombDefused.
 }
@@ -407,7 +408,7 @@ func (BombDefuseStart) implementsBombEvent() {}
 
 // BombDefuseAborted signals that the defuser aborted the action.
 type BombDefuseAborted struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 func (BombDefuseAborted) implementsBombEvent() {}
@@ -415,20 +416,20 @@ func (BombDefuseAborted) implementsBombEvent() {}
 // BombDropped signals that the bomb (C4) has been dropped onto the ground.
 // Not fired if it has been dropped to another player (see BombPickup for this).
 type BombDropped struct {
-	Player *common.Player
+	Player *cs.Player
 	// EntityID is the entity-ID of the C4.
 	EntityID int
 }
 
 // BombPickup signals that the bomb (C4) has been picked up.
 type BombPickup struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 // HostageRescued signals that a hostage has been rescued.
 type HostageRescued struct {
-	Player  *common.Player
-	Hostage *common.Hostage
+	Player  *cs.Player
+	Hostage *cs.Hostage
 }
 
 // HostageRescuedAll signals that all hostages have been rescued.
@@ -436,23 +437,23 @@ type HostageRescuedAll struct{}
 
 // HostageHurt signals that a hostage has been hurt.
 type HostageHurt struct {
-	Player  *common.Player
-	Hostage *common.Hostage
+	Player  *cs.Player
+	Hostage *cs.Hostage
 }
 
 // HostageKilled signals that a hostage has been killed.
 type HostageKilled struct {
-	Killer  *common.Player
-	Hostage *common.Hostage
+	Killer  *cs.Player
+	Hostage *cs.Hostage
 }
 
 // HostageStateChanged signals that the state of a hostage has changed.
 // e.g. being untied, picked up, rescued etc.
 // See HostageState for all possible values.
 type HostageStateChanged struct {
-	OldState common.HostageState
-	NewState common.HostageState
-	Hostage  *common.Hostage
+	OldState cs.HostageState
+	NewState cs.HostageState
+	Hostage  *cs.Hostage
 }
 
 // BulletDamage signals that a bullet did some damage.
@@ -466,8 +467,8 @@ type HostageStateChanged struct {
 // list do not imply the events are emitted. The handler is always wired, so it fires whenever the
 // data is present.
 type BulletDamage struct {
-	Attacker        *common.Player
-	Victim          *common.Player
+	Attacker        *cs.Player
+	Victim          *cs.Player
 	Distance        float32
 	DamageDirX      float32
 	DamageDirY      float32
@@ -508,12 +509,12 @@ const (
 // (m_pActionTrackingServices.m_iDamage); HLTV's ADR sums HealthDamage instead. When the demo doesn't
 // network the pawn that was hit, it falls back to HealthDamage.
 type PlayerHurt struct {
-	Player            *common.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Attacker          *common.Player // May be nil if the player is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Player            *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Attacker          *cs.Player // May be nil if the player is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 	Health            int
 	Armor             int
-	Weapon            *common.Equipment // May be EqUnknown for world-damage (falling / bomb).
-	WeaponString      string            // Wrong for CZ, M4A1-S etc.
+	Weapon            *cs.Equipment // May be EqUnknown for world-damage (falling / bomb).
+	WeaponString      string        // Wrong for CZ, M4A1-S etc.
 	HealthDamage      int
 	ArmorDamage       int
 	HealthDamageTaken int // HP actually removed: health before the hit minus Health. Excludes over-damage (e.g. if player has 5 health and is hit for 15 damage this would be 5 instead of 15). Falls back to HealthDamage if the hit pawn isn't networked.
@@ -523,23 +524,23 @@ type PlayerHurt struct {
 
 // PlayerConnect signals that a player connected.
 type PlayerConnect struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 // BotConnect signals that a bot has connected.
 type BotConnect struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 // PlayerDisconnected signals that a player has disconnected.
 type PlayerDisconnected struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 // PlayerNameChange signals that a player's in-game name (the player controller's m_iszPlayerName) has changed.
 // Not dispatched for bots. OldName is the player's previous name.
 type PlayerNameChange struct {
-	Player  *common.Player
+	Player  *cs.Player
 	OldName string
 	NewName string
 }
@@ -548,7 +549,7 @@ type PlayerNameChange struct {
 // (used to map the player to its user-ID). Player.Name() and Player.SteamID64() come from the player controller
 // and aren't changed by string-table updates.
 type StringTablePlayerUpdateApplied struct {
-	Player *common.Player
+	Player *cs.Player
 }
 
 // SayText signals a chat message. It contains the raw
@@ -584,7 +585,7 @@ type TickRateInfoAvailable struct {
 // Since team chat is generally not recorded IsChatAll will probably always be false.
 // See SayText for admin / console messages and SayText2 for raw network package data.
 type ChatMessage struct {
-	Sender    *common.Player
+	Sender    *cs.Player
 	Text      string
 	IsChatAll bool
 }
@@ -597,13 +598,13 @@ type RankUpdate struct {
 	RankOld    int
 	RankNew    int
 	WinCount   int
-	Player     *common.Player // may be nil if the player has already disconnected
+	Player     *cs.Player // may be nil if the player has already disconnected
 }
 
 // SteamID64 converts SteamID32 to the 64-bit SteamID variant and returns the result.
 // See https://developer.valvesoftware.com/wiki/SteamID
 func (ru RankUpdate) SteamID64() uint64 {
-	return common.ConvertSteamID32To64(uint32(ru.SteamID32))
+	return steamid.To64(uint32(ru.SteamID32))
 }
 
 // OtherDeath signals that there has occurred a death of something that is not a player.
@@ -617,8 +618,8 @@ func (ru RankUpdate) SteamID64() uint64 {
 //     Weapon / PenetratedObjects / NoScope / KillerBlind / ThroughSmoke are zero (indistinguishable
 //     from genuine zeros, so IsWallBang() is always false here).
 type OtherDeath struct {
-	Killer            *common.Player // May be nil
-	Weapon            *common.Equipment
+	Killer            *cs.Player // May be nil
+	Weapon            *cs.Equipment
 	PenetratedObjects int
 	NoScope           bool
 	KillerBlind       bool
@@ -641,30 +642,30 @@ func (od OtherDeath) IsWallBang() bool {
 // ItemEquip signals an item was equipped.
 // This event is not available in all demos.
 type ItemEquip struct {
-	Player *common.Player
-	Weapon *common.Equipment
+	Player *cs.Player
+	Weapon *cs.Equipment
 }
 
 // ItemPickup signals an item was bought or picked up.
 // This event is not available in all demos.
 type ItemPickup struct {
-	Player *common.Player
-	Weapon *common.Equipment
+	Player *cs.Player
+	Weapon *cs.Equipment
 }
 
 // VoteCast signals that a player cast a vote in a call-vote (e.g. surrender, kick, pause).
 // This event is not available in all demos.
 type VoteCast struct {
-	Player     *common.Player // May be nil if the voter can't be resolved.
-	VoteOption int            // 0-based index of the chosen option (0 = the first option, typically "Yes").
-	Team       common.Team    // Team the vote applies to.
+	Player     *cs.Player // May be nil if the voter can't be resolved.
+	VoteOption int        // 0-based index of the chosen option (0 = the first option, typically "Yes").
+	Team       cs.Team    // Team the vote applies to.
 }
 
 // ItemDrop signals an item was dropped.
 // This event is not available in all demos.
 type ItemDrop struct {
-	Player *common.Player
-	Weapon *common.Equipment
+	Player *cs.Player
+	Weapon *cs.Equipment
 }
 
 // DataTablesParsed signals that the datatables were parsed.
@@ -732,7 +733,7 @@ const (
 	// like for other frames. A decoded (snappy) length over the limit is broken content and is skipped like the other variants.
 	WarnTypeBrokenFullPacket
 
-	// WarnTypeMissingProperty occurs (once per server-class and property) when a common getter, e.g.
+	// WarnTypeMissingProperty occurs (once per server-class and property) when a cs getter, e.g.
 	// Player.ViewmodelFOV(), reads a property the demo doesn't have; the getter returns the zero value.
 	// Expected for properties newer than the demo (e.g. viewmodel props in 2023 demos), otherwise the
 	// property may have been renamed in a game update. ParserWarn.Err is a *sendtables.PropertyNotFoundError.
@@ -757,17 +758,17 @@ type GenericGameEvent struct {
 // This is different from the FireGrenadeStart because it's sent out when the inferno entity is created instead of on the game-event
 // (at the end of the frame it was created in, so the projectile it was spawned from can be linked).
 type InfernoStart struct {
-	Inferno *common.Inferno
+	Inferno *cs.Inferno
 	// Projectile is the molotov / incendiary projectile the inferno was spawned from.
 	// May be nil, see GrenadeEventBase.Projectile.
-	Projectile *common.GrenadeProjectile
+	Projectile *cs.GrenadeProjectile
 }
 
 // InfernoFireOut signals that all fires of an inferno (incendiary/Molotov) have gone out, i.e.
 // Inferno.Fires().Active() first reached zero. Unlike InfernoExpired - which fires when the inferno
 // entity is destroyed, seconds later - this marks the actual flame-out / smoke-extinguish moment.
 type InfernoFireOut struct {
-	Inferno *common.Inferno
+	Inferno *cs.Inferno
 }
 
 // InfernoExpired signals that the inferno (incendiary/Molotov) entity has been removed.
@@ -782,10 +783,10 @@ type InfernoFireOut struct {
 //
 // Mainly useful for getting the final area of an inferno.
 type InfernoExpired struct {
-	Inferno *common.Inferno
+	Inferno *cs.Inferno
 	// Projectile is the molotov / incendiary projectile the inferno was spawned from.
 	// May be nil, see GrenadeEventBase.Projectile.
-	Projectile *common.GrenadeProjectile
+	Projectile *cs.GrenadeProjectile
 }
 
 // ScoreUpdated signals that the score of one of the teams has been updated.
@@ -795,14 +796,14 @@ type InfernoExpired struct {
 type ScoreUpdated struct {
 	OldScore  int
 	NewScore  int
-	TeamState *common.TeamState
+	TeamState *cs.TeamState
 }
 
 // GamePhaseChanged signals that the game phase has changed. This event is for advanced usage, as more
 // user friendly events are available for important game phase changes, such as TeamSideSwitch and GameHalfEnded.
 type GamePhaseChanged struct {
-	OldGamePhase common.GamePhase
-	NewGamePhase common.GamePhase
+	OldGamePhase cs.GamePhase
+	NewGamePhase cs.GamePhase
 }
 
 // TeamSideSwitch signals that teams are switching sides, i.e. swapping between T and CT.
@@ -831,12 +832,12 @@ type IsWarmupPeriodChanged struct {
 
 // PlayerSpottersChanged signals that a player's spotters (other players that can se him) changed.
 type PlayerSpottersChanged struct {
-	Spotted *common.Player
+	Spotted *cs.Player
 }
 
 // PlayerButtonsStateUpdate signals that a player's buttons state (pressed buttons) has been updated.
 type PlayerButtonsStateUpdate struct {
-	Player       *common.Player
+	Player       *cs.Player
 	ButtonsState uint64
 }
 
@@ -849,7 +850,7 @@ type PlayerButtonsStateUpdate struct {
 // Command is the decoder's baseline for the player's next delta, it must not be modified.
 // Use proto.Clone() to get a copy that can be modified.
 type UserCmd struct {
-	Player             *common.Player
+	Player             *cs.Player
 	PlayerSlot         int32
 	CommandNumber      int32
 	ServerTickExecuted int32
@@ -868,7 +869,7 @@ type ConVarsUpdated struct {
 // Info.Name is the Steam name, which may differ from the in-game Player.Name() (e.g. on FACEIT).
 type PlayerInfo struct {
 	Index int
-	Info  common.PlayerInfo
+	Info  cs.PlayerInfo
 }
 
 // OvertimeNumberChanged signals that the number of overtime periods has changed.
@@ -880,13 +881,13 @@ type OvertimeNumberChanged struct {
 // ItemRefund signals a player was refunded for an item.
 // Available with CS2 demos only.
 type ItemRefund struct {
-	Player *common.Player
-	Weapon *common.Equipment
+	Player *cs.Player
+	Weapon *cs.Equipment
 }
 
 // TeamClanNameUpdated signals that a team's clan name has been changed.
 type TeamClanNameUpdated struct {
 	OldName   string
 	NewName   string
-	TeamState *common.TeamState
+	TeamState *cs.TeamState
 }

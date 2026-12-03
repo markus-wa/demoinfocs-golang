@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -41,8 +41,8 @@ func testEntityIndexReuseNewEquipment(t *testing.T, demPath string) {
 
 	type entityKey struct{ id, serial int }
 
-	equipmentByEntity := map[entityKey]*common.Equipment{}
-	entitiesByEquipment := map[*common.Equipment]map[entityKey]bool{}
+	equipmentByEntity := map[entityKey]*cs.Equipment{}
+	entitiesByEquipment := map[*cs.Equipment]map[entityKey]bool{}
 
 	p.On(func(events.FrameDone) {
 		// inventories must hold the current weapon entities, not the replaced ones

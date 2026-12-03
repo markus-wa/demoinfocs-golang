@@ -1,6 +1,6 @@
 # demoinfocs-golang
 
-A Go library that parses CS:GO and CS2 demo files and exposes them as a live game state.
+A Go library that parses CS2 demo files and exposes them as a live game state.
 
 ## Language
 

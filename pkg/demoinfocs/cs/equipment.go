@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"cmp"
@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -345,7 +345,7 @@ const (
 // Equipment is a weapon / piece of equipment belonging to a player.
 // This also includes the skin and some additional data.
 type Equipment struct {
-	state            commonbridge.EquipmentState // parser state, set by package demoinfocs
+	state            csbridge.EquipmentState // parser state, set by package demoinfocs
 	demoInfoProvider demoInfoProvider
 	uniqueID         UniqueID
 }
@@ -448,23 +448,6 @@ func (e *Equipment) AmmoInMagazine() int {
 	}
 }
 
-// AmmoType returns the weapon's ammo type, mostly (only?) relevant for grenades.
-// Works with Source 1 demos only, it's always 0 with Source 2 demos.
-// It looks like the prop is not present with Source 2 and we don't need it anymore to retrieve the ammo reserve as
-// there is a new dedicated prop "m_pReserveAmmo".
-func (e *Equipment) AmmoType() int {
-	if e.state.Entity == nil {
-		return 0
-	}
-
-	value, ok := e.state.Entity.PropertyValue("LocalWeaponData.m_iPrimaryAmmoType")
-	if !ok {
-		return 0
-	}
-
-	return value.Int()
-}
-
 // ZoomLevel returns how far the player has zoomed in on the weapon.
 // Only weapons with scopes have a valid zoom level.
 func (e *Equipment) ZoomLevel() ZoomLevel {
@@ -481,7 +464,7 @@ func (e *Equipment) ZoomLevel() ZoomLevel {
 }
 
 // AmmoReserve returns the reserve ammo available for reloading.
-// Returns CWeaponCSBase.m_iPrimaryReserveAmmoCount for most weapons and 'Owner.AmmoLeft[AmmoType] - 1' for grenades.
+// Returns m_pReserveAmmo, or CWeaponCSBase.m_iPrimaryReserveAmmoCount on demos without it (also for grenades).
 // Use AmmoInMagazine() + AmmoReserve() to quickly get the amount of grenades a player owns.
 //
 // Note: the unit is era-dependent. The March 2026 CS2 reload patch
@@ -544,7 +527,7 @@ func (e *Equipment) Silenced() bool {
 // parse and reproducible across parses of the same demo.
 func newEquipment(demoInfoProvider demoInfoProvider, entity *st.Entity, wep EquipmentType, id UniqueID) *Equipment {
 	return &Equipment{
-		state:            commonbridge.EquipmentState{Entity: entity, Type: int(wep)},
+		state:            csbridge.EquipmentState{Entity: entity, Type: int(wep)},
 		demoInfoProvider: demoInfoProvider,
 		uniqueID:         id,
 	}

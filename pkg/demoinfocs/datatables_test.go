@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -83,7 +83,7 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 	t.Run("nil player should not panic", func(t *testing.T) {
 		p := newParser()
 		p.gameState.entities = make(map[int]*st.Entity)
-		p.gameState.playersByEntityID = make(map[int]*common.Player)
+		p.gameState.playersByEntityID = make(map[int]*cs.Player)
 
 		// Add pawn entity and controller entity but not player
 		ctlHandle := uint64(0x00000014) // Handle that maps to entity ID 20
@@ -214,11 +214,11 @@ func createFakeC4(stParser *st.Parser, owner uint64) (func(owner uint64), *st.En
 }
 
 // addFakeBombCarrier registers a player whose pawn has the handle testBombPawnHandle.
-func addFakeBombCarrier(p *Parser) *common.Player {
+func addFakeBombCarrier(p *Parser) *cs.Player {
 	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
-	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
-	state := commonbridge.Player(pl)
+	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
+	state := csbridge.Player(pl)
 	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
@@ -252,12 +252,12 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 		addFakeBombCarrier(p)
 		createFakeC4(stParser, testBombPawnHandle)
 
-		var carriers []*common.Player
+		var carriers []*cs.Player
 		p.On(func(events.BombPlanted) { carriers = append(carriers, p.gameState.bomb.Carrier()) })
 
 		createFakePlantedC4WithOwner(stParser, testBombPawnHandle, plantedProps...)
 
-		assert.Equal(t, []*common.Player{nil}, carriers)
+		assert.Equal(t, []*cs.Player{nil}, carriers)
 		assert.Nil(t, p.gameState.bomb.Carrier())
 	})
 
@@ -403,7 +403,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
 		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
-		commonbridge.Player(pl).Entity = stfake.NewEntity(testBombControllerID,
+		csbridge.Player(pl).Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
 		)
@@ -521,11 +521,11 @@ func fakeWeaponEntity(serial int, itemIndex uint64) *st.Entity {
 // The player's inventory must get the new weapon, not the replaced one (#601).
 // bindFakePawnWeapons returns a player whose pawn's weapon slots are bound and a function
 // that updates the first slot to the given handle.
-func bindFakePawnWeapons(p *Parser) (pl *common.Player, setSlot0 func(handle uint64)) {
+func bindFakePawnWeapons(p *Parser) (pl *cs.Player, setSlot0 func(handle uint64)) {
 	pawn := newTestPawn(p, testThrowerPawnID)
 	pl = newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, 1)
 
-	p.bindPlayerWeapons(pawn, func() *common.Player { return pl })
+	p.bindPlayerWeapons(pawn, func() *cs.Player { return pl })
 
 	return pl, func(handle uint64) {
 		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))
@@ -572,10 +572,10 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			require.Len(t, pl.Weapons(), 1)
 			wep := pl.Weapons()[0]
 			assert.Same(t, p.gameState.weapons[testWeaponEntityID], wep)
-			assert.Equal(t, common.EqUSP, wep.Type())
+			assert.Equal(t, cs.EqUSP, wep.Type())
 			assert.Same(t, newEntity, wep.Entity())
 			assert.NotSame(t, oldWeapon, wep)
-			assert.Equal(t, common.EqDeagle, oldWeapon.Type(), "the replaced weapon must not be modified")
+			assert.Equal(t, cs.EqDeagle, oldWeapon.Type(), "the replaced weapon must not be modified")
 		})
 	}
 }
@@ -602,14 +602,14 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	setSlot0(weaponHandle(1))
 
 	assert.Same(t, newWeapon, p.gameState.weapons[testWeaponEntityID], "the new weapon must not be replaced by a placeholder")
-	assert.Equal(t, []*common.Equipment{newWeapon}, pl.Weapons())
+	assert.Equal(t, []*cs.Equipment{newWeapon}, pl.Weapons())
 
 	// 3. the slot is updated to the new serial
 	setSlot0(weaponHandle(2))
 
-	assert.Equal(t, []*common.Equipment{newWeapon}, pl.Weapons())
+	assert.Equal(t, []*cs.Equipment{newWeapon}, pl.Weapons())
 	assert.Same(t, newEntity, newWeapon.Entity())
-	assert.Equal(t, common.EqUSP, newWeapon.Type())
+	assert.Equal(t, cs.EqUSP, newWeapon.Type())
 }
 
 func TestBindGameRules_RulesAreLive(t *testing.T) {

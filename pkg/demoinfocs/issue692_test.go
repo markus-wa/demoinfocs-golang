@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -112,7 +112,7 @@ func Test692ControllerNameIsAuthoritative(t *testing.T) {
 }
 
 // Test692NoDuplicatePlayerInPlaying asserts that GameState.Participants().Playing()
-// never contains the same *common.Player twice after a bot slot's name is re-used.
+// never contains the same *cs.Player twice after a bot slot's name is re-used.
 // See https://github.com/markus-wa/demoinfocs-golang/issues/692
 func Test692NoDuplicatePlayerInPlaying(t *testing.T) {
 	if testing.Short() {
@@ -123,7 +123,7 @@ func Test692NoDuplicatePlayerInPlaying(t *testing.T) {
 
 	p := openBrokenDem(t)
 
-	seen := make(map[int]*common.Player)
+	seen := make(map[int]*cs.Player)
 	last := -1
 
 	p.On(func(events.FrameDone) {

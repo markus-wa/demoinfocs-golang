@@ -12,9 +12,10 @@ import (
 	"github.com/markus-wa/go-unassert"
 	"google.golang.org/protobuf/proto"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -104,7 +105,7 @@ func (geh gameEventHandler) gameState() *GameState {
 	return geh.parser.gameState
 }
 
-func (geh gameEventHandler) playerByUserID(userID int) *common.Player {
+func (geh gameEventHandler) playerByUserID(userID int) *cs.Player {
 	player := geh.gameState().playersByUserID[userID]
 	if player != nil {
 		return player
@@ -118,7 +119,7 @@ func (geh gameEventHandler) playerByUserID(userID int) *common.Player {
 	return geh.gameState().playersByUserID[rawInfo.UserID]
 }
 
-func (geh gameEventHandler) playerByUserID32(userID int32) *common.Player {
+func (geh gameEventHandler) playerByUserID32(userID int32) *cs.Player {
 	if userID <= math.MaxUint16 {
 		userID &= 0xff
 	}
@@ -128,8 +129,8 @@ func (geh gameEventHandler) playerByUserID32(userID int32) *common.Player {
 
 // playerByUserIDOrPawn returns the player from the event's userid key, or from userid_pawn if that doesn't resolve.
 // CS2 only - userid may be missing, but userid_pawn present.
-func (geh gameEventHandler) playerByUserIDOrPawn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) *common.Player {
-	var player *common.Player
+func (geh gameEventHandler) playerByUserIDOrPawn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) *cs.Player {
+	var player *cs.Player
 
 	// Since GetValShort() returns 0 for nil values, the player would be the one with UserID 0, so we need to check for the existence of the key.
 	if data["userid"] != nil {
@@ -318,7 +319,7 @@ func (geh gameEventHandler) clearGrenadeProjectiles() {
 	}
 
 	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
-	geh.gameState().thrownGrenades = make(map[*common.Player]map[common.EquipmentType][]*common.Equipment)
+	geh.gameState().thrownGrenades = make(map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment)
 	geh.gameState().flyingFlashbangs = make([]*flyingFlashbang, 0)
 	geh.gameState().flashedEntitiesThisFrame = nil
 }
@@ -358,10 +359,10 @@ func (geh gameEventHandler) roundEnd(data map[string]*msg.CMsgSource1LegacyGameE
 		return
 	}
 
-	winner := common.Team(data["winner"].GetValByte())
+	winner := cs.Team(data["winner"].GetValByte())
 	winnerState := geh.gameState().Team(winner)
 
-	var loserState *common.TeamState
+	var loserState *cs.TeamState
 	if winnerState != nil {
 		loserState = winnerState.Opponent()
 	}
@@ -447,7 +448,7 @@ func (geh gameEventHandler) weaponFire(data map[string]*msg.CMsgSource1LegacyGam
 
 	shooter := geh.playerByUserID32(data["userid"].GetValShort())
 	rawWeapon := data["weapon"].GetValString()
-	wepType := common.MapEquipment(rawWeapon)
+	wepType := cs.MapEquipment(rawWeapon)
 
 	geh.dispatch(events.WeaponFire{
 		Shooter: shooter,
@@ -470,7 +471,7 @@ func (geh gameEventHandler) weaponReload(data map[string]*msg.CMsgSource1LegacyG
 func (geh gameEventHandler) playerDeath(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	killer := geh.playerByUserID32(data["attacker"].GetValShort())
 	rawWeapon := data["weapon"].GetValString()
-	wepType := common.MapEquipment(rawWeapon)
+	wepType := cs.MapEquipment(rawWeapon)
 	victimUserID := data["userid"].GetValShort()
 
 	wepType = geh.attackerWeaponType(wepType, victimUserID)
@@ -529,7 +530,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	}
 
 	rawWeapon := data["weapon"].GetValString()
-	wepType := common.MapEquipment(rawWeapon)
+	wepType := cs.MapEquipment(rawWeapon)
 
 	health := int(data["health"].GetValByte())
 	armor := int(data["armor"].GetValByte())
@@ -593,11 +594,11 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	// (e.g. the victim's health) are updated after game events, and handlers rely on
 	// observing the pre-damage state.
 	// see https://github.com/markus-wa/demoinfocs-golang/issues/642
-	if rawWeapon == "" && wepType == common.EqUnknown {
+	if rawWeapon == "" && wepType == cs.EqUnknown {
 		if geh.frameToBombExploded[geh.parser.CurrentFrame()] {
-			wepType = common.EqBomb
+			wepType = cs.EqBomb
 		} else {
-			wepType = common.EqWorld
+			wepType = cs.EqWorld
 		}
 	}
 
@@ -634,7 +635,7 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 		unassert.NotNilf(projectile.WeaponInstance(), "WeaponInstance == nil")
 
 		if projectile.WeaponInstance() != nil {
-			unassert.Samef(projectile.WeaponInstance().Type(), common.EqFlash, "PlayerFlashed.Projectile.Weapon != EqFlash")
+			unassert.Samef(projectile.WeaponInstance().Type(), cs.EqFlash, "PlayerFlashed.Projectile.Weapon != EqFlash")
 		}
 	}
 
@@ -646,7 +647,7 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 }
 
 func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	nadeEvent := geh.nadeEvent(data, common.EqFlash)
+	nadeEvent := geh.nadeEvent(data, cs.EqFlash)
 
 	geh.gameState().lastFlash.player = nadeEvent.Thrower
 
@@ -659,18 +660,18 @@ func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1Le
 
 func (geh gameEventHandler) heGrenadeDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.HeExplode{
-		GrenadeEventBase: geh.nadeEvent(data, common.EqHE),
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqHE),
 	})
 }
 
 func (geh gameEventHandler) decoyStarted(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.DecoyStart{
-		GrenadeEventBase: geh.nadeEvent(data, common.EqDecoy),
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqDecoy),
 	})
 }
 
 func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, common.EqDecoy)
+	event := geh.nadeEvent(data, cs.EqDecoy)
 	geh.dispatch(events.DecoyExpired{
 		GrenadeEventBase: event,
 	})
@@ -682,12 +683,12 @@ func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1Legacy
 
 func (geh gameEventHandler) smokeGrenadeDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.SmokeStart{
-		GrenadeEventBase: geh.nadeEvent(data, common.EqSmoke),
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqSmoke),
 	})
 }
 
 func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, common.EqSmoke)
+	event := geh.nadeEvent(data, cs.EqSmoke)
 	geh.dispatch(events.SmokeExpired{
 		GrenadeEventBase: event,
 	})
@@ -697,13 +698,13 @@ func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1
 
 func (geh gameEventHandler) infernoStartBurn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.FireGrenadeStart{
-		GrenadeEventBase: geh.nadeEvent(data, common.EqIncendiary),
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqIncendiary),
 	})
 }
 
 func (geh gameEventHandler) infernoExpire(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	geh.dispatch(events.FireGrenadeExpired{
-		GrenadeEventBase: geh.nadeEvent(data, common.EqIncendiary),
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqIncendiary),
 	})
 }
 
@@ -755,7 +756,7 @@ func (geh gameEventHandler) bulletDamage(data map[string]*msg.CMsgSource1LegacyG
 }
 
 func (geh gameEventHandler) playerConnect(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	pl := common.PlayerInfo{
+	pl := cs.PlayerInfo{
 		UserID:       int(data["userid"].GetValShort()),
 		Name:         data["name"].GetValString(),
 		GUID:         data["networkid"].GetValString(),
@@ -768,7 +769,10 @@ func (geh gameEventHandler) playerConnect(data map[string]*msg.CMsgSource1Legacy
 
 		pl.XUID, err = guidToSteamID64(pl.GUID)
 		if err != nil {
-			geh.parser.setError(fmt.Errorf("failed to parse player XUID: %w", err))
+			geh.dispatch(events.ParserWarn{
+				Message: fmt.Sprintf("failed to parse XUID of player %q from networkid, XUID is 0", pl.Name),
+				Err:     err,
+			})
 		}
 	}
 
@@ -793,7 +797,7 @@ func (geh gameEventHandler) playerDisconnect(data map[string]*msg.CMsgSource1Leg
 			Player: pl,
 		})
 
-		commonbridge.Player(pl).ConnectDispatched = false
+		csbridge.Player(pl).ConnectDispatched = false
 	}
 }
 
@@ -805,7 +809,7 @@ func (geh gameEventHandler) playerTeam(data map[string]*msg.CMsgSource1LegacyGam
 		// before the game-event is fired, so it's the correct team.
 		// https://github.com/markus-wa/demoinfocs-golang/issues/494
 		newTeam := player.Team()
-		oldTeam := common.Team(data["oldteam"].GetValByte())
+		oldTeam := cs.Team(data["oldteam"].GetValByte())
 
 		geh.dispatch(events.PlayerTeamChange{
 			Player:       player,
@@ -982,7 +986,7 @@ func (geh gameEventHandler) voteCast(data map[string]*msg.CMsgSource1LegacyGameE
 	geh.dispatch(events.VoteCast{
 		Player:     geh.playerByUserID32(data["userid"].GetValShort()),
 		VoteOption: int(data["vote_option"].GetValByte()),
-		Team:       common.Team(data["team"].GetValByte()),
+		Team:       cs.Team(data["team"].GetValByte()),
 	})
 }
 
@@ -1015,7 +1019,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 	}
 
 	rawWeapon := data["weapon"].GetValString()
-	wepType := common.MapEquipment(rawWeapon)
+	wepType := cs.MapEquipment(rawWeapon)
 	weapon := geh.gameState().getPlayerWeapon(killer, wepType, rawWeapon, geh.parser.nextUniqueID())
 
 	geh.dispatch(events.OtherDeath{
@@ -1065,7 +1069,7 @@ func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyG
 }
 
 // playerByPawnEntityID resolves a player from his pawn entity-ID (CS2). Returns nil if not found.
-func (geh gameEventHandler) playerByPawnEntityID(entityID int) *common.Player {
+func (geh gameEventHandler) playerByPawnEntityID(entityID int) *cs.Player {
 	if entityID <= 0 {
 		return nil
 	}
@@ -1079,10 +1083,10 @@ func (geh gameEventHandler) playerByPawnEntityID(entityID int) *common.Player {
 	return nil
 }
 
-func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*common.Player, *common.Equipment) {
+func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*cs.Player, *cs.Equipment) {
 	player := geh.playerByUserID32(data["userid"].GetValShort())
 
-	wepType := common.MapEquipment(data["item"].GetValString())
+	wepType := cs.MapEquipment(data["item"].GetValString())
 	weapon := geh.gameState().getPlayerWeapon(player, wepType, data["item"].GetValString(), geh.parser.nextUniqueID())
 
 	return player, weapon
@@ -1114,7 +1118,7 @@ func (geh gameEventHandler) bombPickup(data map[string]*msg.CMsgSource1LegacyGam
 }
 
 // nadeEvent returns the GrenadeEventBase of a grenade game-event.
-func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT, nadeType common.EquipmentType) events.GrenadeEventBase {
+func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT, nadeType cs.EquipmentType) events.GrenadeEventBase {
 	// Sometimes only the position and the entityid are present.
 	thrower := geh.playerByUserIDOrPawn(data)
 
@@ -1133,7 +1137,7 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 
 	// Prefer the weapon of the projectile this event is about - the thrower's last thrown grenade of
 	// this type is wrong if the player has more than one of them in flight / active (e.g. two smokes).
-	var grenade *common.Equipment
+	var grenade *cs.Equipment
 	if projectile != nil && projectile.WeaponInstance() != nil {
 		grenade = projectile.WeaponInstance()
 	} else {
@@ -1155,8 +1159,8 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 // For most grenades the event's entity-ID is the one of the (still live) projectile.
 // For fire grenades it's the one of the inferno, which is mapped to the projectile it was spawned from
 // (see parser.linkInfernoProjectile).
-func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType common.EquipmentType) *common.GrenadeProjectile {
-	var proj *common.GrenadeProjectile
+func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType cs.EquipmentType) *cs.GrenadeProjectile {
+	var proj *cs.GrenadeProjectile
 
 	if isFireGrenade(nadeType) {
 		proj = geh.gameState().infernoProjectiles[entityID]
@@ -1172,29 +1176,29 @@ func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType common
 	return proj
 }
 
-func isFireGrenade(t common.EquipmentType) bool {
-	return t == common.EqIncendiary || t == common.EqMolotov
+func isFireGrenade(t cs.EquipmentType) bool {
+	return t == cs.EqIncendiary || t == cs.EqMolotov
 }
 
 // fireGrenadeAlternative returns the other fire grenade type for molotovs and incendiaries, EqUnknown otherwise.
-func fireGrenadeAlternative(t common.EquipmentType) common.EquipmentType {
+func fireGrenadeAlternative(t cs.EquipmentType) cs.EquipmentType {
 	switch t { //nolint:exhaustive // only fire grenades have an alternative
-	case common.EqMolotov:
-		return common.EqIncendiary
-	case common.EqIncendiary:
-		return common.EqMolotov
+	case cs.EqMolotov:
+		return cs.EqIncendiary
+	case cs.EqIncendiary:
+		return cs.EqMolotov
 	}
 
-	return common.EqUnknown
+	return cs.EqUnknown
 }
 
 // isSameGrenadeType returns whether a and b are the same grenade type,
 // treating molotovs and incendiaries as the same (they may be reported as each other in game-events).
-func isSameGrenadeType(a, b common.EquipmentType) bool {
+func isSameGrenadeType(a, b cs.EquipmentType) bool {
 	return a == b || fireGrenadeAlternative(a) == b
 }
 
-func (geh gameEventHandler) addThrownGrenade(p *common.Player, wep *common.Equipment) {
+func (geh gameEventHandler) addThrownGrenade(p *cs.Player, wep *cs.Equipment) {
 	if p == nil {
 		// can happen for "unknown" players (see #162)
 		return
@@ -1203,13 +1207,13 @@ func (geh gameEventHandler) addThrownGrenade(p *common.Player, wep *common.Equip
 	gameState := geh.gameState()
 
 	if gameState.thrownGrenades[p] == nil {
-		gameState.thrownGrenades[p] = make(map[common.EquipmentType][]*common.Equipment)
+		gameState.thrownGrenades[p] = make(map[cs.EquipmentType][]*cs.Equipment)
 	}
 
 	gameState.thrownGrenades[p][wep.Type()] = append(gameState.thrownGrenades[p][wep.Type()], wep)
 }
 
-func (geh gameEventHandler) getThrownGrenade(p *common.Player, wepType common.EquipmentType) *common.Equipment {
+func (geh gameEventHandler) getThrownGrenade(p *cs.Player, wepType cs.EquipmentType) *cs.Equipment {
 	if p == nil {
 		// can happen for incendiaries or "unknown" players (see #162)
 		return nil
@@ -1217,7 +1221,7 @@ func (geh gameEventHandler) getThrownGrenade(p *common.Player, wepType common.Eq
 
 	// Use an iterative approach with a visited set to prevent infinite loops
 	// caused by circular bot-controller relationships in demo data (see #620).
-	visited := make(map[*common.Player]bool)
+	visited := make(map[*cs.Player]bool)
 	current := p
 
 	for current != nil && !visited[current] {
@@ -1228,7 +1232,7 @@ func (geh gameEventHandler) getThrownGrenade(p *common.Player, wepType common.Eq
 
 		if len(grenades) == 0 {
 			// Molotovs/incendiaries may be reported as the opposite type in game-events. (i.e. incendiary reported as molotov and vice versa)
-			if alternative := fireGrenadeAlternative(wepType); alternative != common.EqUnknown {
+			if alternative := fireGrenadeAlternative(wepType); alternative != cs.EqUnknown {
 				grenades = playerGrenades[alternative]
 			}
 		}
@@ -1253,14 +1257,14 @@ func (geh gameEventHandler) getThrownGrenade(p *common.Player, wepType common.Eq
 
 // deleteThrownGrenade deletes the grenade getThrownGrenade() returns for the player and grenade type.
 // Use removeThrownGrenade() instead if the grenade is known.
-func (geh gameEventHandler) deleteThrownGrenade(p *common.Player, wepType common.EquipmentType) {
+func (geh gameEventHandler) deleteThrownGrenade(p *cs.Player, wepType cs.EquipmentType) {
 	geh.removeThrownGrenade(geh.getThrownGrenade(p, wepType))
 }
 
 // removeThrownGrenade removes the given grenade from the thrown grenades.
 // It's looked up across all players, as the player it was stored for (the projectile's thrower when it was
 // thrown, or a bot they controlled) isn't necessarily the one an event reports.
-func (geh gameEventHandler) removeThrownGrenade(wep *common.Equipment) {
+func (geh gameEventHandler) removeThrownGrenade(wep *cs.Equipment) {
 	if wep == nil {
 		return
 	}
@@ -1282,24 +1286,24 @@ func (geh gameEventHandler) removeThrownGrenade(wep *common.Equipment) {
 	}
 }
 
-func (geh gameEventHandler) attackerWeaponType(wepType common.EquipmentType, victimUserID int32) common.EquipmentType {
+func (geh gameEventHandler) attackerWeaponType(wepType cs.EquipmentType, victimUserID int32) cs.EquipmentType {
 	// if the player took falldamage in this frame we set the weapon type to world damage
-	if wepType == common.EqUnknown && geh.userIDToFallDamageFrame[victimUserID] == geh.parser.CurrentFrame() {
-		wepType = common.EqWorld
+	if wepType == cs.EqUnknown && geh.userIDToFallDamageFrame[victimUserID] == geh.parser.CurrentFrame() {
+		wepType = cs.EqWorld
 	}
 
-	if wepType == common.EqUnknown {
+	if wepType == cs.EqUnknown {
 		reason, ok := geh.frameToRoundEndReason[geh.parser.CurrentFrame()]
 		if ok && reason == events.RoundEndReasonTargetBombed {
-			wepType = common.EqBomb
+			wepType = cs.EqBomb
 		}
 	}
 
 	return wepType
 }
 
-func (geh gameEventHandler) getEquipmentInstance(player *common.Player, wepType common.EquipmentType, rawName string) *common.Equipment {
-	isGrenade := wepType.Class() == common.EqClassGrenade
+func (geh gameEventHandler) getEquipmentInstance(player *cs.Player, wepType cs.EquipmentType, rawName string) *cs.Equipment {
+	isGrenade := wepType.Class() == cs.EqClassGrenade
 	if isGrenade {
 		return geh.getThrownGrenade(player, wepType)
 	}
@@ -1313,31 +1317,31 @@ func (geh gameEventHandler) getEquipmentInstance(player *common.Player, wepType 
 // The weapon's OriginalString is set to the raw event weapon name (rawName),
 // unless it's empty (e.g. for grenade projectiles) - then the player's weapon keeps its OriginalString.
 // The id is used for the new instance's UniqueID (see parser.nextUniqueID).
-func (gs *GameState) getPlayerWeapon(player *common.Player, wepType common.EquipmentType, rawName string, id common.UniqueID) *common.Equipment {
+func (gs *GameState) getPlayerWeapon(player *cs.Player, wepType cs.EquipmentType, rawName string, id cs.UniqueID) *cs.Equipment {
 	if player != nil {
-		alternateWepType := common.EquipmentAlternative(wepType)
+		alternateWepType := cs.EquipmentAlternative(wepType)
 
-		wep := gs.findPlayerWeapon(player, func(wep *common.Equipment) bool {
-			return wep.Type() == wepType || (alternateWepType != common.EqUnknown && wep.Type() == alternateWepType)
+		wep := gs.findPlayerWeapon(player, func(wep *cs.Equipment) bool {
+			return wep.Type() == wepType || (alternateWepType != cs.EqUnknown && wep.Type() == alternateWepType)
 		})
 		if wep != nil {
 			if rawName != "" {
-				commonbridge.Equipment(wep).OriginalString = rawName
+				csbridge.Equipment(wep).OriginalString = rawName
 			}
 
 			return wep
 		}
 	}
 
-	wep := commonbridge.NewEquipment(gs.demoInfo, nil, int(wepType), id.Uint64()).(*common.Equipment)
-	commonbridge.Equipment(wep).OriginalString = rawName
+	wep := csbridge.NewEquipment(gs.demoInfo, nil, int(wepType), uint64(id)).(*cs.Equipment)
+	csbridge.Equipment(wep).OriginalString = rawName
 
 	return wep
 }
 
 // findPlayerWeapon returns the weapon of the player (see Player.Weapons()) that matches, nil if none does.
 // If several match, the choice is weaponPick's.
-func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*common.Equipment) bool) *common.Equipment {
+func (gs *GameState) findPlayerWeapon(player *cs.Player, matches func(*cs.Equipment) bool) *cs.Equipment {
 	var pick weaponPick
 
 	for entityID, wep := range gs.playerWeapons(player) {
@@ -1352,12 +1356,12 @@ func (gs *GameState) findPlayerWeapon(player *common.Player, matches func(*commo
 // weaponPick chooses among a player's weapons that match: if several match, the active weapon is preferred,
 // otherwise it's the one with the lowest entity ID - so the choice doesn't depend on the slot order.
 type weaponPick struct {
-	lowest   *common.Equipment
+	lowest   *cs.Equipment
 	lowestID int
 	several  bool
 }
 
-func (pick *weaponPick) add(entityID int, wep *common.Equipment) {
+func (pick *weaponPick) add(entityID int, wep *cs.Equipment) {
 	if pick.lowest != nil {
 		pick.several = true
 	}
@@ -1369,7 +1373,7 @@ func (pick *weaponPick) add(entityID int, wep *common.Equipment) {
 
 // weapon returns the choice, nil if nothing was added. active is the player's active weapon (nil if none),
 // matches whether it's one of the added weapons' kind.
-func (pick weaponPick) weapon(active *common.Equipment, matches func(*common.Equipment) bool) *common.Equipment {
+func (pick weaponPick) weapon(active *cs.Equipment, matches func(*cs.Equipment) bool) *cs.Equipment {
 	if pick.several && active != nil && matches(active) {
 		return active
 	}
@@ -1391,12 +1395,12 @@ func guidToSteamID64(guid string) (uint64, error) {
 		return 0, nil
 	}
 
-	steamID32, err := common.ParseSteamID32(guid)
+	steamID32, err := steamid.Parse32(guid)
 	if err != nil {
 		return 0, err
 	}
 
-	return common.ConvertSteamID32To64(steamID32), nil
+	return steamid.To64(steamID32), nil
 }
 
 func (p *Parser) dispatchMatchStartedEventIfNecessary() {
@@ -1483,7 +1487,7 @@ func (p *Parser) processFlyingFlashbangs() {
 
 // nearestDetonatedFlashbang returns the flashbang whose detonation position is closest to the
 // player - used to attribute a victim when multiple flashbangs detonate on the same frame.
-func nearestDetonatedFlashbang(flashbangs []*flyingFlashbang, player *common.Player) *flyingFlashbang {
+func nearestDetonatedFlashbang(flashbangs []*flyingFlashbang, player *cs.Player) *flyingFlashbang {
 	nearest := flashbangs[0]
 
 	if len(flashbangs) == 1 {

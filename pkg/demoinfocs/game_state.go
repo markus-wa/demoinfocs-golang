@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/golang/geo/r3"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -23,33 +23,33 @@ import (
 // It must not be modified by users and is not safe for concurrent use with parsing.
 type GameState struct {
 	ingameTick                   int
-	tState                       common.TeamState
-	ctState                      common.TeamState
-	playersByUserID              map[int]*common.Player    // Maps user-IDs to players
-	playersByEntityID            map[int]*common.Player    // Maps entity-IDs to players
-	playersBySteamID32           map[uint32]*common.Player // Maps 32-bit-steam-IDs to players
+	tState                       cs.TeamState
+	ctState                      cs.TeamState
+	playersByUserID              map[int]*cs.Player    // Maps user-IDs to players
+	playersByEntityID            map[int]*cs.Player    // Maps entity-IDs to players
+	playersBySteamID32           map[uint32]*cs.Player // Maps 32-bit-steam-IDs to players
 	playerControllerEntities     map[int]*st.Entity
-	grenadeProjectiles           map[int]*common.GrenadeProjectile // Maps entity-IDs to active nade-projectiles. That's grenades that have been thrown, but have not yet detonated.
-	infernos                     map[int]*common.Inferno           // Maps entity-IDs to active infernos.
-	infernoFireStates            map[int]*infernoFireState         // Maps inferno entity-IDs to their burning state, for InfernoFireOut.
-	infernoProjectiles           map[int]*common.GrenadeProjectile // Maps inferno entity-IDs to the molotov/incendiary projectile that spawned them, see linkInfernoProjectile.
-	pendingInfernoLinks          []pendingInfernoLink              // Fire-grenade projectiles destroyed / infernos created that are still waiting for their counterpart. Entries from earlier frames are pruned on the next link attempt.
-	weapons                      map[int]*common.Equipment         // Maps entity IDs to weapons. Used to remember what a weapon is (p250 / cz etc.)
-	hostages                     map[int]*common.Hostage           // Maps entity-IDs to hostages.
-	entities                     map[int]*st.Entity                // Maps entity IDs to entities
-	bomb                         common.Bomb
+	grenadeProjectiles           map[int]*cs.GrenadeProjectile // Maps entity-IDs to active nade-projectiles. That's grenades that have been thrown, but have not yet detonated.
+	infernos                     map[int]*cs.Inferno           // Maps entity-IDs to active infernos.
+	infernoFireStates            map[int]*infernoFireState     // Maps inferno entity-IDs to their burning state, for InfernoFireOut.
+	infernoProjectiles           map[int]*cs.GrenadeProjectile // Maps inferno entity-IDs to the molotov/incendiary projectile that spawned them, see linkInfernoProjectile.
+	pendingInfernoLinks          []pendingInfernoLink          // Fire-grenade projectiles destroyed / infernos created that are still waiting for their counterpart. Entries from earlier frames are pruned on the next link attempt.
+	weapons                      map[int]*cs.Equipment         // Maps entity IDs to weapons. Used to remember what a weapon is (p250 / cz etc.)
+	hostages                     map[int]*cs.Hostage           // Maps entity-IDs to hostages.
+	entities                     map[int]*st.Entity            // Maps entity IDs to entities
+	bomb                         cs.Bomb
 	totalRoundsPlayed            int
-	gamePhase                    common.GamePhase
+	gamePhase                    cs.GamePhase
 	isWarmupPeriod               bool
 	isFreezetime                 bool
 	isMatchStarted               bool
 	overtimeCount                int
-	lastFlash                    lastFlash                                                       // Information about the last flash that exploded, used to find the attacker and projectile for player_blind events
-	currentDefuser               *common.Player                                                  // Player currently defusing the bomb, if any
-	currentPlanter               *common.Player                                                  // Player currently planting the bomb, if any
-	thrownGrenades               map[*common.Player]map[common.EquipmentType][]*common.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
-	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                                // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
-	lastKnownGrenadeWeapons      map[*common.Player]map[common.EquipmentType]*common.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
+	lastFlash                    lastFlash                                           // Information about the last flash that exploded, used to find the attacker and projectile for player_blind events
+	currentDefuser               *cs.Player                                          // Player currently defusing the bomb, if any
+	currentPlanter               *cs.Player                                          // Player currently planting the bomb, if any
+	thrownGrenades               map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
+	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                    // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
+	lastKnownGrenadeWeapons      map[*cs.Player]map[cs.EquipmentType]*cs.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -81,7 +81,7 @@ type GameState struct {
 }
 
 type flyingFlashbang struct {
-	projectile    *common.GrenadeProjectile
+	projectile    *cs.GrenadeProjectile
 	position      r3.Vector // Detonation position, set when the projectile is destroyed. Used to pair victims when multiple flashbangs detonate on the same frame.
 	explodedFrame int
 }
@@ -99,13 +99,13 @@ type infernoFireState struct {
 type pendingInfernoLink struct {
 	frame           int
 	ownerHandle     uint64
-	projectile      *common.GrenadeProjectile
+	projectile      *cs.GrenadeProjectile
 	infernoEntityID int
 }
 
 type lastFlash struct {
-	player             *common.Player
-	projectileByPlayer map[*common.Player]*common.GrenadeProjectile
+	player             *cs.Player
+	projectileByPlayer map[*cs.Player]*cs.GrenadeProjectile
 }
 
 type ingameTickNumber int
@@ -115,9 +115,9 @@ func (gs *GameState) handleIngameTickNumber(n ingameTickNumber) {
 	debugIngameTick(gs.ingameTick)
 }
 
-func (gs *GameState) indexPlayerBySteamID(pl *common.Player) {
+func (gs *GameState) indexPlayerBySteamID(pl *cs.Player) {
 	if pl.SteamID64() > 0 {
-		gs.playersBySteamID32[common.ConvertSteamID64To32(pl.SteamID64())] = pl
+		gs.playersBySteamID32[pl.SteamID32()] = pl
 	}
 }
 
@@ -132,11 +132,11 @@ func (gs *GameState) IngameTick() int {
 // Returns nil if team != TeamTerrorists && team != TeamCounterTerrorists.
 //
 // Make sure to handle swapping sides properly if you keep the reference.
-func (gs *GameState) Team(team common.Team) *common.TeamState {
+func (gs *GameState) Team(team cs.Team) *cs.TeamState {
 	switch team { //nolint:exhaustive
-	case common.TeamTerrorists:
+	case cs.TeamTerrorists:
 		return &gs.tState
-	case common.TeamCounterTerrorists:
+	case cs.TeamCounterTerrorists:
 		return &gs.ctState
 	}
 
@@ -146,14 +146,14 @@ func (gs *GameState) Team(team common.Team) *common.TeamState {
 // TeamCounterTerrorists returns the TeamState of the CT team.
 //
 // Make sure to handle swapping sides properly if you keep the reference.
-func (gs *GameState) TeamCounterTerrorists() *common.TeamState {
+func (gs *GameState) TeamCounterTerrorists() *cs.TeamState {
 	return &gs.ctState
 }
 
 // TeamTerrorists returns the TeamState of the T team.
 //
 // Make sure to handle swapping sides properly if you keep the reference.
-func (gs *GameState) TeamTerrorists() *common.TeamState {
+func (gs *GameState) TeamTerrorists() *cs.TeamState {
 	return &gs.tState
 }
 
@@ -169,7 +169,7 @@ func (gs *GameState) Participants() Participants {
 // participantsRaw returns the internal user-ID-keyed player map for direct
 // iteration by parser internals that neither need snapshot semantics nor a
 // deterministic order. Not part of the public API.
-func (gs *GameState) participantsRaw() map[int]*common.Player {
+func (gs *GameState) participantsRaw() map[int]*cs.Player {
 	return gs.playersByUserID
 }
 
@@ -184,7 +184,7 @@ func (gs *GameState) Rules() *GameRules {
 
 // Hostages returns all current hostages, sorted by entity-ID.
 // Returns a new slice on every call.
-func (gs *GameState) Hostages() []*common.Hostage {
+func (gs *GameState) Hostages() []*cs.Hostage {
 	return valuesSortedByKey(gs.hostages)
 }
 
@@ -194,22 +194,22 @@ func (gs *GameState) Hostages() []*common.Hostage {
 // i.e. have been thrown but have yet to detonate.
 //
 // Note: this is a map, so ranging it yields a non-deterministic order. For reproducible output sort
-// the values by entity-ID or GrenadeProjectile.UniqueID() (which is itself deterministic, see common.UniqueID) first.
+// the values by entity-ID or GrenadeProjectile.UniqueID() (which is itself deterministic, see cs.UniqueID) first.
 //
 // Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
 // handlers; copy it (e.g. maps.Clone) to keep it.
-func (gs *GameState) GrenadeProjectiles() map[int]*common.GrenadeProjectile {
+func (gs *GameState) GrenadeProjectiles() map[int]*cs.GrenadeProjectile {
 	return gs.grenadeProjectiles
 }
 
 // Infernos returns a map from entity-IDs to all currently burning infernos (fires from incendiaries and Molotovs).
 //
 // Note: this is a map, so ranging it yields a non-deterministic order. For reproducible output sort
-// the values by entity-ID or Inferno.UniqueID() (which is itself deterministic, see common.UniqueID) first.
+// the values by entity-ID or Inferno.UniqueID() (which is itself deterministic, see cs.UniqueID) first.
 //
 // Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
 // handlers; copy it (e.g. maps.Clone) to keep it.
-func (gs *GameState) Infernos() map[int]*common.Inferno {
+func (gs *GameState) Infernos() map[int]*cs.Inferno {
 	return gs.infernos
 }
 
@@ -223,7 +223,7 @@ func (gs *GameState) Infernos() map[int]*common.Inferno {
 //
 // Live: this is the parser's own map, it changes as parsing continues. Don't modify it and only read it inside
 // handlers; copy it (e.g. maps.Clone) to keep it.
-func (gs *GameState) Weapons() map[int]*common.Equipment {
+func (gs *GameState) Weapons() map[int]*cs.Equipment {
 	return gs.weapons
 }
 
@@ -240,7 +240,7 @@ func (gs *GameState) Entities() map[int]*st.Entity {
 }
 
 // Bomb returns the current bomb state.
-func (gs *GameState) Bomb() *common.Bomb {
+func (gs *GameState) Bomb() *cs.Bomb {
 	return &gs.bomb
 }
 
@@ -249,8 +249,8 @@ func (gs *GameState) TotalRoundsPlayed() int {
 	return gs.totalRoundsPlayed
 }
 
-// GamePhase returns the game phase of the current game state. See common/gamerules.go for more.
-func (gs *GameState) GamePhase() common.GamePhase {
+// GamePhase returns the game phase of the current game state. See cs/gamerules.go for more.
+func (gs *GameState) GamePhase() cs.GamePhase {
 	return gs.gamePhase
 }
 
@@ -339,12 +339,12 @@ const grenadeThrowEndedGraceTicks = 2
 // pendingThrowKey identifies a thrower's pawn and the thrown grenade type.
 type pendingThrowKey struct {
 	pawnID  int
-	wepType common.EquipmentType
+	wepType cs.EquipmentType
 }
 
 // pendingThrow is a grenade weapon whose throw was primed, see primeGrenadeThrow.
 type pendingThrow struct {
-	wep *common.Equipment
+	wep *cs.Equipment
 	// ended is whether the weapon stopped being the pawn's (destroyed or owner changed) and endedTick the
 	// ingame tick it did, see endGrenadeThrow
 	ended     bool
@@ -362,12 +362,12 @@ type pendingThrow struct {
 // networked (then the pin pull is the only signal). While the weapon is still the pawn's, it is the pawn's
 // grenade of that type whether or not the throw was seen. Once it isn't (endGrenadeThrow), the record only
 // counts for the rest of that tick.
-func (gs *GameState) primeGrenadeThrow(pawnID int, wep *common.Equipment) {
+func (gs *GameState) primeGrenadeThrow(pawnID int, wep *cs.Equipment) {
 	gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}] = pendingThrow{wep: wep}
 }
 
 // isPrimedGrenadeThrow returns whether the pawn's current record for the weapon's type is the weapon and hasn't ended.
-func (gs *GameState) isPrimedGrenadeThrow(pawnID int, wep *common.Equipment) bool {
+func (gs *GameState) isPrimedGrenadeThrow(pawnID int, wep *cs.Equipment) bool {
 	pending, ok := gs.pendingGrenadeThrows[pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}]
 
 	return ok && pending.wep == wep && !pending.ended
@@ -375,7 +375,7 @@ func (gs *GameState) isPrimedGrenadeThrow(pawnID int, wep *common.Equipment) boo
 
 // endGrenadeThrow records that the primed grenade weapon stopped being the pawn's: it was destroyed or its owner
 // changed. Its throw may still be attributed for grenadeThrowEndedGraceTicks, but not later.
-func (gs *GameState) endGrenadeThrow(pawnID int, wep *common.Equipment) {
+func (gs *GameState) endGrenadeThrow(pawnID int, wep *cs.Equipment) {
 	key := pendingThrowKey{pawnID: pawnID, wepType: wep.Type()}
 
 	pending, ok := gs.pendingGrenadeThrows[key]
@@ -393,9 +393,9 @@ func (gs *GameState) endGrenadeThrow(pawnID int, wep *common.Equipment) {
 //
 // The record isn't consumed. (Before #742 POV demos re-created the same projectile entity on the ticks after the throw,
 // re-entries keep the entity now.)
-func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType common.EquipmentType) *common.Equipment {
-	for _, t := range [2]common.EquipmentType{wepType, fireGrenadeAlternative(wepType)} {
-		if t == common.EqUnknown {
+func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType cs.EquipmentType) *cs.Equipment {
+	for _, t := range [2]cs.EquipmentType{wepType, fireGrenadeAlternative(wepType)} {
+		if t == cs.EqUnknown {
 			continue
 		}
 
@@ -429,11 +429,11 @@ func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType common.EquipmentType
 // If there are several of a type (e.g. one was just picked up), the choice is weaponPick's, like
 // findPlayerWeapon()'s. Called every frame for every player, so it's a single pass
 // over the inventory that doesn't allocate (besides creating the player's cache).
-func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
+func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 	picks := make([]weaponPick, 0, 8) // one per grenade type
 
 	for entityID, wep := range gs.playerWeapons(pl) {
-		if wep.Class() != common.EqClassGrenade {
+		if wep.Class() != cs.EqClassGrenade {
 			continue
 		}
 
@@ -452,7 +452,7 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 
 	perType, ok := gs.lastKnownGrenadeWeapons[pl]
 	if !ok {
-		perType = make(map[common.EquipmentType]*common.Equipment)
+		perType = make(map[cs.EquipmentType]*cs.Equipment)
 		gs.lastKnownGrenadeWeapons[pl] = perType
 	}
 
@@ -460,20 +460,20 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *common.Player) {
 
 	for _, pick := range picks {
 		wepType := pick.lowest.Type()
-		perType[wepType] = pick.weapon(active, func(wep *common.Equipment) bool { return wep.Type() == wepType })
+		perType[wepType] = pick.weapon(active, func(wep *cs.Equipment) bool { return wep.Type() == wepType })
 	}
 }
 
 // activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.
-func (gs *GameState) activeWeapon(pl *common.Player) *common.Equipment {
-	return gs.weapons[commonbridge.ActiveWeaponID(pl)]
+func (gs *GameState) activeWeapon(pl *cs.Player) *cs.Equipment {
+	return gs.weapons[csbridge.ActiveWeaponID(pl)]
 }
 
 // playerWeapons yields the entity ID and weapon of each of the player's weapons (see Player.Weapons()), in slot order.
 // It doesn't allocate.
-func (gs *GameState) playerWeapons(pl *common.Player) iter.Seq2[int, *common.Equipment] {
-	return func(yield func(int, *common.Equipment) bool) {
-		for entityID := range commonbridge.PawnWeaponIDs(commonbridge.ActingPawn(pl)) {
+func (gs *GameState) playerWeapons(pl *cs.Player) iter.Seq2[int, *cs.Equipment] {
+	return func(yield func(int, *cs.Equipment) bool) {
+		for entityID := range csbridge.PawnWeaponIDs(csbridge.ActingPawn(pl)) {
 			if wep := gs.weapons[entityID]; wep != nil && !yield(entityID, wep) {
 				return
 			}
@@ -483,29 +483,29 @@ func (gs *GameState) playerWeapons(pl *common.Player) iter.Seq2[int, *common.Equ
 
 // lastKnownGrenadeWeapon returns the last weapon of the given grenade type that was seen
 // in the player's inventory, or nil if none was seen.
-func (gs *GameState) lastKnownGrenadeWeapon(pl *common.Player, wepType common.EquipmentType) *common.Equipment {
+func (gs *GameState) lastKnownGrenadeWeapon(pl *cs.Player, wepType cs.EquipmentType) *cs.Equipment {
 	return gs.lastKnownGrenadeWeapons[pl][wepType]
 }
 
 func newGameState(demoInfo demoInfoProvider) *GameState {
 	gs := &GameState{
 		playerControllerEntities: make(map[int]*st.Entity),
-		playersByEntityID:        make(map[int]*common.Player),
-		playersByUserID:          make(map[int]*common.Player),
-		playersBySteamID32:       make(map[uint32]*common.Player),
-		grenadeProjectiles:       make(map[int]*common.GrenadeProjectile),
-		infernos:                 make(map[int]*common.Inferno),
+		playersByEntityID:        make(map[int]*cs.Player),
+		playersByUserID:          make(map[int]*cs.Player),
+		playersBySteamID32:       make(map[uint32]*cs.Player),
+		grenadeProjectiles:       make(map[int]*cs.GrenadeProjectile),
+		infernos:                 make(map[int]*cs.Inferno),
 		infernoFireStates:        make(map[int]*infernoFireState),
-		infernoProjectiles:       make(map[int]*common.GrenadeProjectile),
-		weapons:                  make(map[int]*common.Equipment),
-		hostages:                 make(map[int]*common.Hostage),
+		infernoProjectiles:       make(map[int]*cs.GrenadeProjectile),
+		weapons:                  make(map[int]*cs.Equipment),
+		hostages:                 make(map[int]*cs.Hostage),
 		entities:                 make(map[int]*st.Entity),
-		thrownGrenades:           make(map[*common.Player]map[common.EquipmentType][]*common.Equipment),
+		thrownGrenades:           make(map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment),
 		pendingGrenadeThrows:     make(map[pendingThrowKey]pendingThrow),
-		lastKnownGrenadeWeapons:  make(map[*common.Player]map[common.EquipmentType]*common.Equipment),
+		lastKnownGrenadeWeapons:  make(map[*cs.Player]map[cs.EquipmentType]*cs.Equipment),
 		flyingFlashbangs:         make([]*flyingFlashbang, 0),
 		lastFlash: lastFlash{
-			projectileByPlayer: make(map[*common.Player]*common.GrenadeProjectile),
+			projectileByPlayer: make(map[*cs.Player]*cs.GrenadeProjectile),
 		},
 		rules: GameRules{
 			conVars: make(map[string]string),
@@ -513,8 +513,8 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		demoInfo: demoInfo,
 	}
 
-	commonbridge.InitTeamStates(&gs.tState, &gs.ctState, gs.Participants().TeamMembers, gs.demoInfo)
-	commonbridge.Bomb(&gs.bomb).Provider = gs.demoInfo
+	csbridge.InitTeamStates(&gs.tState, &gs.ctState, gs.Participants().TeamMembers, gs.demoInfo)
+	csbridge.Bomb(&gs.bomb).Provider = gs.demoInfo
 
 	return gs
 }
@@ -590,15 +590,15 @@ func (gr *GameRules) Entity() *st.Entity {
 // so it's always up-to-date. The maps and slices its methods return are new on every call and aren't updated afterwards.
 // The zero value has no participants.
 type Participants struct {
-	playersByUserID   map[int]*common.Player // Maps user-IDs to players
-	playersByEntityID map[int]*common.Player // Maps entity-IDs to players
+	playersByUserID   map[int]*cs.Player // Maps user-IDs to players
+	playersByEntityID map[int]*cs.Player // Maps entity-IDs to players
 }
 
 // ByUserID returns all currently connected players in a map where the key is the user-ID.
 // The returned map is a snapshot and is not updated on changes (not a reference to the actual, underlying map).
 // Includes spectators.
-func (ptcp Participants) ByUserID() map[int]*common.Player {
-	res := make(map[int]*common.Player)
+func (ptcp Participants) ByUserID() map[int]*cs.Player {
+	res := make(map[int]*cs.Player)
 
 	for k, v := range ptcp.playersByUserID {
 		// We need to check if the player entity hasn't been destroyed yet
@@ -614,8 +614,8 @@ func (ptcp Participants) ByUserID() map[int]*common.Player {
 // ByEntityID returns all currently connected players in a map where the key is the entity-ID.
 // The returned map is a snapshot and is not updated on changes (not a reference to the actual, underlying map).
 // Includes spectators.
-func (ptcp Participants) ByEntityID() map[int]*common.Player {
-	res := make(map[int]*common.Player)
+func (ptcp Participants) ByEntityID() map[int]*cs.Player {
+	res := make(map[int]*cs.Player)
 	for k, v := range ptcp.playersByEntityID {
 		res[k] = v
 	}
@@ -627,8 +627,8 @@ func (ptcp Participants) ByEntityID() map[int]*common.Player {
 // in a map where the key is the user-ID.
 // The returned map is a snapshot and is not updated on changes (not a reference to the actual, underlying map).
 // Includes spectators.
-func (ptcp Participants) AllByUserID() map[int]*common.Player {
-	res := make(map[int]*common.Player)
+func (ptcp Participants) AllByUserID() map[int]*cs.Player {
+	res := make(map[int]*cs.Player)
 	for k, v := range ptcp.playersByUserID {
 		res[k] = v
 	}
@@ -638,8 +638,8 @@ func (ptcp Participants) AllByUserID() map[int]*common.Player {
 
 // All returns all currently known players & spectators, including disconnected ones, of the demo.
 // The returned slice is a snapshot and is not updated on changes.
-func (ptcp Participants) All() []*common.Player {
-	res := make([]*common.Player, 0, len(ptcp.playersByUserID))
+func (ptcp Participants) All() []*cs.Player {
+	res := make([]*cs.Player, 0, len(ptcp.playersByUserID))
 	for _, p := range ptcp.playersByUserID {
 		res = append(res, p)
 	}
@@ -652,8 +652,8 @@ func (ptcp Participants) All() []*common.Player {
 // sortPlayers sorts players by a stable key so that slice accessors are deterministic across runs
 // (they are built by ranging maps, whose iteration order Go randomises). SteamID64 is stable across
 // demos; UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
-func sortPlayers(players []*common.Player) {
-	slices.SortFunc(players, func(a, b *common.Player) int {
+func sortPlayers(players []*cs.Player) {
+	slices.SortFunc(players, func(a, b *cs.Player) int {
 		return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
 	})
 }
@@ -678,7 +678,7 @@ func valuesSortedByKey[K cmp.Ordered, V any](m map[K]V) []V {
 
 // Connected returns all currently connected players & spectators.
 // The returned slice is a snapshot and is not updated on changes.
-func (ptcp Participants) Connected() []*common.Player {
+func (ptcp Participants) Connected() []*cs.Player {
 	res, original := ptcp.initializeSliceFromByUserID()
 	for _, p := range original {
 		res = append(res, p)
@@ -691,10 +691,10 @@ func (ptcp Participants) Connected() []*common.Player {
 
 // Playing returns all players that aren't spectating or unassigned.
 // The returned slice is a snapshot and is not updated on changes.
-func (ptcp Participants) Playing() []*common.Player {
+func (ptcp Participants) Playing() []*cs.Player {
 	res, original := ptcp.initializeSliceFromByUserID()
 	for _, p := range original {
-		if p.Team() != common.TeamSpectators && p.Team() != common.TeamUnassigned {
+		if p.Team() != cs.TeamSpectators && p.Team() != cs.TeamUnassigned {
 			res = append(res, p)
 		}
 	}
@@ -706,7 +706,7 @@ func (ptcp Participants) Playing() []*common.Player {
 
 // TeamMembers returns all players belonging to the requested team at this time.
 // The returned slice is a snapshot and is not updated on changes.
-func (ptcp Participants) TeamMembers(team common.Team) []*common.Player {
+func (ptcp Participants) TeamMembers(team cs.Team) []*cs.Player {
 	res, original := ptcp.initializeSliceFromByUserID()
 	for _, p := range original {
 		if p.Team() == team {
@@ -723,7 +723,7 @@ func (ptcp Participants) TeamMembers(team common.Team) []*common.Player {
 // This works only for Source 2 demos.
 //
 // Returns nil if not found.
-func (ptcp Participants) FindByPawnHandle(handle uint64) *common.Player {
+func (ptcp Participants) FindByPawnHandle(handle uint64) *cs.Player {
 	entityID := entityIDFromHandle(handle)
 
 	for _, player := range ptcp.All() {
@@ -745,21 +745,21 @@ func (ptcp Participants) FindByPawnHandle(handle uint64) *common.Player {
 // The entity-handle is often used in entity-properties when referencing other entities such as a weapon's owner.
 //
 // Returns nil if not found or if handle == invalidEntityHandle (used when referencing no entity).
-func (ptcp Participants) FindByControllerHandle(handle uint64) *common.Player {
+func (ptcp Participants) FindByControllerHandle(handle uint64) *cs.Player {
 	return ptcp.playersByEntityID[entityIDFromHandle(handle)]
 }
 
-func (ptcp Participants) initializeSliceFromByUserID() ([]*common.Player, map[int]*common.Player) {
+func (ptcp Participants) initializeSliceFromByUserID() ([]*cs.Player, map[int]*cs.Player) {
 	byUserID := ptcp.ByUserID()
-	return make([]*common.Player, 0, len(byUserID)), byUserID
+	return make([]*cs.Player, 0, len(byUserID)), byUserID
 }
 
 // SpottersOf returns a list of all players who have spotted the passed player, sorted like All().
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 // Returns a new slice on every call.
-func (ptcp Participants) SpottersOf(spotted *common.Player) []*common.Player {
-	var spotters []*common.Player
+func (ptcp Participants) SpottersOf(spotted *cs.Player) []*cs.Player {
+	var spotters []*cs.Player
 
 	for _, other := range ptcp.All() {
 		if spotted.IsSpottedBy(other) {
@@ -774,8 +774,8 @@ func (ptcp Participants) SpottersOf(spotted *common.Player) []*common.Player {
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 // Returns a new slice on every call.
-func (ptcp Participants) SpottedBy(spotter *common.Player) []*common.Player {
-	var spotted []*common.Player
+func (ptcp Participants) SpottedBy(spotter *cs.Player) []*cs.Player {
+	var spotted []*cs.Player
 
 	for _, other := range ptcp.All() {
 		if other.Entity() != nil && other.IsSpottedBy(spotter) {

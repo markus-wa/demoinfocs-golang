@@ -1,4 +1,4 @@
-package common
+package cs
 
 import "strconv"
 
@@ -15,9 +15,4 @@ type UniqueID uint64
 // String returns the id as a decimal number.
 func (id UniqueID) String() string {
 	return strconv.FormatUint(uint64(id), 10)
-}
-
-// Uint64 returns the id as a uint64.
-func (id UniqueID) Uint64() uint64 {
-	return uint64(id)
 }

@@ -9,7 +9,7 @@ import (
 	"os/signal"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -82,10 +82,10 @@ func registerHandlers(p *demoinfocs.Parser) {
 		gs := p.GameState()
 
 		switch e.Winner { //nolint:exhaustive
-		case common.TeamTerrorists:
+		case cs.TeamTerrorists:
 			// Winner's score + 1 because it hasn't actually been updated yet
 			fmt.Printf("Round finished: winnerSide=T  ; score=%d:%d\n", gs.TeamTerrorists().Score(), gs.TeamCounterTerrorists().Score())
-		case common.TeamCounterTerrorists:
+		case cs.TeamCounterTerrorists:
 			fmt.Printf("Round finished: winnerSide=CT ; score=%d:%d\n", gs.TeamCounterTerrorists().Score(), gs.TeamTerrorists().Score())
 		default:
 			// Probably match medic or something similar
@@ -103,15 +103,15 @@ func registerHandlers(p *demoinfocs.Parser) {
 	})
 }
 
-func formatPlayer(p *common.Player) string {
+func formatPlayer(p *cs.Player) string {
 	if p == nil {
 		return "?"
 	}
 
 	switch p.Team() { //nolint:exhaustive
-	case common.TeamTerrorists:
+	case cs.TeamTerrorists:
 		return "[T]" + p.Name()
-	case common.TeamCounterTerrorists:
+	case cs.TeamCounterTerrorists:
 		return "[CT]" + p.Name()
 	}
 

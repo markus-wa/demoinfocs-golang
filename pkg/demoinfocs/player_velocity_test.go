@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
@@ -161,7 +161,7 @@ func TestPlayerVelocity_DuringSnapshot(t *testing.T) {
 	p := demoinfocs.NewParser(f, option.EagerVelocityTracking(true))
 
 	type shot struct {
-		shooter  *common.Player
+		shooter  *cs.Player
 		velocity r3.Vector
 	}
 
