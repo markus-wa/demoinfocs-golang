@@ -5,7 +5,7 @@ One line per breaking change, old → new.
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
-- Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`); the lines below use `broadcast.`.
+- Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`). The new side of the lines below uses `broadcast.`.
 - `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, option.X(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
 - `demoinfocs.NetMessageCreator` → `option.NetMessageCreator`.

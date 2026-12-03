@@ -1,4 +1,4 @@
-// Package broadcast reads live CSTV+ broadcasts (served over HTTP by Valve's "playcast" protocol), see NewReader().
+// Package broadcast reads live CSTV broadcasts over HTTP (Valve's "playcast" protocol), see NewReader().
 package broadcast
 
 import (
