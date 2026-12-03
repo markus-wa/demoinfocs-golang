@@ -8,29 +8,25 @@ import (
 // Constructors of and write access to the parser state of common types for package demoinfocs, see commonbridge.
 func init() {
 	commonbridge.NewPlayer = func(demoInfo any) any {
-		return newPlayer(provider(demoInfo))
+		return newPlayer(orNil[demoInfoProvider](demoInfo))
 	}
 	commonbridge.NewEquipment = func(demoInfo any, entity *st.Entity, typ int, id uint64) any {
-		return newEquipment(provider(demoInfo), entity, EquipmentType(typ), UniqueID(id))
+		return newEquipment(orNil[demoInfoProvider](demoInfo), entity, EquipmentType(typ), UniqueID(id))
 	}
 	commonbridge.NewGrenadeProjectile = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
-		pl, _ := thrower.(*Player)
-
-		return newGrenadeProjectile(provider(demoInfo), entity, pl, UniqueID(id))
+		return newGrenadeProjectile(orNil[demoInfoProvider](demoInfo), entity, orNil[*Player](thrower), UniqueID(id))
 	}
 	commonbridge.NewInferno = func(demoInfo any, entity *st.Entity, thrower any, id uint64) any {
-		pl, _ := thrower.(*Player)
-
-		return newInferno(provider(demoInfo), entity, pl, UniqueID(id))
+		return newInferno(orNil[demoInfoProvider](demoInfo), entity, orNil[*Player](thrower), UniqueID(id))
 	}
 	commonbridge.NewHostage = func(demoInfo any, entity *st.Entity) any {
-		return newHostage(provider(demoInfo), entity)
+		return &Hostage{demoInfoProvider: orNil[demoInfoProvider](demoInfo), entity: entity}
 	}
 	commonbridge.InitTeamStates = func(t, ct, members, demoInfo any) {
 		tState, ctState := t.(*TeamState), ct.(*TeamState)
-		membersCallback, _ := members.(func(Team) []*Player)
-		*tState = newTeamState(TeamTerrorists, membersCallback, provider(demoInfo), ctState)
-		*ctState = newTeamState(TeamCounterTerrorists, membersCallback, provider(demoInfo), tState)
+		membersCallback, provider := orNil[func(Team) []*Player](members), orNil[demoInfoProvider](demoInfo)
+		*tState = newTeamState(TeamTerrorists, membersCallback, provider, ctState)
+		*ctState = newTeamState(TeamCounterTerrorists, membersCallback, provider, tState)
 	}
 	commonbridge.Player = func(p any) *commonbridge.PlayerState {
 		return &p.(*Player).state
@@ -55,9 +51,14 @@ func init() {
 	}
 }
 
-// provider returns demoInfo, nil if it's nil.
-func provider(demoInfo any) demoInfoProvider {
-	dip, _ := demoInfo.(demoInfoProvider)
+// orNil returns v as T, the zero value if v is nil. It panics if v is a non-nil value of another type,
+// e.g. a mock provider that no longer implements demoInfoProvider.
+func orNil[T any](v any) T {
+	if v == nil {
+		var zero T
 
-	return dip
+		return zero
+	}
+
+	return v.(T)
 }
