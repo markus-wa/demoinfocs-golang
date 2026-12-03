@@ -54,6 +54,11 @@ type Entity struct {
 	// so the log is append-only and never stale.
 	handlerLog   []handlerRegistration
 	handlersByFP map[uint64][]PropertyUpdateHandler
+	// handlerRoots has rootBit(fp) set for every key in handlersByFP,
+	// so dispatchUpdate skips the map lookup for most updates, which have no handler.
+	// shortcut: filters on path[0] only, so updates of unhandled sub-fields under a handled root
+	// (e.g. m_pWeaponServices) still miss in the map, filter on more of the path if that shows in profiles.
+	handlerRoots uint64
 	hasHandlers  bool // cached: len(updateHandlers) > 0
 	propCache    map[string]*Property
 }
@@ -186,6 +191,12 @@ func (e *Entity) addHandlerByFP(name string, handler PropertyUpdateHandler) {
 	}
 
 	e.handlersByFP[key] = append(e.handlersByFP[key], handler)
+	e.handlerRoots |= rootBit(fp)
+}
+
+// rootBit is fp's bit in Entity.handlerRoots.
+func rootBit(fp *fieldPath) uint64 {
+	return 1 << (uint(fp.path[0]) % 64)
 }
 
 // applyPolyUpdate stores the newly selected serializer of a polymorphic pointer
@@ -234,6 +245,8 @@ func (e *Entity) invalidateNameCaches() {
 // key (e.g. via deprecated bare-name aliases resolving to the same field) keep
 // firing in their original registration order across rebuilds.
 func (e *Entity) rebuildHandlersByFP() {
+	e.handlerRoots = 0
+
 	if len(e.handlerLog) == 0 {
 		e.handlersByFP = nil
 
@@ -906,10 +919,15 @@ func (e *Entity) growPolySerializers(budget *entityBudget) {
 }
 
 // dispatchUpdate fires any registered update handlers for the given field path.
-// Uses handlersByFP (uint64 key) when available, falling back to the string map.
+// Uses handlersByFP (uint64 key) when available, behind the handlerRoots filter,
+// falling back to the string map.
 func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 	if e.handlersByFP != nil {
 		if key, ok := fpFlatKey(fp); ok {
+			if e.handlerRoots&rootBit(fp) == 0 {
+				return
+			}
+
 			for _, h := range e.handlersByFP[key] {
 				h(PropertyValue{Any: val})
 			}

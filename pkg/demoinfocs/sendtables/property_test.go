@@ -215,3 +215,43 @@ func TestBind(t *testing.T) {
 	assert.Equal(t, "x", s)
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, vec)
 }
+
+// Update handlers fire for exactly the updated properties they're registered on,
+// also for field indexes beyond 63 and for handlers registered after earlier updates.
+func TestOnUpdateFiresForHandledFieldsOnly(t *testing.T) {
+	t.Parallel()
+
+	names := make([]string, 130)
+	values := make([]any, len(names))
+
+	for i := range names {
+		names[i] = fmt.Sprintf("m_f%03d", i)
+		values[i] = int32(i)
+	}
+
+	e := newSyntheticEntity(nil, "CTest", 1, 1, names, values)
+
+	var fired []string
+
+	onUpdate := func(name string) {
+		e.Property(name).OnUpdate(func(v PropertyValue) {
+			fired = append(fired, fmt.Sprintf("%s=%d", name, v.Int()))
+		})
+	}
+
+	onUpdate("m_f001")
+	onUpdate("m_f065")
+	onUpdate("m_f129")
+
+	syntheticSet(e, nil, names, values, true, false)
+
+	assert.Equal(t, []string{"m_f001=1", "m_f065=65", "m_f129=129"}, fired)
+
+	fired = nil
+
+	onUpdate("m_f100")
+
+	syntheticSet(e, nil, names, values, true, false)
+
+	assert.Equal(t, []string{"m_f001=1", "m_f065=65", "m_f100=100", "m_f129=129"}, fired)
+}
