@@ -44,8 +44,6 @@ func (b *stateBinder) bindWeapons() {
 	stOnEntityCreated(b.serverClasses().FindByName("CInferno"), b.bindNewInferno)
 }
 
-// bindGrenadeProjectiles keeps track of the location of live grenades (gameState.grenadeProjectiles), actively thrown by players.
-// It does NOT track the location of grenades lying on the ground, i.e. that were dropped by dead players.
 // equipmentTypeFromProjectileClass resolves a grenade type from the projectile entity's server
 // class. Used as a fallback when the model hash isn't yet in equipmentTypePerModel.
 func equipmentTypeFromProjectileClass(className string) cs.EquipmentType {
@@ -67,6 +65,9 @@ func equipmentTypeFromProjectileClass(className string) cs.EquipmentType {
 	return cs.EqUnknown
 }
 
+// bindGrenadeProjectiles keeps track of the location of live grenades (gameState.grenadeProjectiles), actively thrown by players.
+// It does NOT track the location of grenades lying on the ground, i.e. that were dropped by dead players.
+//
 //nolint:funlen,gocognit
 func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 	entityID := entity.ID()
