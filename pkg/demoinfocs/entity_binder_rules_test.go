@@ -17,7 +17,7 @@ func TestBindGameRules_RulesAreLive(t *testing.T) {
 	p := newParser()
 	stParser := stfake.NewParser("CCSGameRulesProxy")
 	p.stParser = stParser
-	p.stateBinder.bindGameRules()
+	p.entityBinder.bindGameRules()
 
 	rules := p.GameState().Rules()
 	assert.Nil(t, rules.Entity())
@@ -108,7 +108,7 @@ func (h *rulesHarness) updateProp(name string, val any) {
 	stfake.Update(h.entity, rulesProp(name, val))
 }
 
-func TestStateBinder_BindGameRules(t *testing.T) {
+func TestEntityBinder_BindGameRules(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	assert.Same(t, h.entity, h.gameState.Rules().Entity())
@@ -135,7 +135,7 @@ func TestStateBinder_BindGameRules(t *testing.T) {
 	assert.Equal(t, "BOMB TARGET", h.gameState.lastRoundStartEvent.Objective)
 }
 
-func TestStateBinder_BindGameRules_Objective(t *testing.T) {
+func TestEntityBinder_BindGameRules_Objective(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		opts rulesOptions
@@ -156,7 +156,7 @@ func TestStateBinder_BindGameRules_Objective(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
+func TestEntityBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 	cases := []struct {
 		reason  events.RoundEndReason
 		winner  cs.Team
@@ -212,7 +212,7 @@ func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
+func TestEntityBinder_BindGameRules_DisableMimic(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true, disableMimic: true})
 
 	// round start clears the grenade projectiles but records no round-start event
@@ -237,7 +237,7 @@ func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
 	assert.True(t, h.gameState.isMatchStarted)
 }
 
-func TestStateBinder_BindGameRules_GamePhase(t *testing.T) {
+func TestEntityBinder_BindGameRules_GamePhase(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	h.updateProp("m_gamePhase", int32(cs.GamePhaseTeamSideSwitch))
@@ -251,7 +251,7 @@ func TestStateBinder_BindGameRules_GamePhase(t *testing.T) {
 	}, dispatchedOf[events.GamePhaseChanged](h.dispatched))
 }
 
-func TestStateBinder_BindGameRules_FreezeWarmupOvertime(t *testing.T) {
+func TestEntityBinder_BindGameRules_FreezeWarmupOvertime(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	h.updateProp("m_bFreezePeriod", true)
@@ -270,7 +270,7 @@ func TestStateBinder_BindGameRules_FreezeWarmupOvertime(t *testing.T) {
 	assert.Equal(t, 2, h.gameState.overtimeCount)
 }
 
-func TestStateBinder_BindGameRules_MatchStarted(t *testing.T) {
+func TestEntityBinder_BindGameRules_MatchStarted(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	// m_eRoundWinReason is still "in progress" (as at create), so starting the match starts the first round

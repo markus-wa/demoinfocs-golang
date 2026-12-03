@@ -38,7 +38,7 @@ func newWeaponsHarness(t *testing.T) (*binderHarness, *cs.Player, *st.Entity) {
 	return h, pl, pawn
 }
 
-func TestStateBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
+func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	h, pl, pawn := newWeaponsHarness(t)
 
 	wepEntity := stfake.NewEntity(testFlashA,
@@ -92,7 +92,7 @@ func TestStateBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	assert.Empty(t, h.gameState.thrownGrenades[pl][cs.EqFlash])
 }
 
-func TestStateBinder_BindNewInferno(t *testing.T) {
+func TestEntityBinder_BindNewInferno(t *testing.T) {
 	h, pl, _ := newWeaponsHarness(t)
 
 	infEntity := stfake.New(stfake.Spec{

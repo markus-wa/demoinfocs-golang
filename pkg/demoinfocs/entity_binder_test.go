@@ -15,13 +15,13 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// binderHarness exercises stateBinder families without running a Parser: a bare GameState, a real
+// binderHarness exercises entityBinder families without running a Parser: a bare GameState, a real
 // dispatcher and a fake send-tables parser that knows only the given server-classes. It captures
 // everything the families dispatch or hand back to the Parser.
 type binderHarness struct {
 	gameState *GameState
 	stParser  stfake.Parser
-	binder    stateBinder
+	binder    entityBinder
 	frame     int // the binder's current frame
 
 	clearedGrenadeProjectiles int
@@ -33,7 +33,7 @@ type binderHarness struct {
 
 func newBinderHarness(classes ...string) *binderHarness {
 	// A bare Parser that never parses: it backs the GameState's demoInfoProvider (see the shortcut on
-	// stateBinder), through which players look up their pawns, and tracks created entities like a parse does.
+	// entityBinder), through which players look up their pawns, and tracks created entities like a parse does.
 	p := new(Parser)
 	p.gameState = newGameState(demoInfoProvider{parser: p})
 
@@ -48,7 +48,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 
 	var lastID cs.UniqueID
 
-	h.binder = stateBinder{
+	h.binder = entityBinder{
 		gameState:               h.gameState,
 		eventDispatcher:         dispatcher,
 		serverClasses:           h.stParser.ServerClasses,
@@ -103,7 +103,7 @@ func dispatchedOf[T any](dispatched []any) []T {
 	return out
 }
 
-func TestStateBinder_BindTeamStates(t *testing.T) {
+func TestEntityBinder_BindTeamStates(t *testing.T) {
 	for _, tc := range []struct {
 		team    string
 		state   func(*GameState) *cs.TeamState
@@ -157,7 +157,7 @@ func TestStateBinder_BindTeamStates(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BindHostages(t *testing.T) {
+func TestEntityBinder_BindHostages(t *testing.T) {
 	h := newBinderHarness("CHostage")
 	h.binder.bindHostages()
 
@@ -213,9 +213,9 @@ func (h *binderHarness) newHarnessPawn(id, controllerID int) *st.Entity {
 	})
 }
 
-// TestStateBinder_BindEntities checks the fan-out: one entity per family's server-class gets bound.
+// TestEntityBinder_BindEntities checks the fan-out: one entity per family's server-class gets bound.
 // The families' own tests cover what each binding does.
-func TestStateBinder_BindEntities(t *testing.T) {
+func TestEntityBinder_BindEntities(t *testing.T) {
 	h := newBinderHarness("CCSTeam", "CCSPlayerResource", "CBombTarget", "CBaseTrigger", "CCSPlayerController",
 		"CCSPlayerPawn", "CInferno", "CC4", "CPlantedC4", "CCSGameRulesProxy", "CHostage")
 	h.binder.bindEntities()

@@ -13,7 +13,7 @@ import (
 )
 
 //nolint:gocognit,gocyclo,funlen
-func (b *stateBinder) bindBomb() {
+func (b *entityBinder) bindBomb() {
 	bomb := &b.gameState.bomb
 
 	// Track bomb when it is dropped on the ground or being held by a player
@@ -318,7 +318,7 @@ func (b *stateBinder) bindBomb() {
 }
 
 // removeBombEntity unsets the destroyed CC4 or CPlantedC4 from the bomb, keeping its position for Bomb.Position().
-func (b *stateBinder) removeBombEntity(entity *st.Entity) {
+func (b *entityBinder) removeBombEntity(entity *st.Entity) {
 	bomb := &b.gameState.bomb
 	state := csBomb(bomb)
 
@@ -335,7 +335,7 @@ func (b *stateBinder) removeBombEntity(entity *st.Entity) {
 	}
 }
 
-func (b *stateBinder) bindBombSites() {
+func (b *entityBinder) bindBombSites() {
 	stOnEntityCreated(b.serverClasses().FindByName("CCSPlayerResource"), func(playerResource *st.Entity) {
 		stBindProperty(playerResource, "m_bombsiteCenterA", &b.bombsiteA.center, stbridge.ValTypeVector)
 		stBindProperty(playerResource, "m_bombsiteCenterB", &b.bombsiteB.center, stbridge.ValTypeVector)
@@ -366,7 +366,7 @@ func getDistanceBetweenVectors(vectorA r3.Vector, vectorB r3.Vector) float64 {
 // bombsiteByIndex resolves the site index of a bomb game-event to A or B. The first time an index is
 // seen, it's matched to the site whose center its trigger contains, and remembered for that site.
 // found is false if no trigger has that index (e.g. retake games report 0).
-func (b *stateBinder) bombsiteByIndex(index int) (site events.Bombsite, found bool) {
+func (b *entityBinder) bombsiteByIndex(index int) (site events.Bombsite, found bool) {
 	switch index {
 	case b.bombsiteA.index:
 		return events.BombsiteA, true
@@ -394,7 +394,7 @@ func (b *stateBinder) bombsiteByIndex(index int) (site events.Bombsite, found bo
 	return events.BombsiteUnknown, true
 }
 
-func (b *stateBinder) getClosestBombsiteFromPosition(position r3.Vector) events.Bombsite {
+func (b *entityBinder) getClosestBombsiteFromPosition(position r3.Vector) events.Bombsite {
 	distanceFromBombsiteA := getDistanceBetweenVectors(position, b.bombsiteA.center)
 	distanceFromBombsiteB := getDistanceBetweenVectors(position, b.bombsiteB.center)
 

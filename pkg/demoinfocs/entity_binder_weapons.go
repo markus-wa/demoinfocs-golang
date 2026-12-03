@@ -10,7 +10,7 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-func (b *stateBinder) bindWeapons() {
+func (b *entityBinder) bindWeapons() {
 	for _, sc := range b.serverClasses().All() {
 		hasIndexProp := false
 		hasClipProp := false
@@ -69,7 +69,7 @@ func equipmentTypeFromProjectileClass(className string) cs.EquipmentType {
 // It does NOT track the location of grenades lying on the ground, i.e. that were dropped by dead players.
 //
 //nolint:funlen,gocognit
-func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
+func (b *entityBinder) bindGrenadeProjectiles(entity *st.Entity) {
 	entityID := entity.ID()
 
 	id := b.nextUniqueID()
@@ -226,7 +226,7 @@ func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 
 // thrownGrenadeWeapon returns the weapon instance of the grenade of the given type that the pawn (-1 if unknown)
 // of the thrower (may be nil) just threw.
-func (b *stateBinder) thrownGrenadeWeapon(thrower *cs.Player, pawnID int, wepType cs.EquipmentType) *cs.Equipment {
+func (b *entityBinder) thrownGrenadeWeapon(thrower *cs.Player, pawnID int, wepType cs.EquipmentType) *cs.Equipment {
 	// always taken, even if unused, so UniqueIDs don't depend on which weapon is found
 	id := b.nextUniqueID()
 
@@ -267,7 +267,7 @@ func throwerPawnID(entity *st.Entity) int {
 }
 
 // Separate function because we also use it in round_officially_ended (issue #42)
-func (b *stateBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
+func (b *entityBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 	// If the grenade projectile entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
 	if _, exists := b.gameState.grenadeProjectiles[proj.Entity().ID()]; !exists {
@@ -319,7 +319,7 @@ func (b *stateBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 //
 // A link is only made if exactly one counterpart from the same owner is pending in the current frame,
 // otherwise (e.g. the projectile was extinguished by a smoke and never spawned an inferno) the inferno stays unlinked.
-func (b *stateBinder) linkInfernoProjectile(link pendingInfernoLink) {
+func (b *entityBinder) linkInfernoProjectile(link pendingInfernoLink) {
 	gs := b.gameState
 	kept := gs.pendingInfernoLinks[:0]
 	match := -1
@@ -360,7 +360,7 @@ func (b *stateBinder) linkInfernoProjectile(link pendingInfernoLink) {
 }
 
 //nolint:funlen
-func (b *stateBinder) bindWeapon(entity *st.Entity) {
+func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
 	itemIndexVal := entity.MustPropertyValue("m_iItemDefinitionIndex")
 
@@ -490,7 +490,7 @@ func (b *stateBinder) bindWeapon(entity *st.Entity) {
 // reset when the projectile is created) are ignored. The handlers also fire with the initial value, which may be
 // stale on an entity first seen mid-throw (mid-demo start, PVS re-entry) - that record is harmless, see
 // primeGrenadeThrow.
-func (b *stateBinder) bindGrenadeThrowPriming(entity *st.Entity, equipment *cs.Equipment) {
+func (b *entityBinder) bindGrenadeThrowPriming(entity *st.Entity, equipment *cs.Equipment) {
 	ownerPawnID := func() int {
 		ownerVal, ok := entity.PropertyValue("m_hOwnerEntity")
 		if !ok || ownerVal.Any == nil {
@@ -546,7 +546,7 @@ func (b *stateBinder) bindGrenadeThrowPriming(entity *st.Entity, equipment *cs.E
 	})
 }
 
-func (b *stateBinder) bindNewInferno(entity *st.Entity) {
+func (b *entityBinder) bindNewInferno(entity *st.Entity) {
 	ownerEntVal := entity.MustPropertyValue("m_hOwnerEntity")
 
 	if ownerEntVal.Any == nil {
@@ -582,7 +582,7 @@ func (b *stateBinder) bindNewInferno(entity *st.Entity) {
 }
 
 // Separate function because we also use it in round_officially_ended (issue #42)
-func (b *stateBinder) infernoExpired(inf *cs.Inferno) {
+func (b *entityBinder) infernoExpired(inf *cs.Inferno) {
 	// If the inferno entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
 	if _, exists := b.gameState.infernos[inf.Entity().ID()]; !exists {

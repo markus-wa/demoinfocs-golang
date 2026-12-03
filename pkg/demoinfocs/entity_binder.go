@@ -11,8 +11,9 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// stateBinder binds the game state to the demo's entities, using only the collaborators below, so a
-// family can be tested on a bare GameState and synthetic entities without running a Parser.
+// entityBinder binds the demo's entities to the game state (as the gameEventHandler does for game
+// events), using only the collaborators below, so a family can be tested on a bare GameState and
+// synthetic entities without running a Parser.
 //
 // shortcut: the GameState's demoInfoProvider still wraps a *Parser (the cs types look players and
 // properties up through it), so tests back it with a bare one; make it an interface if a binder test
@@ -20,7 +21,7 @@ import (
 //
 // Its families (see GLOSSARY.md) are method groups on this one type: they share these fields and
 // reach into each other while binding.
-type stateBinder struct {
+type entityBinder struct {
 	gameState       *GameState
 	eventDispatcher *dp.Dispatcher
 
@@ -65,7 +66,7 @@ type stateBinder struct {
 }
 
 // bindEntities binds every family to its server-classes' entities.
-func (b *stateBinder) bindEntities() {
+func (b *entityBinder) bindEntities() {
 	b.bindTeamStates()
 	b.bindBombSites()
 	b.bindPlayers()
@@ -75,7 +76,7 @@ func (b *stateBinder) bindEntities() {
 	b.bindHostages()
 }
 
-func (b *stateBinder) bindTeamStates() {
+func (b *entityBinder) bindTeamStates() {
 	stOnEntityCreated(b.serverClasses().FindByName("CCSTeam"), func(entity *st.Entity) {
 		teamVal := entity.MustPropertyValue("m_szTeamname")
 		team := teamVal.String()
@@ -134,7 +135,7 @@ func (b *stateBinder) bindTeamStates() {
 	})
 }
 
-func (b *stateBinder) bindHostages() {
+func (b *entityBinder) bindHostages() {
 	stOnEntityCreated(b.serverClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
 		b.gameState.hostages[entityID] = csNewHostage(b.gameState.demoInfo, entity)

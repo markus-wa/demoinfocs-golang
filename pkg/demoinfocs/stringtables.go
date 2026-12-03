@@ -33,11 +33,11 @@ func (p *Parser) updatePlayerFromRawIfExists(index int) {
 	// The info may belong to a different person than the one currently bound to the slot's
 	// controller, e.g. the GOTV proxy's state dumps contain the next occupant of a slot before
 	// they connect (or the previous one after a reconnect).
-	if p.stateBinder.matchRawPlayerToController(index, pl.IsBot(), pl.Entity()) == nil {
+	if p.entityBinder.matchRawPlayerToController(index, pl.IsBot(), pl.Entity()) == nil {
 		return
 	}
 
-	pl = p.stateBinder.getOrCreatePlayerFromControllerEntity(pl.Entity())
+	pl = p.entityBinder.getOrCreatePlayerFromControllerEntity(pl.Entity())
 
 	p.eventDispatcher.Dispatch(events.StringTablePlayerUpdateApplied{
 		Player: pl,
@@ -48,7 +48,7 @@ func (p *Parser) updatePlayerFromRawIfExists(index int) {
 // dispatches PlayerInfo - only if the info actually changed, as the GOTV proxy & periodic
 // CDemoStringTables dumps re-send identical info.
 func (p *Parser) setRawPlayer(index int, player cs.PlayerInfo) {
-	existing := p.stateBinder.rawPlayers[index]
+	existing := p.entityBinder.rawPlayers[index]
 
 	if player.UserID == math.MaxUint16 && existing != nil {
 		player.UserID = existing.UserID
@@ -58,7 +58,7 @@ func (p *Parser) setRawPlayer(index int, player cs.PlayerInfo) {
 		return
 	}
 
-	p.stateBinder.rawPlayers[index] = &player
+	p.entityBinder.rawPlayers[index] = &player
 
 	p.updatePlayerFromRawIfExists(index)
 

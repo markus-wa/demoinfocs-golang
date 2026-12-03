@@ -94,7 +94,7 @@ type infernoFireState struct {
 }
 
 // pendingInfernoLink is one side of an inferno <-> fire-grenade projectile link that was seen during
-// a frame before its counterpart (see stateBinder.linkInfernoProjectile).
+// a frame before its counterpart (see entityBinder.linkInfernoProjectile).
 // Exactly one of projectile / infernoEntityID is set.
 type pendingInfernoLink struct {
 	frame           int

@@ -13,7 +13,7 @@ import (
 // overtime, match-start and the round-start / round-end detection.
 //
 //nolint:funlen,gocognit,gocyclo
-func (b *stateBinder) bindGameRules() {
+func (b *entityBinder) bindGameRules() {
 	gameRules := b.serverClasses().FindByName("CCSGameRulesProxy")
 	stOnEntityCreated(gameRules, func(entity *st.Entity) {
 		grPrefix := func(s string) string {

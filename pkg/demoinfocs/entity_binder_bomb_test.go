@@ -72,7 +72,7 @@ func newBombTestParser() (*Parser, stfake.Parser) {
 	stParser := stfake.NewParser("CC4", "CPlantedC4")
 	stParser.OnEntity(p.onEntity)
 	p.stParser = stParser
-	p.stateBinder.bindBomb()
+	p.entityBinder.bindBomb()
 
 	return p, stParser
 }
@@ -466,7 +466,7 @@ func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
 	assert.Len(t, pickups, 2)
 }
 
-func TestStateBinder_BindBombSites(t *testing.T) {
+func TestEntityBinder_BindBombSites(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		triggerClasses []string
@@ -504,9 +504,9 @@ func TestStateBinder_BindBombSites(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BombsiteByIndex(t *testing.T) {
-	newBinder := func() *stateBinder {
-		return &stateBinder{
+func TestEntityBinder_BombsiteByIndex(t *testing.T) {
+	newBinder := func() *entityBinder {
+		return &entityBinder{
 			bombsiteA: bombsite{index: -1, center: r3.Vector{X: 1, Y: 1, Z: 1}},
 			bombsiteB: bombsite{index: -1, center: r3.Vector{X: 9, Y: 9, Z: 9}},
 			triggers: map[int]*boundingBoxInformation{
@@ -549,8 +549,8 @@ func TestStateBinder_BombsiteByIndex(t *testing.T) {
 	})
 }
 
-func TestStateBinder_GetClosestBombsiteFromPosition(t *testing.T) {
-	b := stateBinder{
+func TestEntityBinder_GetClosestBombsiteFromPosition(t *testing.T) {
+	b := entityBinder{
 		bombsiteA: bombsite{center: r3.Vector{X: 2, Y: 3, Z: 1}},
 		bombsiteB: bombsite{center: r3.Vector{X: 4, Y: 5, Z: 7}},
 	}
@@ -566,7 +566,7 @@ func newBombHarness() *binderHarness {
 	return h
 }
 
-func TestStateBinder_BindBomb(t *testing.T) {
+func TestEntityBinder_BindBomb(t *testing.T) {
 	invalid := uint64(constants.InvalidEntityHandleSource2)
 	plantedProps := []string{"m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused"}
 

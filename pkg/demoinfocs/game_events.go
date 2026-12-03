@@ -109,7 +109,7 @@ func (geh gameEventHandler) playerByUserID(userID int) *cs.Player {
 		return player
 	}
 
-	rawInfo := geh.parser.stateBinder.rawPlayers[userID]
+	rawInfo := geh.parser.entityBinder.rawPlayers[userID]
 	if rawInfo == nil {
 		return nil
 	}
@@ -308,12 +308,12 @@ func (geh gameEventHandler) clearGrenadeProjectiles() {
 	// is linked to it (see linkInfernoProjectile).
 	projectiles := valuesSortedByKey(geh.gameState().grenadeProjectiles)
 	for _, proj := range projectiles {
-		geh.parser.stateBinder.nadeProjectileDestroyed(proj)
+		geh.parser.entityBinder.nadeProjectileDestroyed(proj)
 	}
 
 	infernos := valuesSortedByKey(geh.gameState().infernos)
 	for _, inf := range infernos {
-		geh.parser.stateBinder.infernoExpired(inf)
+		geh.parser.entityBinder.infernoExpired(inf)
 	}
 
 	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
@@ -919,7 +919,7 @@ func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGame
 
 	var found bool
 
-	bombEvent.Site, found = geh.parser.stateBinder.bombsiteByIndex(site)
+	bombEvent.Site, found = geh.parser.entityBinder.bombsiteByIndex(site)
 	// when not found, only error if site is not 0, for retake games it may be 0 => unknown
 	if !found && !geh.ignoreBombsiteIndexNotFound {
 		return bombEvent, fmt.Errorf("bombsite with index %d not found: %w", site, ErrBombsiteIndexNotFound)
@@ -955,7 +955,7 @@ func (geh gameEventHandler) bombBeginDefuse(data map[string]*msg.CMsgSource1Lega
 	// in which case the site is left unset (getClosestBombsiteFromPosition would otherwise map the zero
 	// origin to a real bombsite).
 	if pos := geh.gameState().Bomb().Position(); pos != (r3.Vector{}) {
-		e.Site = geh.parser.stateBinder.getClosestBombsiteFromPosition(pos)
+		e.Site = geh.parser.entityBinder.getClosestBombsiteFromPosition(pos)
 	}
 
 	geh.dispatch(e)
@@ -1145,7 +1145,7 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 //
 // For most grenades the event's entity-ID is the one of the (still live) projectile.
 // For fire grenades it's the one of the inferno, which is mapped to the projectile it was spawned from
-// (see stateBinder.linkInfernoProjectile).
+// (see entityBinder.linkInfernoProjectile).
 func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType cs.EquipmentType) *cs.GrenadeProjectile {
 	var proj *cs.GrenadeProjectile
 

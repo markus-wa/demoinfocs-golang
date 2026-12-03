@@ -83,7 +83,7 @@ type Parser struct {
 	msgDispatcher                   *dp.Dispatcher            // Net-message dispatcher
 	decryptionKey                   []byte                    // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
-	stateBinder                     stateBinder
+	entityBinder                    entityBinder
 	eventDispatcher                 *dp.Dispatcher
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
@@ -500,7 +500,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 
 	p.additionalNetMessageCreators = cfg.AdditionalNetMessageCreators
 
-	p.stateBinder = stateBinder{
+	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
 		serverClasses:                 p.ServerClasses,

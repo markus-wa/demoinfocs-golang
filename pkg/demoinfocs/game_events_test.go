@@ -336,7 +336,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 		got = append(got, e)
 	})
 
-	p.stateBinder.infernoExpired(inf)
+	p.entityBinder.infernoExpired(inf)
 
 	assert.Len(t, got, 1)
 	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance())
@@ -845,7 +845,7 @@ func TestPlayerConnect_UnparseableNetworkIDWarns(t *testing.T) {
 	assert.False(t, p.aborted())
 	assert.Len(t, warns, 1)
 	assert.Error(t, warns[0].Err)
-	assert.Equal(t, uint64(0), p.stateBinder.rawPlayers[3].XUID)
+	assert.Equal(t, uint64(0), p.entityBinder.rawPlayers[3].XUID)
 }
 
 // CS2's bomb_dropped game-event has the C4's entity-ID in entindex.

@@ -163,7 +163,7 @@ func TestLinkInfernoProjectile(t *testing.T) {
 
 			for _, link := range tc.links(proj, other) {
 				p.currentFrame.Store(int64(link.frame))
-				p.stateBinder.linkInfernoProjectile(link)
+				p.entityBinder.linkInfernoProjectile(link)
 			}
 
 			if tc.linked {

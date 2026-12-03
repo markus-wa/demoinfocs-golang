@@ -12,7 +12,7 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-func (b *stateBinder) bindPlayers() {
+func (b *entityBinder) bindPlayers() {
 	stOnEntityCreated(b.serverClasses().FindByName("CCSPlayerController"), func(player *st.Entity) {
 		b.bindNewPlayerController(player)
 	})
@@ -52,7 +52,7 @@ func playerUserID(rp *cs.PlayerInfo) int {
 // Controller prop updates call this once all of the controller's updates in an entity packet are applied
 // (see bindNewPlayerController), so it always sees the controller's complete state - never a half-applied
 // take-over.
-func (b *stateBinder) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Entity) *cs.Player {
+func (b *entityBinder) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Entity) *cs.Player {
 	controllerEntityID := controllerEntity.ID()
 	b.gameState.playerControllerEntities[controllerEntityID] = controllerEntity
 
@@ -119,7 +119,7 @@ func (b *stateBinder) getOrCreatePlayerFromControllerEntity(controllerEntity *st
 }
 
 // rawPlayerForController returns the raw player info (userinfo string table) of a controller, if any.
-func (b *stateBinder) rawPlayerForController(controllerEntity *st.Entity, isBot bool) *cs.PlayerInfo {
+func (b *entityBinder) rawPlayerForController(controllerEntity *st.Entity, isBot bool) *cs.PlayerInfo {
 	controllerEntityID := controllerEntity.ID()
 
 	// In regular demos player slots map to controller entities 1:1 (slot N is entity N+1),
@@ -149,7 +149,7 @@ func (b *stateBinder) rawPlayerForController(controllerEntity *st.Entity, isBot 
 	return rp
 }
 
-func (b *stateBinder) newPlayerFromController(steamID uint64, name string, provisional bool) *cs.Player {
+func (b *entityBinder) newPlayerFromController(steamID uint64, name string, provisional bool) *cs.Player {
 	player := csNewPlayer(b.gameState.demoInfo)
 	state := csPlayer(player)
 	state.SteamID64 = steamID
@@ -165,7 +165,7 @@ func (b *stateBinder) newPlayerFromController(steamID uint64, name string, provi
 }
 
 // takeOverInPlace hands a controller that was taken over in place to its new occupant, player.
-func (b *stateBinder) takeOverInPlace(player *cs.Player, controllerEntity *st.Entity) {
+func (b *entityBinder) takeOverInPlace(player *cs.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
 	for _, wep := range b.gameState.playerWeapons(player) {
 		csEquipment(wep).Owner = player
@@ -197,7 +197,7 @@ func isSteamIDPlaceholderName(name string, steamID uint64) bool {
 
 // unbindReplacedPlayer detaches a player from a controller that was taken over in place by a different
 // person, so the stale *Player neither stays connected nor reads the new occupant's entity data.
-func (b *stateBinder) unbindReplacedPlayer(player *cs.Player) {
+func (b *entityBinder) unbindReplacedPlayer(player *cs.Player) {
 	state := csPlayer(player)
 	state.Entity = nil // EntityID is kept for reference
 
@@ -219,7 +219,7 @@ type dirtyPlayerController struct {
 	connectionChanged bool
 }
 
-func (b *stateBinder) markPlayerControllerDirty(controllerEntity *st.Entity) *dirtyPlayerController {
+func (b *entityBinder) markPlayerControllerDirty(controllerEntity *st.Entity) *dirtyPlayerController {
 	d := b.dirtyControllers[controllerEntity.ID()]
 	if d == nil || d.entity != controllerEntity {
 		d = &dirtyPlayerController{entity: controllerEntity}
@@ -232,7 +232,7 @@ func (b *stateBinder) markPlayerControllerDirty(controllerEntity *st.Entity) *di
 // flushPlayerControllerUpdates applies all pending controller identity & connection changes.
 // Controllers are normally flushed one by one once their own updates are applied (see
 // bindNewPlayerController); this is the backstop at the end of each entity packet.
-func (b *stateBinder) flushPlayerControllerUpdates() {
+func (b *entityBinder) flushPlayerControllerUpdates() {
 	if len(b.dirtyControllers) == 0 {
 		return
 	}
@@ -243,7 +243,7 @@ func (b *stateBinder) flushPlayerControllerUpdates() {
 }
 
 // flushPlayerController applies the pending identity & connection changes of one controller.
-func (b *stateBinder) flushPlayerController(controllerEntityID int) {
+func (b *entityBinder) flushPlayerController(controllerEntityID int) {
 	d := b.dirtyControllers[controllerEntityID]
 	if d == nil {
 		return
@@ -258,7 +258,7 @@ func (b *stateBinder) flushPlayerController(controllerEntityID int) {
 	}
 }
 
-func (b *stateBinder) applyControllerConnectionState(pl *cs.Player, controllerEntity *st.Entity) {
+func (b *entityBinder) applyControllerConnectionState(pl *cs.Player, controllerEntity *st.Entity) {
 	state := controllerEntity.MustPropertyValue("m_iConnected").Uint32()
 
 	isDisconnection := state == 8
@@ -283,7 +283,7 @@ func (b *stateBinder) applyControllerConnectionState(pl *cs.Player, controllerEn
 
 // connectPlayerIfConnected marks a player as connected and dispatches PlayerConnect / BotConnect
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
-func (b *stateBinder) connectPlayerIfConnected(player *cs.Player, controllerEntity *st.Entity) {
+func (b *entityBinder) connectPlayerIfConnected(player *cs.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
 	if !ok || csPlayer(player).ConnectDispatched || state.Uint32() != 0 {
 		return
@@ -303,7 +303,7 @@ func (b *stateBinder) connectPlayerIfConnected(player *cs.Player, controllerEnti
 //
 // provisional means the name isn't the controller's real name yet (userinfo fallback or SteamID
 // placeholder): it never replaces a real name, and replacing it isn't a name change.
-func (b *stateBinder) setPlayerName(player *cs.Player, name string, isBot, provisional bool) {
+func (b *entityBinder) setPlayerName(player *cs.Player, name string, isBot, provisional bool) {
 	_, wasProvisional := b.provisionalNames[player]
 	if !provisional {
 		delete(b.provisionalNames, player)
@@ -342,7 +342,7 @@ func (b *stateBinder) setPlayerName(player *cs.Player, name string, isBot, provi
 
 // matchRawPlayerToController returns the raw player info at the given slot if it belongs to
 // the given controller entity: humans by XUID, bots by name (both from controller props).
-func (b *stateBinder) matchRawPlayerToController(slot int, isBot bool, controllerEntity *st.Entity) *cs.PlayerInfo {
+func (b *entityBinder) matchRawPlayerToController(slot int, isBot bool, controllerEntity *st.Entity) *cs.PlayerInfo {
 	r := b.rawPlayers[slot]
 	if r == nil {
 		return nil
@@ -359,7 +359,7 @@ func (b *stateBinder) matchRawPlayerToController(slot int, isBot bool, controlle
 	return nil
 }
 
-func (b *stateBinder) bindNewPlayerController(controllerEntity *st.Entity) {
+func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 	pl := b.getOrCreatePlayerFromControllerEntity(controllerEntity)
 
 	// the player bound to this controller may be replaced if a different person takes over the slot
@@ -413,7 +413,7 @@ func (b *stateBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 }
 
 //nolint:funlen
-func (b *stateBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
+func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	var prevControllerHandle uint64
 
 	getPlayerFromPawnEntity := func(pawnEntity *st.Entity) *cs.Player {
@@ -509,7 +509,7 @@ func (b *stateBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 // bindPlayerWeapons keeps gs.weapons current for the pawn's weapon slots (m_hMyWeapons), which Player.Weapons() and
 // the parser's weapon lookups (GameState.playerWeapons()) read, and sets the weapons' owner to currentPlayer().
-func (b *stateBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *cs.Player) {
+func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *cs.Player) {
 	getWep := func(wepSlotPropertyValue st.PropertyValue) *cs.Equipment {
 		handle := wepSlotPropertyValue.Uint64()
 		entityID := int(handle & constants.EntityHandleIndexMaskSource2)

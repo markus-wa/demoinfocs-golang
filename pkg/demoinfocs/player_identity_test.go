@@ -65,7 +65,7 @@ func newIdentityTestParser(t *testing.T) (*Parser, *identityEvents) {
 	stParser := stfake.NewParser("CCSPlayerController", "CCSPlayerPawn")
 	stParser.OnEntity(p.onEntity) // registers the entities, e.g. for Player.IsConnected()
 	p.stParser = stParser
-	p.stateBinder.bindPlayers()
+	p.entityBinder.bindPlayers()
 
 	evs := new(identityEvents)
 
@@ -326,7 +326,7 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 
 	b := p.gameState.playersByEntityID[5]
 	require.NotSame(t, a, b)
-	assert.Empty(t, p.stateBinder.dirtyControllers)
+	assert.Empty(t, p.entityBinder.dirtyControllers)
 
 	assert.Equal(t, cs.TeamUnassigned, a.Team(), "the previous occupant has no controller, it mustn't get the new occupant's team")
 	assert.Equal(t, cs.TeamCounterTerrorists, b.Team())
@@ -447,7 +447,7 @@ func TestPlayerIdentity_ControllerDestroyedInSamePacket(t *testing.T) {
 	stfake.UpdateUnfinished(ctrl, stfake.P("m_iszPlayerName", "A2"))
 
 	stfake.Destroy(ctrl)
-	p.stateBinder.flushPlayerControllerUpdates()
+	p.entityBinder.flushPlayerControllerUpdates()
 
 	assert.Nil(t, p.gameState.playersByEntityID[1], "a destroyed controller must not be re-bound")
 	assert.False(t, pl.IsConnected())
@@ -493,9 +493,9 @@ func TestPlayerIdentity_EndOfPacketBackstop(t *testing.T) {
 
 	assert.Equal(t, "A", pl.Name(), "applied only once the controller's updates are finished")
 
-	p.stateBinder.flushPlayerControllerUpdates()
+	p.entityBinder.flushPlayerControllerUpdates()
 
 	assert.Equal(t, "A2", pl.Name())
-	assert.Empty(t, p.stateBinder.dirtyControllers)
+	assert.Empty(t, p.entityBinder.dirtyControllers)
 	assert.Len(t, evs.nameChanges, 1)
 }
