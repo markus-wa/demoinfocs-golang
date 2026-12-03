@@ -188,9 +188,10 @@ type TrajectoryEntry struct {
 }
 
 // ConvertSteamIDTxtTo32 converts a Steam-ID in text format to a 32-bit variant.
+// Accepts STEAM_X:Y:Z (account ID Z*2+Y) and Source 2's [U:1:N] (account ID N).
 // See https://developer.valvesoftware.com/wiki/SteamID
 func ConvertSteamIDTxtTo32(steamID string) (uint32, error) {
-	steamID = strings.TrimSuffix(steamID, "]") // Source 2 has [U:1:397560266] instead of STEAM_0:1:198780133
+	steamID = strings.TrimSuffix(steamID, "]") // Source 2 has [U:1:397560267] instead of STEAM_0:1:198780133
 
 	arr := strings.Split(steamID, ":")
 
@@ -206,6 +207,10 @@ func ConvertSteamIDTxtTo32(steamID string) (uint32, error) {
 	Z, err := strconv.ParseUint(arr[2], 10, 32)
 	if err != nil {
 		return 0, err
+	}
+
+	if arr[0] == "[U" {
+		return uint32(Z), nil
 	}
 
 	return uint32((Z << 1) + Y), nil
