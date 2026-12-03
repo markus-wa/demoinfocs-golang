@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -76,7 +77,7 @@ func TestDemoInfoCs(t *testing.T) {
 
 	var actual bytes.Buffer
 	p.On(func(e any) {
-		fmt.Fprintf(&actual, "%#v\n", e)
+		fmt.Fprintln(&actual, describeEvent(e))
 	})
 
 	t.Log("Registering handlers")
@@ -946,6 +947,55 @@ func assertGolden(tb testing.TB, assertions *assert.Assertions, testCase string,
 			assertions.Fail("mismatch between golden and actual", "data did not match contents of %q; please check the diff between %q and %q", goldenFile, expectedFile, actualFile)
 		}
 	}
+}
+
+// describeEvent formats e with %#v, but prints what cs pointers refer to instead of their address,
+// so the golden file catches regressions in who or what an event refers to.
+func describeEvent(e any) string {
+	return strings.NewReplacer(csPointerReplacements(reflect.ValueOf(e))...).Replace(fmt.Sprintf("%#v", e))
+}
+
+// csPointerReplacements returns strings.Replacer old/new pairs that swap each cs pointer's %#v address for a summary.
+// shortcut: only walks (nested) struct fields, extend to slices/maps once an event holds cs pointers in one.
+// shortcut: msg protobuf pointers (GenericGameEvent.Data, UserCmd) still print as (non-nil),
+// summarise their fields by hand if needed: protobuf String() output is deliberately unstable.
+func csPointerReplacements(v reflect.Value) []string {
+	if v.Kind() == reflect.Struct {
+		pairs := make([]string, 0, 2*v.NumField())
+
+		for i := range v.NumField() {
+			pairs = append(pairs, csPointerReplacements(v.Field(i))...)
+		}
+
+		return pairs
+	}
+
+	if v.Kind() != reflect.Pointer || v.IsNil() || !v.CanInterface() {
+		return nil
+	}
+
+	var summary string
+
+	switch x := v.Interface().(type) {
+	case *cs.Player:
+		summary = fmt.Sprintf("{Name:%q SteamID64:%d Team:%s}", x.Name(), x.SteamID64(), x.Team())
+	case *cs.Equipment:
+		summary = fmt.Sprintf("{UniqueID:%d Type:%s}", x.UniqueID(), x.Type())
+	case *cs.GrenadeProjectile:
+		summary = fmt.Sprintf("{UniqueID:%d Weapon:%v Thrower:%q}", x.UniqueID(), x.WeaponInstance(), x.Thrower())
+	case *cs.Inferno:
+		summary = fmt.Sprintf("{UniqueID:%d Thrower:%q}", x.UniqueID(), x.Thrower())
+	case *cs.Hostage:
+		summary = fmt.Sprintf("{EntityID:%d State:%v}", x.Entity().ID(), x.State())
+	case *cs.TeamState:
+		summary = fmt.Sprintf("{Team:%s Score:%d ClanName:%q}", x.Team(), x.Score(), x.ClanName())
+	default:
+		return nil
+	}
+
+	ptr := v.Interface()
+
+	return []string{fmt.Sprintf("(%T)(%p)", ptr, ptr), fmt.Sprintf("(%T)%s", ptr, summary)}
 }
 
 func removePointers(s []byte) []byte {
