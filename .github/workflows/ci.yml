@@ -57,6 +57,12 @@ jobs:
       - name: Build
         run: scripts/build.sh
 
+      # an enum constant added without re-running stringer prints as e.g. WarnType(18)
+      - name: Check generated stringers
+        run: |
+          go generate -run stringer ./...
+          git diff --exit-code
+
       - name: Lint Changed Code
         run: scripts/lint-changes.sh
 
