@@ -13,7 +13,7 @@ import (
 
 func TestInferno_UniqueID(t *testing.T) {
 	entity := entityWithID(1)
-	assert.NotEqual(t, NewInferno(nil, entity, nil, UniqueID(1)).UniqueID(), NewInferno(nil, entity, nil, UniqueID(2)).UniqueID(), "UniqueIDs of different infernos should be different")
+	assert.NotEqual(t, newInferno(nil, entity, nil, UniqueID(1)).UniqueID(), newInferno(nil, entity, nil, UniqueID(2)).UniqueID(), "UniqueIDs of different infernos should be different")
 }
 
 func TestFires_Active(t *testing.T) {
@@ -119,7 +119,7 @@ func TestInferno_Thrower(t *testing.T) {
 		playersByHandle: map[uint64]*Player{1: player},
 	}
 
-	assert.Equal(t, player, NewInferno(provider, entity, nil, UniqueID(1)).Thrower())
+	assert.Equal(t, player, newInferno(provider, entity, nil, UniqueID(1)).Thrower())
 }
 
 func TestInferno_Thrower_UnreadableOwner(t *testing.T) {
@@ -135,7 +135,7 @@ func TestInferno_Thrower_UnreadableOwner(t *testing.T) {
 
 	for name, entity := range entities {
 		t.Run(name, func(t *testing.T) {
-			assert.Nil(t, NewInferno(provider, entity, nil, UniqueID(1)).Thrower())
+			assert.Nil(t, newInferno(provider, entity, nil, UniqueID(1)).Thrower())
 		})
 	}
 }
@@ -143,22 +143,22 @@ func TestInferno_Thrower_UnreadableOwner(t *testing.T) {
 func TestInferno_Thrower_Cached(t *testing.T) {
 	thrower := new(Player)
 
-	assert.Same(t, thrower, NewInferno(nil, nil, thrower, UniqueID(1)).Thrower())
+	assert.Same(t, thrower, newInferno(nil, nil, thrower, UniqueID(1)).Thrower())
 }
 
 func TestInferno_Thrower_NoProvider(t *testing.T) {
-	assert.Nil(t, NewInferno(nil, nil, nil, UniqueID(1)).Thrower())
+	assert.Nil(t, newInferno(nil, nil, nil, UniqueID(1)).Thrower())
 }
 
 func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 	t.Run("missing count", func(t *testing.T) {
-		assert.Empty(t, NewInferno(nil, entityWithID(1), nil, UniqueID(1)).Fires().List())
+		assert.Empty(t, newInferno(nil, entityWithID(1), nil, UniqueID(1)).Fires().List())
 	})
 
 	t.Run("undecoded count", func(t *testing.T) {
 		entity := stfake.NewEntity(1, stfake.P("m_fireCount", nil))
 
-		assert.Empty(t, NewInferno(nil, entity, nil, UniqueID(1)).Fires().List())
+		assert.Empty(t, newInferno(nil, entity, nil, UniqueID(1)).Fires().List())
 	})
 
 	t.Run("undecoded fire properties", func(t *testing.T) {
@@ -177,7 +177,7 @@ func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 			{Vector: r3.Vector{X: 4, Y: 5, Z: 6}, IsBurning: true},
 		}
 
-		assert.Equal(t, expected, NewInferno(nil, entity, nil, UniqueID(1)).Fires().List())
+		assert.Equal(t, expected, newInferno(nil, entity, nil, UniqueID(1)).Fires().List())
 	})
 
 	t.Run("undecoded deltas count as 0", func(t *testing.T) {
@@ -199,7 +199,7 @@ func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 			{Vector: r3.Vector{X: 11, Y: 20, Z: 28}, IsBurning: true},
 		}
 
-		assert.Equal(t, expected, NewInferno(nil, entity, nil, UniqueID(1)).Fires().List())
+		assert.Equal(t, expected, newInferno(nil, entity, nil, UniqueID(1)).Fires().List())
 	})
 }
 

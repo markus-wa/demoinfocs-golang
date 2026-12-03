@@ -17,9 +17,9 @@ import (
 
 func TestPlayerActiveWeapon(t *testing.T) {
 	pl := playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon", st.PropertyValue{Any: uint64(3)})
-	knife := NewEquipment(nil, nil, EqKnife, UniqueID(1))
-	glock := NewEquipment(nil, nil, EqGlock, UniqueID(2))
-	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(3))
+	knife := newEquipment(nil, nil, EqKnife, UniqueID(1))
+	glock := newEquipment(nil, nil, EqGlock, UniqueID(2))
+	ak47 := newEquipment(nil, nil, EqAK47, UniqueID(3))
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
 	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 3: ak47}
 	pl.demoInfoProvider = provider
@@ -29,7 +29,7 @@ func TestPlayerActiveWeapon(t *testing.T) {
 }
 
 func TestPlayerActiveWeapon_NilPawn(t *testing.T) {
-	pl := newPlayer(0)
+	pl := playerAtTick(0)
 
 	assert.Equal(t, 0, pl.activeWeaponID())
 	assert.Nil(t, pl.ActiveWeapon())
@@ -62,9 +62,9 @@ func TestPlayerActiveWeapon_InvalidHandle(t *testing.T) {
 }
 
 func TestPlayerWeapons(t *testing.T) {
-	knife := NewEquipment(nil, nil, EqKnife, UniqueID(1))
-	glock := NewEquipment(nil, nil, EqGlock, UniqueID(2))
-	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(3))
+	knife := newEquipment(nil, nil, EqKnife, UniqueID(1))
+	glock := newEquipment(nil, nil, EqGlock, UniqueID(2))
+	ak47 := newEquipment(nil, nil, EqAK47, UniqueID(3))
 
 	pl := playerWithPawnProperties([]fakeProp{
 		{propName: constants.PlayerWeaponsProp, value: st.PropertyValue{Any: make([]any, 5)}},
@@ -76,22 +76,22 @@ func TestPlayerWeapons(t *testing.T) {
 		{propName: constants.PlayerWeaponsProp + ".0005", value: st.PropertyValue{Any: uint64(5)}}, // beyond the array's length
 	})
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
-	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: NewEquipment(nil, nil, EqAWP, UniqueID(5)), 30: ak47}
+	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: newEquipment(nil, nil, EqAWP, UniqueID(5)), 30: ak47}
 	pl.demoInfoProvider = provider
 
 	assert.Equal(t, []*Equipment{knife, glock, ak47}, pl.Weapons(), "sorted by entity-ID")
-	assert.Nil(t, newPlayer(0).Weapons(), "no pawn")
+	assert.Nil(t, playerAtTick(0).Weapons(), "no pawn")
 }
 
 func TestPlayer_Team(t *testing.T) {
-	ct := NewTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
+	ct := newTeamState(TeamCounterTerrorists, nil, demoInfoProviderMock{}, nil)
 	pl := playerWithProperty("m_iTeamNum", st.PropertyValue{Any: uint64(TeamCounterTerrorists)})
 	pl.demoInfoProvider = demoInfoProviderMock{teamStates: map[Team]*TeamState{TeamCounterTerrorists: &ct}}
 
 	assert.Equal(t, TeamCounterTerrorists, pl.Team())
 	assert.Same(t, &ct, pl.TeamState())
 
-	noController := NewPlayer(demoInfoProviderMock{})
+	noController := newPlayer(demoInfoProviderMock{})
 	assert.Equal(t, TeamUnassigned, noController.Team())
 	assert.Nil(t, noController.TeamState())
 }
@@ -120,7 +120,7 @@ func TestPlayer_IsConnected(t *testing.T) {
 	destroyed.demoInfoProvider = demoInfoProviderMock{}
 	assert.False(t, destroyed.IsConnected(), "controller destroyed")
 
-	assert.False(t, NewPlayer(demoInfoProviderMock{}).IsConnected(), "no controller")
+	assert.False(t, newPlayer(demoInfoProviderMock{}).IsConnected(), "no controller")
 
 	noProp := stfake.NewEntity(id)
 	assert.False(t, (&Player{
@@ -131,7 +131,7 @@ func TestPlayer_IsConnected(t *testing.T) {
 
 func TestPlayer_IsDefusing(t *testing.T) {
 	assert.True(t, playerWithPawnProperty("m_bIsDefusing", st.PropertyValue{Any: true}).IsDefusing())
-	assert.False(t, newPlayer(0).IsDefusing(), "no pawn")
+	assert.False(t, playerAtTick(0).IsDefusing(), "no pawn")
 }
 
 // playerWithActiveWeapon returns a player whose active weapon has the given properties.
@@ -148,7 +148,7 @@ func TestPlayer_IsPlanting(t *testing.T) {
 	assert.True(t, playerWithActiveWeapon(stfake.P("m_bStartedArming", true)).IsPlanting())
 	assert.False(t, playerWithActiveWeapon(stfake.P("m_bStartedArming", false)).IsPlanting())
 	assert.False(t, playerWithActiveWeapon(stfake.P("m_bInReload", true)).IsPlanting(), "not the C4")
-	assert.False(t, newPlayer(0).IsPlanting(), "no pawn")
+	assert.False(t, playerAtTick(0).IsPlanting(), "no pawn")
 }
 
 func TestPlayer_IsReloading(t *testing.T) {
@@ -157,7 +157,7 @@ func TestPlayer_IsReloading(t *testing.T) {
 	assert.False(t, playerWithActiveWeapon().IsReloading(), "weapon without the property, e.g. a grenade")
 	assert.False(t, playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon", st.PropertyValue{Any: uint64(7)}).IsReloading(),
 		"active weapon entity unknown")
-	assert.False(t, newPlayer(0).IsReloading(), "no pawn")
+	assert.False(t, playerAtTick(0).IsReloading(), "no pawn")
 }
 
 func TestPlayerAlive(t *testing.T) {
@@ -213,7 +213,7 @@ func flashedPlayer(tickRate float64, tick int, duration float32, flashTick int) 
 }
 
 func TestPlayerFlashed(t *testing.T) {
-	assert.False(t, newPlayer(128).IsBlinded(), "Should not be flashed")
+	assert.False(t, playerAtTick(128).IsBlinded(), "Should not be flashed")
 	assert.True(t, flashedPlayer(128, 128, 2.3, 50).IsBlinded(), "Should be flashed")
 }
 
@@ -223,7 +223,7 @@ func TestPlayerFlashed_FlashDuration_Over(t *testing.T) {
 
 func TestPlayer_FlashDuration(t *testing.T) {
 	assert.Equal(t, float32(2.3), flashedPlayer(128, 0, 2.3, 0).FlashDuration())
-	assert.Zero(t, newPlayer(0).FlashDuration(), "no pawn")
+	assert.Zero(t, playerAtTick(0).FlashDuration(), "no pawn")
 }
 
 // After death m_hPawn is the CCSObserverPawn, but the own pawn (m_hPlayerPawn) still carries the flash.
@@ -266,7 +266,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 	weaponEntity := func(id int, active bool) *st.Entity {
 		return stfake.NewEntity(id, stfake.P("m_bStartedArming", active), stfake.P("m_bInReload", active))
 	}
-	ak47 := NewEquipment(nil, nil, EqAK47, UniqueID(1))
+	ak47 := newEquipment(nil, nil, EqAK47, UniqueID(1))
 	provider := demoInfoProviderMock{
 		entitiesByHandle: map[uint64]*st.Entity{
 			humanPawn:    pawn(humanPawn, 0, false, humanWeapon, 0),
@@ -275,7 +275,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 			humanWeapon:  weaponEntity(humanWeapon, false),
 			botWeapon:    weaponEntity(botWeapon, true),
 		},
-		weapons: map[int]*Equipment{humanWeapon: NewEquipment(nil, nil, EqKnife, UniqueID(2)), botWeapon: ak47},
+		weapons: map[int]*Equipment{humanWeapon: newEquipment(nil, nil, EqKnife, UniqueID(2)), botWeapon: ak47},
 	}
 	player := func(id int, pawnHandle, playerPawnHandle uint64) *Player {
 		return &Player{
@@ -304,7 +304,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 }
 
 func TestPlayer_FlashDurationTime_Default(t *testing.T) {
-	pl := newPlayer(0)
+	pl := playerAtTick(0)
 
 	assert.Equal(t, time.Duration(0), pl.FlashDurationTime())
 }
@@ -316,7 +316,7 @@ func TestPlayer_FlashDurationTime(t *testing.T) {
 }
 
 func TestPlayer_FlashDurationTimeRemaining_Default(t *testing.T) {
-	pl := NewPlayer(mockDemoInfoProvider(0, 128))
+	pl := newPlayer(mockDemoInfoProvider(0, 128))
 
 	assert.Equal(t, time.Duration(0), pl.FlashDurationTimeRemaining())
 }
@@ -351,7 +351,7 @@ func TestPlayer_IsSpottedBy_HasSpotted_True(t *testing.T) {
 	})
 	pl.state.EntityID = 1
 
-	other := newPlayer(0)
+	other := playerAtTick(0)
 	other.state.EntityID = 2
 
 	assert.True(t, pl.IsSpottedBy(other))
@@ -364,7 +364,7 @@ func TestPlayer_IsSpottedBy_HasSpotted_False(t *testing.T) {
 	})
 	pl.state.EntityID = 1
 
-	other := newPlayer(0)
+	other := playerAtTick(0)
 	other.state.EntityID = 2
 
 	assert.False(t, pl.IsSpottedBy(other))
@@ -377,7 +377,7 @@ func TestPlayer_IsSpottedBy_HasSpotted_BitOver32(t *testing.T) {
 	})
 	pl.state.EntityID = 1
 
-	other := newPlayer(0)
+	other := playerAtTick(0)
 	other.state.EntityID = 33
 
 	assert.True(t, pl.IsSpottedBy(other))
@@ -391,7 +391,7 @@ func TestPlayer_IsSpottedBy_MaskPropertyMissing(t *testing.T) {
 	})
 	pl.state.EntityID = 1
 
-	other := newPlayer(0)
+	other := playerAtTick(0)
 	other.state.EntityID = 33
 
 	assert.NotPanics(t, func() {
@@ -735,7 +735,7 @@ func TestNewPlayer_EagerPositionTracking(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			tracked := []trackedRecorder{}
-			NewPlayer(demoInfoProviderMock{networkProtocol: c.protocol, eagerVelocityTracking: c.flag, tracked: &tracked})
+			newPlayer(demoInfoProviderMock{networkProtocol: c.protocol, eagerVelocityTracking: c.flag, tracked: &tracked})
 
 			if c.tracked {
 				require.Len(t, tracked, 1)
@@ -1121,7 +1121,7 @@ func TestPlayer_CrosshairCode(t *testing.T) {
 }
 
 func TestPlayer_WithoutCrosshairCode(t *testing.T) {
-	pl := newPlayer(0)
+	pl := playerAtTick(0)
 
 	assert.Equal(t, pl.CrosshairCode(), "")
 }
@@ -1258,8 +1258,8 @@ func TestPlayer_ViewmodelFOV(t *testing.T) {
 	assert.Equal(t, float32(60), pl.ViewmodelFOV())
 }
 
-func newPlayer(tick int) *Player {
-	return NewPlayer(mockDemoInfoProvider(128, tick))
+func playerAtTick(tick int) *Player {
+	return newPlayer(mockDemoInfoProvider(128, tick))
 }
 
 func playerWithProperty(propName string, value st.PropertyValue) *Player {

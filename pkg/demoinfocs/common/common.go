@@ -121,14 +121,12 @@ func (g *GrenadeProjectile) UniqueID() UniqueID {
 	return g.uniqueID
 }
 
-// NewGrenadeProjectile creates a grenade projectile for the entity and sets the Unique-ID.
+// newGrenadeProjectile creates a grenade projectile for the entity and sets the Unique-ID.
 // thrower is the player who threw it, as known when the projectile is created (may be nil).
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewGrenadeProjectile(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *GrenadeProjectile {
+func newGrenadeProjectile(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *GrenadeProjectile {
 	return &GrenadeProjectile{
 		entity:           entity,
 		state:            commonbridge.GrenadeProjectileState{Thrower: thrower},
@@ -216,8 +214,12 @@ func (ts *TeamState) Flag() string {
 }
 
 // Members returns the players that are members of the team.
-// Returns a new slice on every call.
+// Returns a new slice on every call, nil for a TeamState not created by the parser.
 func (ts *TeamState) Members() []*Player {
+	if ts.membersCallback == nil {
+		return nil
+	}
+
 	return ts.membersCallback(ts.team)
 }
 
@@ -276,10 +278,8 @@ func (ts *TeamState) MoneySpentTotal() int {
 	return value
 }
 
-// NewTeamState creates a new TeamState with the given Team, members callback function and opponent.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider, opponent *TeamState) TeamState {
+// newTeamState creates a new TeamState with the given Team, members callback function and opponent.
+func newTeamState(team Team, membersCallback func(Team) []*Player, demoInfoProvider demoInfoProvider, opponent *TeamState) TeamState {
 	return TeamState{
 		team:             team,
 		membersCallback:  membersCallback,

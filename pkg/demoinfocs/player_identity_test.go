@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
@@ -309,8 +310,8 @@ func TestPlayerIdentity_InPlaceTakeoverInFieldOrder(t *testing.T) {
 	require.Equal(t, []events.PlayerConnect{{Player: a}}, evs.connects)
 
 	// the controller's pawn and its weapons
-	knife := common.NewEquipment(nil, nil, common.EqKnife, common.UniqueID(1))
-	flash := common.NewEquipment(nil, nil, common.EqFlash, common.UniqueID(2))
+	knife := commontest.Equipment(common.EqKnife)
+	flash := commontest.Equipment(common.EqFlash)
 	pawn := newTestPawn(p, testThrowerPawnID)
 	stfake.Set(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(100)), stfake.P(constants.PlayerWeaponSlotProps[1], uint64(101)))
 	stfake.Set(ctrl, stfake.P("m_hPawn", uint64(testThrowerPawnID)), stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)))

@@ -68,13 +68,3 @@ func (hostage *Hostage) Leader() *Player {
 
 	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUint64(hostage.demoInfoProvider, hostage.entity, "m_hHostageGrabber"))
 }
-
-// NewHostage creates a hostage.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewHostage(demoInfoProvider demoInfoProvider, entity *st.Entity) *Hostage {
-	return &Hostage{
-		demoInfoProvider: demoInfoProvider,
-		entity:           entity,
-	}
-}

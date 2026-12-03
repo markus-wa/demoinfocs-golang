@@ -230,13 +230,11 @@ func convexHull(pointCloud []r3.Vector) quickhull.ConvexHull {
 	return new(quickhull.QuickHull).ConvexHull(pointCloud, false, false, 0)
 }
 
-// NewInferno creates a inferno and sets the Unique-ID.
+// newInferno creates a inferno and sets the Unique-ID.
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewInferno(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *Inferno {
+func newInferno(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *Inferno {
 	return &Inferno{
 		entity:           entity,
 		uniqueID:         id,

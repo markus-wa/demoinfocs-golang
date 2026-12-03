@@ -2,7 +2,7 @@
 
 This example shows how to unit-test code that uses `*demoinfocs.Parser` without parsing a real demo.
 
-The library doesn't ship mocks, and you don't need a fake parser either: handlers are plain functions.
+You don't need a fake parser: handlers are plain functions.
 Keep the logic that reacts to events in handlers you can call directly, and keep the code that wires them to the parser trivial.
 
 ## System under test
@@ -52,15 +52,17 @@ func TestKillCollector(t *testing.T) {
 }
 
 func kill(wep common.EquipmentType) events.Kill {
-	eq := common.NewEquipment(nil, nil, wep, common.UniqueID(1))
-
 	return events.Kill{
 		Killer: new(common.Player),
-		Weapon: eq,
+		Weapon: commontest.Equipment(wep),
 		Victim: new(common.Player),
 	}
 }
 ```
+
+[`commontest`](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest) provides test doubles with some state, e.g. `commontest.Equipment(wep)` of a given type or `commontest.Teams()`.
+Where a handler only passes a value along, the zero value is enough, e.g. `new(common.Player)`.
+For richer state, such as players with names and teams, parse a demo.
 
 ## Testing the error path
 

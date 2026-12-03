@@ -13,11 +13,11 @@ import (
 )
 
 func TestPlayerFlashed_FlashDuration(t *testing.T) {
-	assert.Equal(t, time.Duration(0), PlayerFlashed{Player: common.NewPlayer(demoInfoProviderMock{})}.FlashDuration())
+	assert.Equal(t, time.Duration(0), PlayerFlashed{Player: commonbridge.NewPlayer(demoInfoProviderMock{}).(*common.Player)}.FlashDuration())
 
 	const pawnHandle = 1
 
-	p := common.NewPlayer(demoInfoProviderMock{pawn: stfake.NewPawn(pawnHandle, stfake.P("m_flFlashDuration", float32(2.3)))})
+	p := commonbridge.NewPlayer(demoInfoProviderMock{pawn: stfake.NewPawn(pawnHandle, stfake.P("m_flFlashDuration", float32(2.3)))}).(*common.Player)
 	commonbridge.Player(p).Entity = stfake.NewEntity(2, stfake.P("m_hPawn", uint64(pawnHandle)), stfake.P("m_hPlayerPawn", uint64(pawnHandle)))
 
 	assert.Equal(t, 2300*time.Millisecond, PlayerFlashed{Player: p}.FlashDuration())

@@ -32,16 +32,16 @@ func TestEquipment_Owner(t *testing.T) {
 		},
 	}
 	weaponOwnedBy := func(owner uint64) *Equipment {
-		return NewEquipment(provider, stfake.NewEntity(1, stfake.P("m_hOwnerEntity", owner)), EqAK47, 0)
+		return newEquipment(provider, stfake.NewEntity(1, stfake.P("m_hOwnerEntity", owner)), EqAK47, 0)
 	}
 
 	assert.Same(t, human, weaponOwnedBy(pawnHandle).Owner(), "the human player controlling the bot")
 	assert.Same(t, disconnected, weaponOwnedBy(orphanPawnHandle).Owner(), "the player of the pawn without controller")
 	assert.Nil(t, weaponOwnedBy(uint64(constants.InvalidEntityHandleSource2)).Owner(), "dropped")
-	assert.Nil(t, NewEquipment(nil, nil, EqAK47, 1).Owner(), "no entity")
+	assert.Nil(t, newEquipment(nil, nil, EqAK47, 1).Owner(), "no entity")
 
 	// a weapon slot references the weapon before its entity is created
-	placeholder := NewEquipment(provider, nil, EqUnknown, 2)
+	placeholder := newEquipment(provider, nil, EqUnknown, 2)
 	placeholder.state.Owner = human
 	assert.Same(t, human, placeholder.Owner(), "the player whose weapon slot holds it")
 }
@@ -49,8 +49,8 @@ func TestEquipment_Owner(t *testing.T) {
 // The thrown weapon may have left the thrower's inventory with the throw.
 func TestEquipment_Owner_ThrownGrenade(t *testing.T) {
 	thrower := new(Player)
-	proj := NewGrenadeProjectile(demoInfoProviderMock{}, stfake.NewEntity(1), thrower, 1)
-	wep := NewEquipment(demoInfoProviderMock{}, stfake.NewEntity(2, stfake.P("m_hOwnerEntity", uint64(constants.InvalidEntityHandleSource2))), EqFlash, 2)
+	proj := newGrenadeProjectile(demoInfoProviderMock{}, stfake.NewEntity(1), thrower, 1)
+	wep := newEquipment(demoInfoProviderMock{}, stfake.NewEntity(2, stfake.P("m_hOwnerEntity", uint64(constants.InvalidEntityHandleSource2))), EqFlash, 2)
 	wep.state.Projectile = proj
 
 	assert.Same(t, thrower, wep.Owner())
@@ -104,43 +104,43 @@ func TestMapEquipment_AmbiguousPrefixSuffix(t *testing.T) {
 }
 
 func TestEquipment_Class(t *testing.T) {
-	assert.Equal(t, EqClassUnknown, NewEquipment(nil, nil, EqUnknown, UniqueID(1)).Class(), "EqUnknown should have the class EqClassUnknown")
-	assert.Equal(t, EqClassPistols, NewEquipment(nil, nil, EqP2000, UniqueID(1)).Class(), "EqP2000 should have the class EqClassPistols")
-	assert.Equal(t, EqClassPistols, NewEquipment(nil, nil, EqRevolver, UniqueID(1)).Class(), "EqRevolver should have the class EqClassPistols")
-	assert.Equal(t, EqClassRifle, NewEquipment(nil, nil, EqG3SG1, UniqueID(1)).Class(), "EqG3SG1 should have the class EqClassRifle")
+	assert.Equal(t, EqClassUnknown, newEquipment(nil, nil, EqUnknown, UniqueID(1)).Class(), "EqUnknown should have the class EqClassUnknown")
+	assert.Equal(t, EqClassPistols, newEquipment(nil, nil, EqP2000, UniqueID(1)).Class(), "EqP2000 should have the class EqClassPistols")
+	assert.Equal(t, EqClassPistols, newEquipment(nil, nil, EqRevolver, UniqueID(1)).Class(), "EqRevolver should have the class EqClassPistols")
+	assert.Equal(t, EqClassRifle, newEquipment(nil, nil, EqG3SG1, UniqueID(1)).Class(), "EqG3SG1 should have the class EqClassRifle")
 }
 
 func TestEquipment_UniqueID(t *testing.T) {
-	assert.NotEqual(t, NewEquipment(nil, nil, EqAK47, UniqueID(1)).UniqueID(), NewEquipment(nil, nil, EqAK47, UniqueID(2)).UniqueID(), "UniqueIDs of different equipment instances should be different")
+	assert.NotEqual(t, newEquipment(nil, nil, EqAK47, UniqueID(1)).UniqueID(), newEquipment(nil, nil, EqAK47, UniqueID(2)).UniqueID(), "UniqueIDs of different equipment instances should be different")
 }
 
 func TestEquipment_AmmoInMagazine(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperty("m_iClip1", st.PropertyValue{Any: uint32(30)}), EqAK47, 0)
+	wep := newEquipment(nil, entityWithProperty("m_iClip1", st.PropertyValue{Any: uint32(30)}), EqAK47, 0)
 
 	// the field decoder already removed the +1 offset of m_iClip1, the value is the number of bullets
 	assert.Equal(t, 30, wep.AmmoInMagazine())
 }
 
 func TestEquipment_AmmoInMagazine_Empty(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperty("m_iClip1", st.PropertyValue{Any: uint32(0)}), EqAK47, 0)
+	wep := newEquipment(nil, entityWithProperty("m_iClip1", st.PropertyValue{Any: uint32(0)}), EqAK47, 0)
 
 	assert.Equal(t, 0, wep.AmmoInMagazine())
 }
 
 func TestEquipment_AmmoInMagazine_NotFound(t *testing.T) {
-	wep := NewEquipment(nil, entityWithoutProperty("m_iClip1"), EqAK47, 0)
+	wep := newEquipment(nil, entityWithoutProperty("m_iClip1"), EqAK47, 0)
 
 	assert.Equal(t, -1, wep.AmmoInMagazine())
 }
 
 func TestEquipment_AmmoInMagazine_Grenade(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqFlash, 0)
+	wep := newEquipment(nil, nil, EqFlash, 0)
 
 	assert.Equal(t, 1, wep.AmmoInMagazine())
 }
 
 func TestEquipment_AmmoInMagazine_EntityNil(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqAK47, 0)
+	wep := newEquipment(nil, nil, EqAK47, 0)
 
 	assert.Equal(t, 0, wep.AmmoInMagazine())
 }
@@ -158,7 +158,7 @@ func TestEquipment_AmmoReserve(t *testing.T) {
 			isNil:    false,
 		},
 	})
-	wep := NewEquipment(nil, entity, EqAK47, 0)
+	wep := newEquipment(nil, entity, EqAK47, 0)
 
 	assert.Equal(t, 60, wep.AmmoReserve())
 }
@@ -176,43 +176,43 @@ func TestEquipment_AmmoReserve_Grenade(t *testing.T) {
 			isNil:    false,
 		},
 	})
-	wep := NewEquipment(nil, entity, EqFlash, 0)
+	wep := newEquipment(nil, entity, EqFlash, 0)
 
 	assert.Equal(t, 1, wep.AmmoReserve())
 }
 
 func TestEquipment_AmmoReserve_Grenade_OwnerNil(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqFlash, 0)
+	wep := newEquipment(nil, nil, EqFlash, 0)
 
 	assert.Equal(t, 0, wep.AmmoReserve())
 }
 
 func TestEquipment_AmmoReserve_EntityNil(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqAK47, 0)
+	wep := newEquipment(nil, nil, EqAK47, 0)
 
 	assert.Equal(t, 0, wep.AmmoReserve())
 }
 
 func TestEquipment_ZoomLevel(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperty("m_zoomLevel", st.PropertyValue{Any: int32(2)}), EqAK47, 0)
+	wep := newEquipment(nil, entityWithProperty("m_zoomLevel", st.PropertyValue{Any: int32(2)}), EqAK47, 0)
 
 	assert.Equal(t, ZoomFull, wep.ZoomLevel())
 }
 
 func TestEquipment_ZoomLevel_EntityNil(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqAK47, 0)
+	wep := newEquipment(nil, nil, EqAK47, 0)
 
 	assert.Equal(t, ZoomLevel(0), wep.ZoomLevel())
 }
 
 func TestEquipment_Not_Silenced(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: false}), EqAK47, 0)
+	wep := newEquipment(nil, entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: false}), EqAK47, 0)
 
 	assert.Equal(t, false, wep.Silenced())
 }
 
 func TestEquipment_Silenced_On_Off(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: true}), EqUSP, 0)
+	wep := newEquipment(nil, entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: true}), EqUSP, 0)
 	assert.Equal(t, true, wep.Silenced(), "Weapon should be silenced after the property value has been set to 1.")
 
 	wep.state.Entity = entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: false})
@@ -220,13 +220,13 @@ func TestEquipment_Silenced_On_Off(t *testing.T) {
 }
 
 func TestEquipment_Silenced_PropertyMissing(t *testing.T) {
-	wep := NewEquipment(nil, entityWithProperties(nil), EqDefuseKit, 0)
+	wep := newEquipment(nil, entityWithProperties(nil), EqDefuseKit, 0)
 
 	assert.False(t, wep.Silenced())
 }
 
 func TestEquipment_Silenced_EntityNil(t *testing.T) {
-	wep := NewEquipment(nil, nil, EqAK47, 0)
+	wep := newEquipment(nil, nil, EqAK47, 0)
 
 	assert.False(t, wep.Silenced())
 }

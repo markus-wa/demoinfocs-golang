@@ -64,7 +64,7 @@ func parseUserCmdDemo(t *testing.T, mode option.UserCmdParsingMode, frames ...[]
 	p := NewParser(bytes.NewReader(demo), option.UserCmdParsing(mode))
 	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
-	pl := common.NewPlayer(p.demoInfoProvider)
+	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	commonbridge.Player(pl).EntityID = userCmdTestSlot + 1
 	p.gameState.playersByEntityID[pl.EntityID()] = pl
 

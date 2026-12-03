@@ -9,6 +9,7 @@ import (
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -27,11 +28,9 @@ func TestKillCollector(t *testing.T) {
 }
 
 func kill(wep common.EquipmentType) events.Kill {
-	eq := common.NewEquipment(nil, nil, wep, common.UniqueID(1))
-
 	return events.Kill{
 		Killer: new(common.Player),
-		Weapon: eq,
+		Weapon: commontest.Equipment(wep),
 		Victim: new(common.Player),
 	}
 }

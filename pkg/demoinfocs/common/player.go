@@ -1084,10 +1084,8 @@ type demoInfoProvider interface {
 	PropertyMissing(entity *st.Entity, name string)
 }
 
-// NewPlayer creates a *Player.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewPlayer(demoInfoProvider demoInfoProvider) *Player {
+// newPlayer creates a *Player.
+func newPlayer(demoInfoProvider demoInfoProvider) *Player {
 	pl := &Player{
 		demoInfoProvider: demoInfoProvider,
 	}

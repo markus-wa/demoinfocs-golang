@@ -573,7 +573,7 @@ func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool)
 }
 
 func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *common.Player {
-	player := common.NewPlayer(p.demoInfoProvider)
+	player := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	state := commonbridge.Player(player)
 	state.SteamID64 = steamID
 	state.Name = name
@@ -946,7 +946,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = common.NewEquipment(p.demoInfoProvider, nil, common.EqUnknown, p.nextUniqueID())
+			wep = commonbridge.NewEquipment(p.demoInfoProvider, nil, int(common.EqUnknown), p.nextUniqueID().Uint64()).(*common.Equipment)
 			p.gameState.weapons[entityID] = wep
 		}
 
@@ -1041,7 +1041,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		thrower = p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
 	}
 
-	proj := common.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, id)
+	proj := commonbridge.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, id.Uint64()).(*common.GrenadeProjectile)
 	p.gameState.grenadeProjectiles[entityID] = proj
 
 	addTrajectoryEntry := func() {
@@ -1354,7 +1354,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 		state := commonbridge.Equipment(equipment)
 		state.Entity, state.Type = entity, int(wepType)
 	} else {
-		equipment = common.NewEquipment(p.demoInfoProvider, entity, wepType, p.nextUniqueID())
+		equipment = commonbridge.NewEquipment(p.demoInfoProvider, entity, int(wepType), p.nextUniqueID().Uint64()).(*common.Equipment)
 		p.gameState.weapons[entityID] = equipment
 	}
 
@@ -1518,7 +1518,7 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 
 	thrower := p.gameState.Participants().FindByPawnHandle(throwerHandle)
 
-	inf := common.NewInferno(p.demoInfoProvider, entity, thrower, p.nextUniqueID())
+	inf := commonbridge.NewInferno(p.demoInfoProvider, entity, thrower, p.nextUniqueID().Uint64()).(*common.Inferno)
 	p.gameState.infernos[entity.ID()] = inf
 
 	p.linkInfernoProjectile(pendingInfernoLink{
@@ -1571,7 +1571,7 @@ func (p *Parser) infernoExpired(inf *common.Inferno) {
 func (p *Parser) bindHostages() {
 	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
-		p.gameState.hostages[entityID] = common.NewHostage(p.demoInfoProvider, entity)
+		p.gameState.hostages[entityID] = commonbridge.NewHostage(p.demoInfoProvider, entity).(*common.Hostage)
 
 		stOnDestroy(entity, func() {
 			delete(p.gameState.hostages, entityID)

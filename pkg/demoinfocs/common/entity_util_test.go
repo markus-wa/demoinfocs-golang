@@ -76,7 +76,7 @@ func TestGet_Missing(t *testing.T) {
 	assert.Empty(t, getString(dip, entityWithoutProperty("m_y"), "m_y"))
 	assert.Equal(t, []string{"m_x", "m_y"}, missing)
 
-	assert.Zero(t, getInt(nil, entityWithoutProperty("m_x"), "m_x"), "without provider, e.g. NewPlayer(nil)")
+	assert.Zero(t, getInt(nil, entityWithoutProperty("m_x"), "m_x"), "without provider")
 }
 
 // A property without a value (yet) reads as zero, it isn't missing.

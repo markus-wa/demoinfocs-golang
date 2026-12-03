@@ -10,6 +10,7 @@ import (
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -66,7 +67,7 @@ func TestPlayer_MethodsDontPanic(t *testing.T) {
 		{Name: "m_flViewmodelOffsetZ", ServerClass: "CCSPlayerPawn"},
 	}, missing)
 
-	assert.True(t, callAllMethods(t, common.NewPlayer(p.demoInfoProvider)))
+	assert.True(t, callAllMethods(t, commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)))
 }
 
 // callAllMethods calls every exported method of pl, passing pl for *common.Player arguments and zero values otherwise.

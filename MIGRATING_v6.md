@@ -39,7 +39,6 @@ One line per breaking change, old → new.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `common.UniqueID` (`uint64`) on all three, `.Uint64()` for the number. IDs stored from v5 won't match.
-- `common.NewEquipment(t)`, `NewGrenadeProjectile()`, `NewInferno(dip, e, thrower)` → take a `common.UniqueID` as last argument.
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
@@ -85,8 +84,7 @@ One line per breaking change, old → new.
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
-- `p := common.NewPlayer(…)` + setting `p.Name`, `p.SteamID64`, `p.UserID`, `p.Team`, … → no replacement: player state is owned by the parser, so `NewPlayer` can't produce a named player in a team; tests that need players should parse a demo.
-- Custom demo-info providers passed to `common.NewPlayer`, `NewTeamState`, … → also implement `TeamState(common.Team) *common.TeamState`.
+- `common.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `common/commontest` (`Teams()`, `Equipment(typ)`), otherwise parse a demo.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
@@ -94,9 +92,6 @@ One line per breaking change, old → new.
 - `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
 - `bomb.LastOnGroundPosition` → `bomb.Position()`.
 - `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
-- `common.NewEquipment(wep, id)` → `NewEquipment(demoInfoProvider, entity, wep, id)`.
-- `common.NewGrenadeProjectile(id)` → `NewGrenadeProjectile(demoInfoProvider, entity, thrower, id)`.
-- `common.NewTeamState(team, members, demoInfoProvider)` → `NewTeamState(team, members, demoInfoProvider, opponent)`.
 - `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
 - `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
@@ -106,7 +101,6 @@ One line per breaking change, old → new.
 - `common.ConvertSteamIDTxtTo32(s)` → `common.ParseSteamID32(s)`.
 - `SayText.EntIdx` → `SayText.PlayerIndex`.
 - `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
-- Custom demo-info providers passed to `common.NewPlayer`, `NewEquipment`, …: `FindPlayerByHandle` → `FindPlayerByControllerHandle`.
 - `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
 - `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
 - `common.EquipmentIndexMapping[i]` → `common.EquipmentTypeByItemIndex(i)`.
