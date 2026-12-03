@@ -336,7 +336,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 		got = append(got, e)
 	})
 
-	p.infernoExpired(inf)
+	p.stateBinder.infernoExpired(inf)
 
 	assert.Len(t, got, 1)
 	assert.Same(t, molotov2, got[0].Projectile.WeaponInstance())

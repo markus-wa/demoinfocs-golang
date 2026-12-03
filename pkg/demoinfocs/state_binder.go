@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"fmt"
+	"time"
 
 	dp "github.com/markus-wa/godispatch"
 
@@ -50,13 +51,20 @@ type stateBinder struct {
 	frameToBombExploded map[int]bool
 
 	nextUniqueID func() cs.UniqueID
+	currentTime  func() time.Duration
 
 	// hasUserCmdMessages reports whether a CSVCMsg_UserCommands message has been seen, see bindNewPlayerPawn.
 	hasUserCmdMessages func() bool
 
-	rawPlayers       map[int]*cs.PlayerInfo         // The Parser's 'raw' player info (userinfo string table) by slot
-	dirtyControllers map[int]*dirtyPlayerController // Player controllers whose identity / connection state changed in the current entity packet
-	provisionalNames map[*cs.Player]struct{}        // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
+	// the gameEventHandler's bookkeeping of thrown grenades, see GameState.thrownGrenades
+	addThrownGrenade    func(thrower *cs.Player, wep *cs.Equipment)
+	removeThrownGrenade func(wep *cs.Equipment)
+	deleteThrownGrenade func(thrower *cs.Player, wepType cs.EquipmentType)
+
+	rawPlayers            map[int]*cs.PlayerInfo         // The Parser's 'raw' player info (userinfo string table) by slot
+	dirtyControllers      map[int]*dirtyPlayerController // Player controllers whose identity / connection state changed in the current entity packet
+	provisionalNames      map[*cs.Player]struct{}        // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
+	equipmentTypePerModel map[uint64]cs.EquipmentType    // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
 }
 
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,

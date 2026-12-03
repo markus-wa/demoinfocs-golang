@@ -536,7 +536,7 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			p := newParser()
 
 			oldEntity := fakeWeaponEntity(serials.old, 1) // Desert Eagle
-			p.bindWeapon(oldEntity)
+			p.stateBinder.bindWeapon(oldEntity)
 			oldWeapon := p.gameState.weapons[testWeaponEntityID]
 
 			pl, setSlot0 := bindFakePawnWeapons(p)
@@ -548,7 +548,7 @@ func TestBindPlayerWeapons_WeaponAssignedBeforeReplacingEntityIsCreated(t *testi
 			stfake.Destroy(oldEntity)
 
 			newEntity := fakeWeaponEntity(serials.new, 61) // USP-S
-			p.bindWeapon(newEntity)
+			p.stateBinder.bindWeapon(newEntity)
 
 			require.Len(t, pl.Weapons(), 1)
 			wep := pl.Weapons()[0]
@@ -567,7 +567,7 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	p := newParser()
 
 	oldEntity := fakeWeaponEntity(1, 1) // Desert Eagle
-	p.bindWeapon(oldEntity)
+	p.stateBinder.bindWeapon(oldEntity)
 
 	pl, setSlot0 := bindFakePawnWeapons(p)
 	setSlot0(weaponHandle(1))
@@ -576,7 +576,7 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	stfake.Destroy(oldEntity)
 
 	newEntity := fakeWeaponEntity(2, 61) // USP-S
-	p.bindWeapon(newEntity)
+	p.stateBinder.bindWeapon(newEntity)
 	newWeapon := p.gameState.weapons[testWeaponEntityID]
 
 	// 2. the inventory is re-read while the slot still has the previous serial

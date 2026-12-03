@@ -309,12 +309,12 @@ func (geh gameEventHandler) clearGrenadeProjectiles() {
 	// is linked to it (see linkInfernoProjectile).
 	projectiles := valuesSortedByKey(geh.gameState().grenadeProjectiles)
 	for _, proj := range projectiles {
-		geh.parser.nadeProjectileDestroyed(proj)
+		geh.parser.stateBinder.nadeProjectileDestroyed(proj)
 	}
 
 	infernos := valuesSortedByKey(geh.gameState().infernos)
 	for _, inf := range infernos {
-		geh.parser.infernoExpired(inf)
+		geh.parser.stateBinder.infernoExpired(inf)
 	}
 
 	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
@@ -1157,7 +1157,7 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 //
 // For most grenades the event's entity-ID is the one of the (still live) projectile.
 // For fire grenades it's the one of the inferno, which is mapped to the projectile it was spawned from
-// (see parser.linkInfernoProjectile).
+// (see stateBinder.linkInfernoProjectile).
 func (geh gameEventHandler) grenadeEventProjectile(entityID int, nadeType cs.EquipmentType) *cs.GrenadeProjectile {
 	var proj *cs.GrenadeProjectile
 
