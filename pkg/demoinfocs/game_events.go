@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"time"
 
@@ -110,7 +109,7 @@ func (geh gameEventHandler) playerByUserID(userID int) *cs.Player {
 		return player
 	}
 
-	rawInfo := geh.parser.rawPlayers[userID]
+	rawInfo := geh.parser.stateBinder.rawPlayers[userID]
 	if rawInfo == nil {
 		return nil
 	}
@@ -676,7 +675,7 @@ func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1Legacy
 	})
 
 	geh.parser.delayedEventHandlers = append(geh.parser.delayedEventHandlers, func() {
-		geh.removeThrownGrenade(event.Grenade)
+		geh.gameState().removeThrownGrenade(event.Grenade)
 	})
 }
 
@@ -692,7 +691,7 @@ func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1
 		GrenadeEventBase: event,
 	})
 
-	geh.removeThrownGrenade(event.Grenade)
+	geh.gameState().removeThrownGrenade(event.Grenade)
 }
 
 func (geh gameEventHandler) infernoStartBurn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
@@ -1140,7 +1139,7 @@ func (geh gameEventHandler) nadeEvent(data map[string]*msg.CMsgSource1LegacyGame
 	if projectile != nil && projectile.WeaponInstance() != nil {
 		grenade = projectile.WeaponInstance()
 	} else {
-		grenade = geh.getThrownGrenade(thrower, nadeType)
+		grenade = geh.gameState().getThrownGrenade(thrower, nadeType)
 	}
 
 	return events.GrenadeEventBase{
@@ -1197,94 +1196,6 @@ func isSameGrenadeType(a, b cs.EquipmentType) bool {
 	return a == b || fireGrenadeAlternative(a) == b
 }
 
-func (geh gameEventHandler) addThrownGrenade(p *cs.Player, wep *cs.Equipment) {
-	if p == nil {
-		// can happen for "unknown" players (see #162)
-		return
-	}
-
-	gameState := geh.gameState()
-
-	if gameState.thrownGrenades[p] == nil {
-		gameState.thrownGrenades[p] = make(map[cs.EquipmentType][]*cs.Equipment)
-	}
-
-	gameState.thrownGrenades[p][wep.Type()] = append(gameState.thrownGrenades[p][wep.Type()], wep)
-}
-
-func (geh gameEventHandler) getThrownGrenade(p *cs.Player, wepType cs.EquipmentType) *cs.Equipment {
-	if p == nil {
-		// can happen for incendiaries or "unknown" players (see #162)
-		return nil
-	}
-
-	// Use an iterative approach with a visited set to prevent infinite loops
-	// caused by circular bot-controller relationships in demo data (see #620).
-	visited := make(map[*cs.Player]bool)
-	current := p
-
-	for current != nil && !visited[current] {
-		visited[current] = true
-
-		playerGrenades := geh.gameState().thrownGrenades[current]
-		grenades := playerGrenades[wepType]
-
-		if len(grenades) == 0 {
-			// Molotovs/incendiaries may be reported as the opposite type in game-events. (i.e. incendiary reported as molotov and vice versa)
-			if alternative := fireGrenadeAlternative(wepType); alternative != cs.EqUnknown {
-				grenades = playerGrenades[alternative]
-			}
-		}
-
-		// The most recently thrown one. Grenades that already detonated may still be in the list for a while
-		// (e.g. an HE projectile entity lingers after the explosion), so the oldest one is often not the right one.
-		if len(grenades) > 0 {
-			return grenades[len(grenades)-1]
-		}
-
-		// The player might be controlling a bot, in such case the thrown grenade is stored in the bot's state.
-		bot := current.ControlledBot()
-		if bot == nil || bot.SteamID64() == current.SteamID64() {
-			break
-		}
-
-		current = bot
-	}
-
-	return nil
-}
-
-// deleteThrownGrenade deletes the grenade getThrownGrenade() returns for the player and grenade type.
-// Use removeThrownGrenade() instead if the grenade is known.
-func (geh gameEventHandler) deleteThrownGrenade(p *cs.Player, wepType cs.EquipmentType) {
-	geh.removeThrownGrenade(geh.getThrownGrenade(p, wepType))
-}
-
-// removeThrownGrenade removes the given grenade from the thrown grenades.
-// It's looked up across all players, as the player it was stored for (the projectile's thrower when it was
-// thrown, or a bot they controlled) isn't necessarily the one an event reports.
-func (geh gameEventHandler) removeThrownGrenade(wep *cs.Equipment) {
-	if wep == nil {
-		return
-	}
-
-	for _, playerGrenades := range geh.gameState().thrownGrenades {
-		grenades := playerGrenades[wep.Type()]
-
-		i := slices.Index(grenades, wep)
-		if i < 0 {
-			continue
-		}
-
-		playerGrenades[wep.Type()] = slices.Delete(grenades, i, i+1)
-		if len(playerGrenades[wep.Type()]) == 0 {
-			delete(playerGrenades, wep.Type())
-		}
-
-		return
-	}
-}
-
 func (geh gameEventHandler) attackerWeaponType(wepType cs.EquipmentType, victimUserID int32) cs.EquipmentType {
 	// if the player took falldamage in this frame we set the weapon type to world damage
 	if wepType == cs.EqUnknown && geh.userIDToFallDamageFrame[victimUserID] == geh.parser.CurrentFrame() {
@@ -1304,7 +1215,7 @@ func (geh gameEventHandler) attackerWeaponType(wepType cs.EquipmentType, victimU
 func (geh gameEventHandler) getEquipmentInstance(player *cs.Player, wepType cs.EquipmentType, rawName string) *cs.Equipment {
 	isGrenade := wepType.Class() == cs.EqClassGrenade
 	if isGrenade {
-		return geh.getThrownGrenade(player, wepType)
+		return geh.gameState().getThrownGrenade(player, wepType)
 	}
 
 	return geh.gameState().getPlayerWeapon(player, wepType, rawName, geh.parser.nextUniqueID())

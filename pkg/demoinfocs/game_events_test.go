@@ -120,7 +120,7 @@ func TestAddThrownGrenade_NilPlayer(t *testing.T) {
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
-	p.gameEventHandler.addThrownGrenade(nil, he)
+	p.gameState.addThrownGrenade(nil, he)
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 }
@@ -132,7 +132,7 @@ func TestAddThrownGrenade(t *testing.T) {
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
-	p.gameEventHandler.addThrownGrenade(pl, he)
+	p.gameState.addThrownGrenade(pl, he)
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades)
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
@@ -143,7 +143,7 @@ func TestGetThrownGrenade_NilPlayer(t *testing.T) {
 	p := NewParser(rand.Reader)
 	he := cstest.Equipment(cs.EqHE)
 
-	wep := p.gameEventHandler.getThrownGrenade(nil, he.Type())
+	wep := p.gameState.getThrownGrenade(nil, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -154,7 +154,7 @@ func TestGetThrownGrenade_NotFound(t *testing.T) {
 
 	he := cstest.Equipment(cs.EqSmoke)
 
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
+	wep := p.gameState.getThrownGrenade(pl, he.Type())
 
 	assert.Nil(t, wep)
 }
@@ -164,8 +164,8 @@ func TestGetThrownGrenade_Found(t *testing.T) {
 	pl := &cs.Player{}
 	he := cstest.Equipment(cs.EqHE)
 
-	p.gameEventHandler.addThrownGrenade(pl, he)
-	wep := p.gameEventHandler.getThrownGrenade(pl, he.Type())
+	p.gameState.addThrownGrenade(pl, he)
+	wep := p.gameState.getThrownGrenade(pl, he.Type())
 
 	assert.Equal(t, wep.Type(), he.Type())
 	assert.Equal(t, wep, he)
@@ -196,17 +196,17 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	he := cstest.Equipment(cs.EqHE)
 
 	// Should not panic or infinite loop - returns nil since no grenade was added
-	wep := p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
+	wep := p.gameState.getThrownGrenade(playerA, smoke.Type())
 	assert.Nil(t, wep)
 
 	// Should find a grenade stored for playerB when searching via playerA
-	p.gameEventHandler.addThrownGrenade(playerB, smoke)
-	wep = p.gameEventHandler.getThrownGrenade(playerA, smoke.Type())
+	p.gameState.addThrownGrenade(playerB, smoke)
+	wep = p.gameState.getThrownGrenade(playerA, smoke.Type())
 	assert.Equal(t, smoke, wep)
 
 	// Should also find a grenade stored for playerA when searching via playerB (different grenade type)
-	p.gameEventHandler.addThrownGrenade(playerA, he)
-	wep = p.gameEventHandler.getThrownGrenade(playerB, he.Type())
+	p.gameState.addThrownGrenade(playerA, he)
+	wep = p.gameState.getThrownGrenade(playerB, he.Type())
 	assert.Equal(t, he, wep)
 }
 
@@ -215,7 +215,7 @@ func TestDeleteThrownGrenade_NilPlayer(t *testing.T) {
 	he := cstest.Equipment(cs.EqHE)
 
 	// Do nothing, we just keep sure it doesn't crash
-	p.gameEventHandler.deleteThrownGrenade(nil, he.Type())
+	p.gameState.deleteThrownGrenade(nil, he.Type())
 }
 
 func TestDeleteThrownGrenade_NotFound(t *testing.T) {
@@ -225,11 +225,11 @@ func TestDeleteThrownGrenade_NotFound(t *testing.T) {
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
-	p.gameEventHandler.addThrownGrenade(pl, he)
+	p.gameState.addThrownGrenade(pl, he)
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
 
-	p.gameEventHandler.deleteThrownGrenade(pl, cs.EqSmoke)
+	p.gameState.deleteThrownGrenade(pl, cs.EqSmoke)
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
 }
@@ -241,11 +241,11 @@ func TestDeleteThrownGrenade_Found(t *testing.T) {
 
 	assert.Empty(t, p.gameState.thrownGrenades)
 
-	p.gameEventHandler.addThrownGrenade(pl, he)
+	p.gameState.addThrownGrenade(pl, he)
 
 	assert.NotEmpty(t, p.gameState.thrownGrenades[pl])
 
-	p.gameEventHandler.deleteThrownGrenade(pl, he.Type())
+	p.gameState.deleteThrownGrenade(pl, he.Type())
 
 	assert.Empty(t, p.gameState.thrownGrenades[pl])
 }
@@ -258,14 +258,14 @@ func TestThrownGrenade_MostRecentFirst(t *testing.T) {
 	he1 := cstest.Equipment(cs.EqHE)
 	he2 := cstest.Equipment(cs.EqHE)
 
-	p.gameEventHandler.addThrownGrenade(pl, he1)
-	p.gameEventHandler.addThrownGrenade(pl, he2)
+	p.gameState.addThrownGrenade(pl, he1)
+	p.gameState.addThrownGrenade(pl, he2)
 
-	assert.Same(t, he2, p.gameEventHandler.getThrownGrenade(pl, cs.EqHE))
+	assert.Same(t, he2, p.gameState.getThrownGrenade(pl, cs.EqHE))
 
-	p.gameEventHandler.deleteThrownGrenade(pl, cs.EqHE)
+	p.gameState.deleteThrownGrenade(pl, cs.EqHE)
 
-	assert.Same(t, he1, p.gameEventHandler.getThrownGrenade(pl, cs.EqHE))
+	assert.Same(t, he1, p.gameState.getThrownGrenade(pl, cs.EqHE))
 }
 
 // A known grenade is removed exactly, regardless of its position in the list.
@@ -276,21 +276,21 @@ func TestRemoveThrownGrenade(t *testing.T) {
 	smoke2 := cstest.Equipment(cs.EqSmoke)
 	he := cstest.Equipment(cs.EqHE)
 
-	p.gameEventHandler.addThrownGrenade(pl, smoke1)
-	p.gameEventHandler.addThrownGrenade(pl, smoke2)
-	p.gameEventHandler.addThrownGrenade(pl, he)
+	p.gameState.addThrownGrenade(pl, smoke1)
+	p.gameState.addThrownGrenade(pl, smoke2)
+	p.gameState.addThrownGrenade(pl, he)
 
-	p.gameEventHandler.removeThrownGrenade(smoke2)
+	p.gameState.removeThrownGrenade(smoke2)
 
 	assert.Equal(t, []*cs.Equipment{smoke1}, p.gameState.thrownGrenades[pl][cs.EqSmoke])
 	assert.Equal(t, []*cs.Equipment{he}, p.gameState.thrownGrenades[pl][cs.EqHE])
 
 	// not thrown (anymore) - no-op
-	p.gameEventHandler.removeThrownGrenade(smoke2)
-	p.gameEventHandler.removeThrownGrenade(nil)
+	p.gameState.removeThrownGrenade(smoke2)
+	p.gameState.removeThrownGrenade(nil)
 
-	p.gameEventHandler.removeThrownGrenade(smoke1)
-	p.gameEventHandler.removeThrownGrenade(he)
+	p.gameState.removeThrownGrenade(smoke1)
+	p.gameState.removeThrownGrenade(he)
 
 	assert.Empty(t, p.gameState.thrownGrenades[pl])
 }
@@ -304,10 +304,10 @@ func TestRemoveThrownGrenade_StoredForOtherPlayer(t *testing.T) {
 	smokeOther := cstest.Equipment(cs.EqSmoke)
 	smoke := cstest.Equipment(cs.EqSmoke)
 
-	p.gameEventHandler.addThrownGrenade(other, smokeOther)
-	p.gameEventHandler.addThrownGrenade(thrower, smoke)
+	p.gameState.addThrownGrenade(other, smokeOther)
+	p.gameState.addThrownGrenade(thrower, smoke)
 
-	p.gameEventHandler.removeThrownGrenade(smoke)
+	p.gameState.removeThrownGrenade(smoke)
 
 	assert.Empty(t, p.gameState.thrownGrenades[thrower])
 	assert.Equal(t, []*cs.Equipment{smokeOther}, p.gameState.thrownGrenades[other][cs.EqSmoke])
@@ -320,8 +320,8 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 	molotov1 := cstest.Equipment(cs.EqMolotov)
 	molotov2 := cstest.Equipment(cs.EqMolotov)
 
-	p.gameEventHandler.addThrownGrenade(pl, molotov1)
-	p.gameEventHandler.addThrownGrenade(pl, molotov2)
+	p.gameState.addThrownGrenade(pl, molotov1)
+	p.gameState.addThrownGrenade(pl, molotov2)
 
 	const infernoID = 77
 
@@ -437,11 +437,11 @@ func TestDeleteThrownGrenade_ControlledBot(t *testing.T) {
 	csPlayer(bot).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
 
 	smoke := cstest.Equipment(cs.EqSmoke)
-	p.gameEventHandler.addThrownGrenade(bot, smoke)
+	p.gameState.addThrownGrenade(bot, smoke)
 
-	assert.Same(t, smoke, p.gameEventHandler.getThrownGrenade(human, cs.EqSmoke))
+	assert.Same(t, smoke, p.gameState.getThrownGrenade(human, cs.EqSmoke))
 
-	p.gameEventHandler.deleteThrownGrenade(human, cs.EqSmoke)
+	p.gameState.deleteThrownGrenade(human, cs.EqSmoke)
 
 	assert.Empty(t, p.gameState.thrownGrenades[bot])
 }
@@ -452,8 +452,8 @@ func TestDeleteThrownGrenade_MolotovReportedAsIncendiary(t *testing.T) {
 	pl := &cs.Player{}
 	molotov := cstest.Equipment(cs.EqMolotov)
 
-	p.gameEventHandler.addThrownGrenade(pl, molotov)
-	p.gameEventHandler.deleteThrownGrenade(pl, cs.EqIncendiary)
+	p.gameState.addThrownGrenade(pl, molotov)
+	p.gameState.deleteThrownGrenade(pl, cs.EqIncendiary)
 
 	assert.Empty(t, p.gameState.thrownGrenades[pl])
 }
@@ -481,7 +481,7 @@ func TestGetEquipmentInstance_Grenade_Thrown(t *testing.T) {
 	pl := &cs.Player{}
 	he := cstest.Equipment(cs.EqHE)
 
-	p.gameEventHandler.addThrownGrenade(pl, he)
+	p.gameState.addThrownGrenade(pl, he)
 	wep := p.gameEventHandler.getEquipmentInstance(pl, he.Type(), "")
 
 	assert.Equal(t, he, wep)
@@ -845,7 +845,7 @@ func TestPlayerConnect_UnparseableNetworkIDWarns(t *testing.T) {
 	assert.False(t, p.aborted())
 	assert.Len(t, warns, 1)
 	assert.Error(t, warns[0].Err)
-	assert.Equal(t, uint64(0), p.rawPlayers[3].XUID)
+	assert.Equal(t, uint64(0), p.stateBinder.rawPlayers[3].XUID)
 }
 
 // CS2's bomb_dropped game-event has the C4's entity-ID in entindex.

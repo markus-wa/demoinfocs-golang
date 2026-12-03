@@ -25,9 +25,9 @@ type rulesOptions struct {
 	disableMimic  bool
 }
 
-// binderHarness exercises stateBinder families without a Parser: a bare GameState, a real dispatcher
-// and a fake send-tables parser that knows only the given server-classes. It captures everything the
-// families dispatch or hand back to the Parser.
+// binderHarness exercises stateBinder families without running a Parser: a bare GameState, a real
+// dispatcher and a fake send-tables parser that knows only the given server-classes. It captures
+// everything the families dispatch or hand back to the Parser.
 type binderHarness struct {
 	gameState *GameState
 	stParser  stfake.Parser
@@ -41,8 +41,8 @@ type binderHarness struct {
 }
 
 func newBinderHarness(classes ...string) *binderHarness {
-	// The binder never sees this bare Parser: it only backs the GameState's demoInfoProvider, through which
-	// players look up their pawns, and tracks the created entities like a parse does.
+	// A bare Parser that never parses: it backs the GameState's demoInfoProvider (see the shortcut on
+	// stateBinder), through which players look up their pawns, and tracks created entities like a parse does.
 	p := new(Parser)
 	p.gameState = newGameState(demoInfoProvider{parser: p})
 
@@ -57,13 +57,12 @@ func newBinderHarness(classes ...string) *binderHarness {
 
 	var lastID cs.UniqueID
 
-	geh := gameEventHandler{parser: p} // its thrown-grenade bookkeeping only needs the game state
-
 	h.binder = stateBinder{
 		gameState:               h.gameState,
 		eventDispatcher:         dispatcher,
-		demoInfoProvider:        p.gameState.demoInfo,
 		serverClasses:           h.stParser.ServerClasses,
+		bombsiteA:               bombsite{index: -1},
+		bombsiteB:               bombsite{index: -1},
 		triggers:                make(map[int]*boundingBoxInformation),
 		clearGrenadeProjectiles: func() { h.clearedGrenadeProjectiles++ },
 		setError:                func(err error) { h.errs = append(h.errs, err) },
@@ -77,9 +76,6 @@ func newBinderHarness(classes ...string) *binderHarness {
 		},
 		hasUserCmdMessages:    func() bool { return false },
 		currentTime:           func() time.Duration { return time.Duration(h.frame) * time.Second },
-		addThrownGrenade:      geh.addThrownGrenade,
-		removeThrownGrenade:   geh.removeThrownGrenade,
-		deleteThrownGrenade:   geh.deleteThrownGrenade,
 		rawPlayers:            make(map[int]*cs.PlayerInfo),
 		dirtyControllers:      make(map[int]*dirtyPlayerController),
 		provisionalNames:      make(map[*cs.Player]struct{}),

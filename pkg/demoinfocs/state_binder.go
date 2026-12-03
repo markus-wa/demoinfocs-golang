@@ -13,14 +13,17 @@ import (
 )
 
 // stateBinder binds the game state to the demo's entities, using only the collaborators below, so a
-// family can be tested on a bare GameState and synthetic entities without a Parser.
+// family can be tested on a bare GameState and synthetic entities without running a Parser.
+//
+// shortcut: the GameState's demoInfoProvider still wraps a *Parser (the cs types look players and
+// properties up through it), so tests back it with a bare one; make it an interface if a binder test
+// needs to control those lookups.
 //
 // Its families (see GLOSSARY.md) are method groups on this one type: they share these fields and
 // reach into each other while binding.
 type stateBinder struct {
-	gameState        *GameState
-	eventDispatcher  *dp.Dispatcher
-	demoInfoProvider demoInfoProvider
+	gameState       *GameState
+	eventDispatcher *dp.Dispatcher
 
 	// serverClasses is read when a family binds rather than snapshotted up front: the send-tables
 	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.
@@ -56,12 +59,7 @@ type stateBinder struct {
 	// hasUserCmdMessages reports whether a CSVCMsg_UserCommands message has been seen, see bindNewPlayerPawn.
 	hasUserCmdMessages func() bool
 
-	// the gameEventHandler's bookkeeping of thrown grenades, see GameState.thrownGrenades
-	addThrownGrenade    func(thrower *cs.Player, wep *cs.Equipment)
-	removeThrownGrenade func(wep *cs.Equipment)
-	deleteThrownGrenade func(thrower *cs.Player, wepType cs.EquipmentType)
-
-	rawPlayers            map[int]*cs.PlayerInfo         // The Parser's 'raw' player info (userinfo string table) by slot
+	rawPlayers            map[int]*cs.PlayerInfo         // 'Raw' player info from the userinfo string table, by slot
 	dirtyControllers      map[int]*dirtyPlayerController // Player controllers whose identity / connection state changed in the current entity packet
 	provisionalNames      map[*cs.Player]struct{}        // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
 	equipmentTypePerModel map[uint64]cs.EquipmentType    // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.

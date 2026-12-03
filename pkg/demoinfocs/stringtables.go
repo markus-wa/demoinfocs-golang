@@ -48,7 +48,7 @@ func (p *Parser) updatePlayerFromRawIfExists(index int) {
 // dispatches PlayerInfo - only if the info actually changed, as the GOTV proxy & periodic
 // CDemoStringTables dumps re-send identical info.
 func (p *Parser) setRawPlayer(index int, player cs.PlayerInfo) {
-	existing := p.rawPlayers[index]
+	existing := p.stateBinder.rawPlayers[index]
 
 	if player.UserID == math.MaxUint16 && existing != nil {
 		player.UserID = existing.UserID
@@ -58,7 +58,7 @@ func (p *Parser) setRawPlayer(index int, player cs.PlayerInfo) {
 		return
 	}
 
-	p.rawPlayers[index] = &player
+	p.stateBinder.rawPlayers[index] = &player
 
 	p.updatePlayerFromRawIfExists(index)
 

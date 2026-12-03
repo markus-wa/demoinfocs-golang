@@ -572,7 +572,7 @@ func (b *stateBinder) rawPlayerForController(controllerEntity *st.Entity, isBot 
 }
 
 func (b *stateBinder) newPlayerFromController(steamID uint64, name string, provisional bool) *cs.Player {
-	player := csNewPlayer(b.demoInfoProvider)
+	player := csNewPlayer(b.gameState.demoInfo)
 	state := csPlayer(player)
 	state.SteamID64 = steamID
 	state.Name = name
@@ -945,7 +945,7 @@ func (b *stateBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fun
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = csNewEquipment(b.demoInfoProvider, nil, cs.EqUnknown, b.nextUniqueID())
+			wep = csNewEquipment(b.gameState.demoInfo, nil, cs.EqUnknown, b.nextUniqueID())
 			b.gameState.weapons[entityID] = wep
 		}
 
@@ -1005,7 +1005,7 @@ func (b *stateBinder) bindWeapons() {
 	stOnEntityCreated(b.serverClasses().FindByName("CInferno"), b.bindNewInferno)
 }
 
-// bindGrenadeProjectiles keeps track of the location of live grenades (parser.gameState.grenadeProjectiles), actively thrown by players.
+// bindGrenadeProjectiles keeps track of the location of live grenades (gameState.grenadeProjectiles), actively thrown by players.
 // It does NOT track the location of grenades lying on the ground, i.e. that were dropped by dead players.
 // equipmentTypeFromProjectileClass resolves a grenade type from the projectile entity's server
 // class. Used as a fallback when the model hash isn't yet in equipmentTypePerModel.
@@ -1037,10 +1037,10 @@ func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 	var thrower *cs.Player
 
 	if ownerEntVal := entity.MustPropertyValue("m_hOwnerEntity"); ownerEntVal.Any != nil {
-		thrower = b.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
+		thrower = b.gameState.demoInfo.FindPlayerByPawnHandle(ownerEntVal.Handle())
 	}
 
-	proj := csNewGrenadeProjectile(b.demoInfoProvider, entity, thrower, id)
+	proj := csNewGrenadeProjectile(b.gameState.demoInfo, entity, thrower, id)
 	b.gameState.grenadeProjectiles[entityID] = proj
 
 	addTrajectoryEntry := func() {
@@ -1089,7 +1089,7 @@ func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 			}
 		}
 
-		// copy the weapon so it doesn't get overwritten by a new entity in parser.weapons
+		// copy the weapon so it doesn't get overwritten by a new entity in gameState.weapons
 		wepCopy := *b.thrownGrenadeWeapon(proj.Thrower(), throwerPawnID(entity), wep)
 		wepState := csEquipment(&wepCopy)
 		wepState.OriginalString = ""
@@ -1098,7 +1098,7 @@ func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
-		b.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
+		b.gameState.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
 
 		if proj.WeaponInstance().Type() == cs.EqFlash {
 			b.gameState.flyingFlashbangs = append(b.gameState.flyingFlashbangs, &flyingFlashbang{
@@ -1158,7 +1158,7 @@ func (b *stateBinder) bindGrenadeProjectiles(entity *st.Entity) {
 			return
 		}
 
-		if thrower := b.demoInfoProvider.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
+		if thrower := b.gameState.demoInfo.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
 			csGrenadeProjectile(proj).Thrower = thrower
 		}
 	})
@@ -1255,7 +1255,7 @@ func (b *stateBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 	isDecoy := wepType == cs.EqDecoy
 
 	if replaced || (!isInferno && !isSmoke && !isDecoy) {
-		b.removeThrownGrenade(proj.WeaponInstance())
+		b.gameState.removeThrownGrenade(proj.WeaponInstance())
 	}
 
 	if isInferno && !replaced {
@@ -1353,7 +1353,7 @@ func (b *stateBinder) bindWeapon(entity *st.Entity) {
 		state := csEquipment(equipment)
 		state.Entity, state.Type = entity, int(wepType)
 	} else {
-		equipment = csNewEquipment(b.demoInfoProvider, entity, wepType, b.nextUniqueID())
+		equipment = csNewEquipment(b.gameState.demoInfo, entity, wepType, b.nextUniqueID())
 		b.gameState.weapons[entityID] = equipment
 	}
 
@@ -1517,7 +1517,7 @@ func (b *stateBinder) bindNewInferno(entity *st.Entity) {
 
 	thrower := b.gameState.Participants().FindByPawnHandle(throwerHandle)
 
-	inf := csNewInferno(b.demoInfoProvider, entity, thrower, b.nextUniqueID())
+	inf := csNewInferno(b.gameState.demoInfo, entity, thrower, b.nextUniqueID())
 	b.gameState.infernos[entity.ID()] = inf
 
 	b.linkInfernoProjectile(pendingInfernoLink{
@@ -1561,16 +1561,16 @@ func (b *stateBinder) infernoExpired(inf *cs.Inferno) {
 	delete(b.gameState.infernoProjectiles, inf.Entity().ID())
 
 	if proj != nil && proj.WeaponInstance() != nil {
-		b.removeThrownGrenade(proj.WeaponInstance())
+		b.gameState.removeThrownGrenade(proj.WeaponInstance())
 	} else {
-		b.deleteThrownGrenade(inf.Thrower(), cs.EqIncendiary)
+		b.gameState.deleteThrownGrenade(inf.Thrower(), cs.EqIncendiary)
 	}
 }
 
 func (b *stateBinder) bindHostages() {
 	stOnEntityCreated(b.serverClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
-		b.gameState.hostages[entityID] = csNewHostage(b.demoInfoProvider, entity)
+		b.gameState.hostages[entityID] = csNewHostage(b.gameState.demoInfo, entity)
 
 		stOnDestroy(entity, func() {
 			delete(b.gameState.hostages, entityID)

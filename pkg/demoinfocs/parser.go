@@ -113,7 +113,6 @@ type Parser struct {
 
 	// Additional fields, mainly caching & tracking things
 
-	rawPlayers           map[int]*cs.PlayerInfo                                   // Maps entity IDs to 'raw' player info
 	gameEventDescs       map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
 	stringTables         []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
 	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
@@ -467,7 +466,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.config = cfg
 	p.demostream = demostream
 
-	p.rawPlayers = make(map[int]*cs.PlayerInfo)
 	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
@@ -522,7 +520,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.stateBinder = stateBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
-		demoInfoProvider:              p.demoInfoProvider,
 		serverClasses:                 p.ServerClasses,
 		bombsiteA:                     bombsite{index: -1},
 		bombsiteB:                     bombsite{index: -1},
@@ -536,10 +533,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		nextUniqueID:                  p.nextUniqueID,
 		currentTime:                   p.CurrentTime,
 		hasUserCmdMessages:            func() bool { return p.hasUserCmdMessages },
-		addThrownGrenade:              p.gameEventHandler.addThrownGrenade,
-		removeThrownGrenade:           p.gameEventHandler.removeThrownGrenade,
-		deleteThrownGrenade:           p.gameEventHandler.deleteThrownGrenade,
-		rawPlayers:                    p.rawPlayers,
+		rawPlayers:                    make(map[int]*cs.PlayerInfo),
 		dirtyControllers:              make(map[int]*dirtyPlayerController),
 		provisionalNames:              make(map[*cs.Player]struct{}),
 		equipmentTypePerModel:         make(map[uint64]cs.EquipmentType),
