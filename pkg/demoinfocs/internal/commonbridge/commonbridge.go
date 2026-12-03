@@ -1,9 +1,10 @@
-// Package commonbridge gives package demoinfocs write access to the parser state that package common keeps in
-// unexported fields, e.g. of a Player, and read access to unexported lookups, e.g. a Player's active weapon ID.
+// Package commonbridge gives package demoinfocs (and common/commontest) the constructors of common types, write
+// access to the parser state that package common keeps in unexported fields, e.g. of a Player, and read access to
+// unexported lookups, e.g. a Player's active weapon ID.
 // It also holds PawnWeaponIDs(), the pawn read both packages share.
 //
-// Package common sets the hooks in its init(). They take any because package common imports this package,
-// so this package can't import it back.
+// Package common sets the hooks in its init(). They take and return any because package common imports this
+// package, so this package can't import it back. A demoInfo argument is the common.demoInfoProvider, it may be nil.
 package commonbridge
 
 import (
@@ -15,6 +16,28 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
+
+// NewPlayer returns a new *common.Player.
+var NewPlayer func(demoInfo any) any
+
+// NewEquipment returns a new *common.Equipment of the entity (nil for equipment that only exists in game events),
+// with typ, the common.EquipmentType, and id, the common.UniqueID.
+var NewEquipment func(demoInfo any, entity *st.Entity, typ int, id uint64) any
+
+// NewGrenadeProjectile returns a new *common.GrenadeProjectile of the entity, with thrower, the *common.Player
+// known when it's created (may be nil), and id, the common.UniqueID.
+var NewGrenadeProjectile func(demoInfo any, entity *st.Entity, thrower any, id uint64) any
+
+// NewInferno returns a new *common.Inferno of the entity, with thrower, the *common.Player (may be nil),
+// and id, the common.UniqueID.
+var NewInferno func(demoInfo any, entity *st.Entity, thrower any, id uint64) any
+
+// NewHostage returns a new *common.Hostage of the entity.
+var NewHostage func(demoInfo any, entity *st.Entity) any
+
+// InitTeamStates initializes t and ct, *common.TeamState, as each other's opponents, with members, the
+// func(common.Team) []*common.Player that returns a team's members (may be nil).
+var InitTeamStates func(t, ct, members, demoInfo any)
 
 // PlayerState is the parser state of a common.Player, for what no entity prop carries (reliably).
 type PlayerState struct {

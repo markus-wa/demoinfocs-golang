@@ -18,7 +18,7 @@ func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as fun
 
 	value, ok := entity.PropertyValue(propName)
 	if !ok {
-		if dip != nil { // e.g. NewPlayer(nil)
+		if dip != nil { // e.g. new(Player)
 			dip.PropertyMissing(entity, propName)
 		}
 

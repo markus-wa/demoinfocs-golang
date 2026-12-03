@@ -537,14 +537,12 @@ func (e *Equipment) Silenced() bool {
 	return prop.Value().Bool()
 }
 
-// NewEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)
+// newEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)
 // and sets the UniqueID.
 //
 // The id must come from the creating Parser's unique-id source so that it is unique within that
 // parse and reproducible across parses of the same demo.
-//
-// For tests and mocks; parser wiring is internal and not covered by API stability guarantees.
-func NewEquipment(demoInfoProvider demoInfoProvider, entity *st.Entity, wep EquipmentType, id UniqueID) *Equipment {
+func newEquipment(demoInfoProvider demoInfoProvider, entity *st.Entity, wep EquipmentType, id UniqueID) *Equipment {
 	return &Equipment{
 		state:            commonbridge.EquipmentState{Entity: entity, Type: int(wep)},
 		demoInfoProvider: demoInfoProvider,

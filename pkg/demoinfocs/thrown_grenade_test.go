@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
@@ -86,7 +87,7 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 
 // newTestPlayer returns a player with a controller entity that has the given pawn, registered by user ID.
 func newTestPlayer(p *Parser, controllerID, pawnID, userID int) *common.Player {
-	pl := common.NewPlayer(p.demoInfoProvider)
+	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	commonbridge.Player(pl).Entity = stfake.NewEntity(controllerID,
 		stfake.P("m_hPawn", uint64(pawnID)),
 		stfake.P("m_hPlayerPawn", uint64(pawnID)),
@@ -672,14 +673,14 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	)
 	p.gameState.entities[testThrowerPawnID] = pawn
 
-	pl := common.NewPlayer(p.demoInfoProvider)
+	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	commonbridge.Player(pl).Entity = stfake.NewEntity(testThrowerControllerID,
 		stfake.P("m_hPawn", uint64(testThrowerPawnID)),
 		stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)),
 	)
 
-	a := common.NewEquipment(nil, nil, common.EqFlash, 1)
-	b := common.NewEquipment(nil, nil, common.EqFlash, 2)
+	a := commontest.Equipment(common.EqFlash)
+	b := commontest.Equipment(common.EqFlash)
 	p.gameState.weapons[testFlashA], p.gameState.weapons[testFlashB] = a, b
 
 	assert.Same(t, a, p.gameState.getPlayerWeapon(pl, common.EqFlash, "", 0))

@@ -217,7 +217,7 @@ func createFakeC4(stParser *st.Parser, owner uint64) (func(owner uint64), *st.En
 func addFakeBombCarrier(p *Parser) *common.Player {
 	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
-	pl := common.NewPlayer(p.demoInfoProvider)
+	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	state := commonbridge.Player(pl)
 	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),

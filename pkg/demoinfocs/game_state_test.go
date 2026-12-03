@@ -215,7 +215,7 @@ func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
 
 func TestParticipants_Connected_SuppressNoEntity(t *testing.T) {
 	pl := newPlayer()
-	pl2 := common.NewPlayer(nil)
+	pl2 := new(common.Player)
 
 	ptcps := Participants{
 		playersByUserID: map[int]*common.Player{
@@ -332,7 +332,7 @@ func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *com
 	controller := stfake.NewEntity(entityID, append(props, stfake.P("m_iConnected", uint32(0)))...)
 	p.gameState.entities[entityID] = controller
 
-	pl := common.NewPlayer(p.demoInfoProvider)
+	pl := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
 	state := commonbridge.Player(pl)
 	state.Entity, state.EntityID = controller, entityID
 
@@ -341,7 +341,7 @@ func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *com
 
 // namedPlayer returns a player that has nothing but the given name.
 func namedPlayer(name string) *common.Player {
-	pl := common.NewPlayer(nil)
+	pl := new(common.Player)
 	commonbridge.Player(pl).Name = name
 
 	return pl
@@ -355,9 +355,9 @@ func newDisconnectedPlayer() *common.Player {
 }
 
 func TestGameState_Hostages(t *testing.T) {
-	hostageA := common.NewHostage(nil, stfake.NewEntity(1))
-	hostageB := common.NewHostage(nil, stfake.NewEntity(2))
-	hostageC := common.NewHostage(nil, stfake.NewEntity(3))
+	hostageA := commonbridge.NewHostage(nil, stfake.NewEntity(1)).(*common.Hostage)
+	hostageB := commonbridge.NewHostage(nil, stfake.NewEntity(2)).(*common.Hostage)
+	hostageC := commonbridge.NewHostage(nil, stfake.NewEntity(3)).(*common.Hostage)
 	hostages := map[int]*common.Hostage{7: hostageC, 0: hostageA, 3: hostageB}
 	gs := GameState{hostages: hostages}
 
