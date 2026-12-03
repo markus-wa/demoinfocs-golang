@@ -57,10 +57,12 @@ jobs:
       - name: Build
         run: scripts/build.sh
 
-      # an enum constant added without re-running stringer prints as e.g. WarnType(18)
+      # an enum constant added without re-running stringer prints as e.g. WarnType(18);
+      # add -N so a never-committed _string.go of a new directive shows up in the diff too
       - name: Check generated stringers
         run: |
           go generate -run stringer ./...
+          git add -N .
           git diff --exit-code
 
       - name: Lint Changed Code
