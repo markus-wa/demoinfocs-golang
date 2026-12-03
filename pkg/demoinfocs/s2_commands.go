@@ -11,7 +11,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -717,7 +716,7 @@ func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
 
 		newState := next.GetBase().GetButtonsPb().GetButtonstate1()
 		if player.ButtonsPressedState() != newState {
-			csbridge.Player(player).ButtonsPressedState = newState
+			csPlayer(player).ButtonsPressedState = newState
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       player,
 				ButtonsState: newState,

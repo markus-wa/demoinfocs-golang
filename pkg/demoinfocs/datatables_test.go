@@ -10,7 +10,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -217,8 +216,8 @@ func createFakeC4(stParser stfake.Parser, owner uint64) (func(owner uint64), *st
 func addFakeBombCarrier(p *Parser) *cs.Player {
 	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	state := csbridge.Player(pl)
+	pl := csNewPlayer(p.demoInfoProvider)
+	state := csPlayer(pl)
 	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
@@ -403,7 +402,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
 		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
-		csbridge.Player(pl).Entity = stfake.NewEntity(testBombControllerID,
+		csPlayer(pl).Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
 		)

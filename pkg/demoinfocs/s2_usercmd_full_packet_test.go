@@ -8,9 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -63,8 +61,8 @@ func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) u
 	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
 	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	csbridge.Player(pl).EntityID = userCmdTestSlot + 1
+	pl := csNewPlayer(p.demoInfoProvider)
+	csPlayer(pl).EntityID = userCmdTestSlot + 1
 	p.gameState.playersByEntityID[pl.EntityID()] = pl
 
 	var res userCmdParseResult

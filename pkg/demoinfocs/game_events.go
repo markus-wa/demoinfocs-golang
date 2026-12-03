@@ -14,7 +14,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -797,7 +796,7 @@ func (geh gameEventHandler) playerDisconnect(data map[string]*msg.CMsgSource1Leg
 			Player: pl,
 		})
 
-		csbridge.Player(pl).ConnectDispatched = false
+		csPlayer(pl).ConnectDispatched = false
 	}
 }
 
@@ -1326,15 +1325,15 @@ func (gs *GameState) getPlayerWeapon(player *cs.Player, wepType cs.EquipmentType
 		})
 		if wep != nil {
 			if rawName != "" {
-				csbridge.Equipment(wep).OriginalString = rawName
+				csEquipment(wep).OriginalString = rawName
 			}
 
 			return wep
 		}
 	}
 
-	wep := csbridge.NewEquipment(gs.demoInfo, nil, int(wepType), uint64(id)).(*cs.Equipment)
-	csbridge.Equipment(wep).OriginalString = rawName
+	wep := csNewEquipment(gs.demoInfo, nil, wepType, id)
+	csEquipment(wep).OriginalString = rawName
 
 	return wep
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -36,7 +35,7 @@ func (p *Parser) bindBomb() {
 	// Track bomb when it is dropped on the ground or being held by a player
 	scC4 := p.stParser.ServerClasses().FindByName("CC4")
 	stOnEntityCreated(scC4, func(bombEntity *st.Entity) {
-		csbridge.Bomb(bomb).C4 = bombEntity
+		csBomb(bomb).C4 = bombEntity
 
 		// the last carrier of this C4, so repeated owner updates with the same value don't dispatch BombPickup again.
 		// Per C4 rather than bomb.Carrier(): the next round's C4 is a new entity, and its first holder gets a BombPickup
@@ -151,9 +150,9 @@ func (p *Parser) bindBomb() {
 	// Track bomb when it has been planted
 	scPlantedC4 := p.stParser.ServerClasses().FindByName("CPlantedC4")
 	stOnEntityCreated(scPlantedC4, func(bombEntity *st.Entity) {
-		csbridge.Bomb(bomb).PlantedC4 = bombEntity
+		csBomb(bomb).PlantedC4 = bombEntity
 		// the planter's CC4 is only destroyed later in the same packet, nobody carries the planted bomb
-		csbridge.Bomb(bomb).C4 = nil
+		csBomb(bomb).C4 = nil
 
 		p.gameState.currentPlanter = nil
 
@@ -337,7 +336,7 @@ func (p *Parser) bindBomb() {
 // removeBombEntity unsets the destroyed CC4 or CPlantedC4 from the bomb, keeping its position for Bomb.Position().
 func (p *Parser) removeBombEntity(entity *st.Entity) {
 	bomb := &p.gameState.bomb
-	state := csbridge.Bomb(bomb)
+	state := csBomb(bomb)
 
 	if entity != state.C4 && entity != state.PlantedC4 {
 		return
@@ -374,7 +373,7 @@ func (p *Parser) bindTeamStates() {
 		}
 
 		if s != nil {
-			csbridge.SetTeamStateEntity(s, entity)
+			csSetTeamStateEntity(s, entity)
 
 			// Register updates
 			var (
@@ -513,7 +512,7 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 		p.setPlayerName(player, name, isBot, provisional)
 	}
 
-	state := csbridge.Player(player)
+	state := csPlayer(player)
 
 	if name != "" {
 		state.IsUnknown = false
@@ -573,8 +572,8 @@ func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool)
 }
 
 func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *cs.Player {
-	player := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	state := csbridge.Player(player)
+	player := csNewPlayer(p.demoInfoProvider)
+	state := csPlayer(player)
 	state.SteamID64 = steamID
 	state.Name = name
 
@@ -591,7 +590,7 @@ func (p *Parser) newPlayerFromController(steamID uint64, name string, provisiona
 func (p *Parser) takeOverInPlace(player *cs.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
 	for _, wep := range p.gameState.playerWeapons(player) {
-		csbridge.Equipment(wep).Owner = player
+		csEquipment(wep).Owner = player
 	}
 
 	p.gameState.updateLastKnownGrenadeWeapons(player)
@@ -621,7 +620,7 @@ func isSteamIDPlaceholderName(name string, steamID uint64) bool {
 // unbindReplacedPlayer detaches a player from a controller that was taken over in place by a different
 // person, so the stale *Player neither stays connected nor reads the new occupant's entity data.
 func (p *Parser) unbindReplacedPlayer(player *cs.Player) {
-	state := csbridge.Player(player)
+	state := csPlayer(player)
 	state.Entity = nil // EntityID is kept for reference
 
 	if !state.ConnectDispatched {
@@ -686,7 +685,7 @@ func (p *Parser) applyControllerConnectionState(pl *cs.Player, controllerEntity 
 
 	isDisconnection := state == 8
 	if isDisconnection {
-		csbridge.Player(pl).ConnectDispatched = false
+		csPlayer(pl).ConnectDispatched = false
 
 		p.gameEventHandler.dispatch(events.PlayerDisconnected{
 			Player: pl,
@@ -696,7 +695,7 @@ func (p *Parser) applyControllerConnectionState(pl *cs.Player, controllerEntity 
 	}
 
 	if state != 0 {
-		csbridge.Player(pl).ConnectDispatched = false
+		csPlayer(pl).ConnectDispatched = false
 
 		return
 	}
@@ -708,11 +707,11 @@ func (p *Parser) applyControllerConnectionState(pl *cs.Player, controllerEntity 
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
 func (p *Parser) connectPlayerIfConnected(player *cs.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || csbridge.Player(player).ConnectDispatched || state.Uint32() != 0 {
+	if !ok || csPlayer(player).ConnectDispatched || state.Uint32() != 0 {
 		return
 	}
 
-	csbridge.Player(player).ConnectDispatched = true
+	csPlayer(player).ConnectDispatched = true
 
 	if player.SteamID64() != 0 {
 		p.eventDispatcher.Dispatch(events.PlayerConnect{Player: player})
@@ -732,7 +731,7 @@ func (p *Parser) setPlayerName(player *cs.Player, name string, isBot, provisiona
 		delete(p.provisionalNames, player)
 	}
 
-	state := csbridge.Player(player)
+	state := csPlayer(player)
 
 	if name == "" || state.Name == name {
 		return
@@ -817,7 +816,7 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
-		csbridge.Player(pl).ConnectDispatched = false
+		csPlayer(pl).ConnectDispatched = false
 
 		if d := p.dirtyControllers[controllerEntity.ID()]; d != nil && d.entity == controllerEntity {
 			delete(p.dirtyControllers, controllerEntity.ID())
@@ -878,9 +877,9 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		}
 
 		if val.Float() == 0 {
-			csbridge.Player(pl).FlashTick = 0
+			csPlayer(pl).FlashTick = 0
 		} else {
-			csbridge.Player(pl).FlashTick = p.gameState.ingameTick
+			csPlayer(pl).FlashTick = p.gameState.ingameTick
 		}
 
 		if val.Float() > 0 && len(p.gameState.flyingFlashbangs) > 0 {
@@ -920,7 +919,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			}
 
 			state := val.Uint64()
-			csbridge.Player(pl).ButtonsPressedState = state
+			csPlayer(pl).ButtonsPressedState = state
 
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       pl,
@@ -946,7 +945,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = csbridge.NewEquipment(p.demoInfoProvider, nil, int(cs.EqUnknown), uint64(p.nextUniqueID())).(*cs.Equipment)
+			wep = csNewEquipment(p.demoInfoProvider, nil, cs.EqUnknown, p.nextUniqueID())
 			p.gameState.weapons[entityID] = wep
 		}
 
@@ -959,7 +958,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 				return
 			}
 
-			csbridge.Equipment(getWep(val)).Owner = currentPlayer()
+			csEquipment(getWep(val)).Owner = currentPlayer()
 
 			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
 			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
@@ -1041,11 +1040,11 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		thrower = p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
 	}
 
-	proj := csbridge.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, uint64(id)).(*cs.GrenadeProjectile)
+	proj := csNewGrenadeProjectile(p.demoInfoProvider, entity, thrower, id)
 	p.gameState.grenadeProjectiles[entityID] = proj
 
 	addTrajectoryEntry := func() {
-		state := csbridge.GrenadeProjectile(proj)
+		state := csGrenadeProjectile(proj)
 		trajectory, _ := state.Trajectory.([]cs.TrajectoryEntry)
 		trajectory = append(trajectory, cs.TrajectoryEntry{
 			Tick:     p.gameState.ingameTick,
@@ -1092,10 +1091,10 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 
 		// copy the weapon so it doesn't get overwritten by a new entity in parser.weapons
 		wepCopy := *p.thrownGrenadeWeapon(proj.Thrower(), throwerPawnID(entity), wep)
-		wepState := csbridge.Equipment(&wepCopy)
+		wepState := csEquipment(&wepCopy)
 		wepState.OriginalString = ""
 		wepState.Projectile = proj // its Owner() is the thrower
-		csbridge.GrenadeProjectile(proj).WeaponInstance = &wepCopy
+		csGrenadeProjectile(proj).WeaponInstance = &wepCopy
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
@@ -1160,7 +1159,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		}
 
 		if thrower := p.demoInfoProvider.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
-			csbridge.GrenadeProjectile(proj).Thrower = thrower
+			csGrenadeProjectile(proj).Thrower = thrower
 		}
 	})
 
@@ -1351,10 +1350,10 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 	equipment, exists := p.gameState.weapons[entityID]
 	if exists {
-		state := csbridge.Equipment(equipment)
+		state := csEquipment(equipment)
 		state.Entity, state.Type = entity, int(wepType)
 	} else {
-		equipment = csbridge.NewEquipment(p.demoInfoProvider, entity, int(wepType), uint64(p.nextUniqueID())).(*cs.Equipment)
+		equipment = csNewEquipment(p.demoInfoProvider, entity, wepType, p.nextUniqueID())
 		p.gameState.weapons[entityID] = equipment
 	}
 
@@ -1518,7 +1517,7 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 
 	thrower := p.gameState.Participants().FindByPawnHandle(throwerHandle)
 
-	inf := csbridge.NewInferno(p.demoInfoProvider, entity, thrower, uint64(p.nextUniqueID())).(*cs.Inferno)
+	inf := csNewInferno(p.demoInfoProvider, entity, thrower, p.nextUniqueID())
 	p.gameState.infernos[entity.ID()] = inf
 
 	p.linkInfernoProjectile(pendingInfernoLink{
@@ -1571,7 +1570,7 @@ func (p *Parser) infernoExpired(inf *cs.Inferno) {
 func (p *Parser) bindHostages() {
 	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
-		p.gameState.hostages[entityID] = csbridge.NewHostage(p.demoInfoProvider, entity).(*cs.Hostage)
+		p.gameState.hostages[entityID] = csNewHostage(p.demoInfoProvider, entity)
 
 		stOnDestroy(entity, func() {
 			delete(p.gameState.hostages, entityID)

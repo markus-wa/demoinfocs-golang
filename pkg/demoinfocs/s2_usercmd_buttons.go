@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -235,7 +234,7 @@ func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
 		}
 
 		if player.ButtonsPressedState() != buttons {
-			csbridge.Player(player).ButtonsPressedState = buttons
+			csPlayer(player).ButtonsPressedState = buttons
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       player,
 				ButtonsState: buttons,

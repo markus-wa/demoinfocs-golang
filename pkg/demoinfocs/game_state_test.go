@@ -8,7 +8,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 )
 
@@ -89,21 +88,21 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 	steamB := uint64(76561198199343350)
 
 	bot := newPlayerOnTeam(cs.TeamTerrorists)
-	csbridge.Player(bot).SteamID64 = 0
-	csbridge.Player(bot).UserID = 7
+	csPlayer(bot).SteamID64 = 0
+	csPlayer(bot).UserID = 7
 
 	playerWithHighSteamID := newPlayerOnTeam(cs.TeamTerrorists)
-	csbridge.Player(playerWithHighSteamID).SteamID64 = steamB
-	csbridge.Player(playerWithHighSteamID).UserID = 1
+	csPlayer(playerWithHighSteamID).SteamID64 = steamB
+	csPlayer(playerWithHighSteamID).UserID = 1
 
 	playerA := newPlayerOnTeam(cs.TeamTerrorists)
-	csbridge.Player(playerA).SteamID64 = steamA
-	csbridge.Player(playerA).UserID = 5
+	csPlayer(playerA).SteamID64 = steamA
+	csPlayer(playerA).UserID = 5
 
 	// Two bots (SteamID64 == 0) must be ordered by UserID.
 	bot2 := newPlayerOnTeam(cs.TeamTerrorists)
-	csbridge.Player(bot2).SteamID64 = 0
-	csbridge.Player(bot2).UserID = 3
+	csPlayer(bot2).SteamID64 = 0
+	csPlayer(bot2).UserID = 3
 
 	ptcps := Participants{
 		playersByUserID: map[int]*cs.Player{
@@ -332,8 +331,8 @@ func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *cs.
 	controller := stfake.NewEntity(entityID, append(props, stfake.P("m_iConnected", uint32(0)))...)
 	p.gameState.entities[entityID] = controller
 
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	state := csbridge.Player(pl)
+	pl := csNewPlayer(p.demoInfoProvider)
+	state := csPlayer(pl)
 	state.Entity, state.EntityID = controller, entityID
 
 	return pl
@@ -342,7 +341,7 @@ func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *cs.
 // namedPlayer returns a player that has nothing but the given name.
 func namedPlayer(name string) *cs.Player {
 	pl := new(cs.Player)
-	csbridge.Player(pl).Name = name
+	csPlayer(pl).Name = name
 
 	return pl
 }
@@ -355,9 +354,9 @@ func newDisconnectedPlayer() *cs.Player {
 }
 
 func TestGameState_Hostages(t *testing.T) {
-	hostageA := csbridge.NewHostage(nil, stfake.NewEntity(1)).(*cs.Hostage)
-	hostageB := csbridge.NewHostage(nil, stfake.NewEntity(2)).(*cs.Hostage)
-	hostageC := csbridge.NewHostage(nil, stfake.NewEntity(3)).(*cs.Hostage)
+	hostageA := csNewHostage(demoInfoProvider{}, stfake.NewEntity(1))
+	hostageB := csNewHostage(demoInfoProvider{}, stfake.NewEntity(2))
+	hostageC := csNewHostage(demoInfoProvider{}, stfake.NewEntity(3))
 	hostages := map[int]*cs.Hostage{7: hostageC, 0: hostageA, 3: hostageB}
 	gs := GameState{hostages: hostages}
 
@@ -378,8 +377,8 @@ func newSpottablePlayer(p *Parser, entityID int, steamID uint64, spottedByMask u
 		stfake.P("m_hPawn", uint64(pawnID)),
 		stfake.P("m_hPlayerPawn", uint64(pawnID)),
 	)
-	csbridge.Player(pl).SteamID64 = steamID
-	csbridge.Player(pl).UserID = entityID
+	csPlayer(pl).SteamID64 = steamID
+	csPlayer(pl).UserID = entityID
 
 	return pl
 }
