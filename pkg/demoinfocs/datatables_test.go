@@ -506,7 +506,7 @@ func bindFakePawnWeapons(p *Parser) (pl *cs.Player, setSlot0 func(handle uint64)
 	pawn := newTestPawn(p, testThrowerPawnID)
 	pl = newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, 1)
 
-	p.bindPlayerWeapons(pawn, func() *cs.Player { return pl })
+	p.stateBinder.bindPlayerWeapons(pawn, func() *cs.Player { return pl })
 
 	return pl, func(handle uint64) {
 		stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], handle))

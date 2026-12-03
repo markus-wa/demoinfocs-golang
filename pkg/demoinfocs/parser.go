@@ -114,8 +114,6 @@ type Parser struct {
 	// Additional fields, mainly caching & tracking things
 
 	rawPlayers            map[int]*cs.PlayerInfo                                   // Maps entity IDs to 'raw' player info
-	dirtyControllers      map[int]*dirtyPlayerController                           // Player controllers whose identity / connection state changed in the current entity packet
-	provisionalNames      map[*cs.Player]struct{}                                  // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
 	gameEventDescs        map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
 	equipmentTypePerModel map[uint64]cs.EquipmentType                              // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
 	stringTables          []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
@@ -471,8 +469,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.demostream = demostream
 
 	p.rawPlayers = make(map[int]*cs.PlayerInfo)
-	p.dirtyControllers = make(map[int]*dirtyPlayerController)
-	p.provisionalNames = make(map[*cs.Player]struct{})
 	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
@@ -539,6 +535,11 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		delay:                         func(handler func()) { p.delayedEventHandlers = append(p.delayedEventHandlers, handler) },
 		currentFrame:                  p.CurrentFrame,
 		frameToBombExploded:           p.gameEventHandler.frameToBombExploded,
+		nextUniqueID:                  p.nextUniqueID,
+		hasUserCmdMessages:            func() bool { return p.hasUserCmdMessages },
+		rawPlayers:                    p.rawPlayers,
+		dirtyControllers:              make(map[int]*dirtyPlayerController),
+		provisionalNames:              make(map[*cs.Player]struct{}),
 	}
 
 	return &p

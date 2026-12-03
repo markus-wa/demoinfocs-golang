@@ -55,6 +55,8 @@ func newBinderHarness(classes ...string) *binderHarness {
 	dispatcher := new(dp.Dispatcher)
 	dispatcher.RegisterHandler(func(e any) { h.dispatched = append(h.dispatched, e) })
 
+	var lastID cs.UniqueID
+
 	h.binder = stateBinder{
 		gameState:               h.gameState,
 		eventDispatcher:         dispatcher,
@@ -66,6 +68,15 @@ func newBinderHarness(classes ...string) *binderHarness {
 		delay:                   func(handler func()) { h.delayed = append(h.delayed, handler) },
 		currentFrame:            func() int { return h.frame },
 		frameToBombExploded:     make(map[int]bool),
+		nextUniqueID: func() cs.UniqueID {
+			lastID++
+
+			return lastID
+		},
+		hasUserCmdMessages: func() bool { return false },
+		rawPlayers:         make(map[int]*cs.PlayerInfo),
+		dirtyControllers:   make(map[int]*dirtyPlayerController),
+		provisionalNames:   make(map[*cs.Player]struct{}),
 	}
 
 	return h
@@ -500,4 +511,74 @@ func TestStateBinder_BindHostages(t *testing.T) {
 
 	stfake.Destroy(entity)
 	assert.Empty(t, h.gameState.Hostages())
+}
+
+// newHarnessController returns a connected CCSPlayerController (not created yet) whose pawn is pawnID.
+func (h *binderHarness) newHarnessController(id int, steamID uint64, name string, pawnID int) *st.Entity {
+	return stfake.New(stfake.Spec{
+		Parser: h.stParser,
+		Class:  "CCSPlayerController",
+		ID:     id,
+		Props: []stfake.Prop{
+			stfake.P("m_iConnected", uint32(0)),
+			stfake.P("m_iszPlayerName", name),
+			stfake.P("m_steamID", steamID),
+			stfake.P("m_hPawn", uint64(pawnID)),
+			stfake.P("m_hPlayerPawn", uint64(pawnID)),
+		},
+	})
+}
+
+// newHarnessPawn returns a CCSPlayerPawn (not created yet) with 64 empty weapon slots, controlled by controllerID.
+func (h *binderHarness) newHarnessPawn(id, controllerID int) *st.Entity {
+	return stfake.New(stfake.Spec{
+		Parser: h.stParser,
+		Class:  "CCSPlayerPawn",
+		ID:     id,
+		Props: append(testPawnProps(),
+			stfake.P("m_hController", uint64(controllerID)),
+			stfake.P("m_flFlashDuration", float32(0)),
+			stfake.P("m_pMovementServices.m_nButtonDownMaskPrev", uint64(0)),
+		),
+	})
+}
+
+func TestStateBinder_BindPlayers(t *testing.T) {
+	h := newBinderHarness("CCSPlayerController", "CCSPlayerPawn")
+	h.binder.bindPlayers()
+
+	// userinfo carries the Steam name, the controller the server-enforced one
+	h.binder.rawPlayers[0] = &cs.PlayerInfo{XUID: testSteamIDA, Name: "steam name", UserID: 0}
+
+	ctrl := h.newHarnessController(1, testSteamIDA, "A", 2)
+	stfake.Create(ctrl)
+
+	pl := h.gameState.playersByEntityID[1]
+	require.NotNil(t, pl)
+	assert.Equal(t, "A", pl.Name())
+	assert.Equal(t, testSteamIDA, pl.SteamID64())
+	assert.Same(t, pl, h.gameState.playersByUserID[0])
+	assert.Equal(t, []events.PlayerConnect{{Player: pl}}, dispatchedOf[events.PlayerConnect](h.dispatched))
+
+	stfake.Update(ctrl, stfake.P("m_iszPlayerName", "A2"))
+	assert.Equal(t, []events.PlayerNameChange{{Player: pl, OldName: "A", NewName: "A2"}}, dispatchedOf[events.PlayerNameChange](h.dispatched))
+
+	// the pawn binds its weapon slots to the controller's player
+	pawn := h.newHarnessPawn(2, 1)
+	stfake.Create(pawn)
+	stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(100)))
+
+	require.NotNil(t, h.gameState.weapons[100])
+	assert.Same(t, pl, h.gameState.weapons[100].Owner())
+
+	// without CSVCMsg_UserCommands, buttons come from the pawn
+	h.resetCaptured()
+	stfake.Update(pawn, stfake.P("m_pMovementServices.m_nButtonDownMaskPrev", uint64(1)))
+	assert.Equal(t, []events.PlayerButtonsStateUpdate{{Player: pl, ButtonsState: 1}}, dispatchedOf[events.PlayerButtonsStateUpdate](h.dispatched))
+
+	stfake.Destroy(ctrl)
+
+	assert.Nil(t, h.gameState.playersByEntityID[1])
+	assert.Nil(t, h.gameState.playersByUserID[0])
+	assert.Empty(t, h.binder.dirtyControllers)
 }

@@ -49,7 +49,7 @@ func newThrownGrenadeTest(t *testing.T) *thrownGrenadeTest {
 
 	gt := &thrownGrenadeTest{p: p, pl: pl, pawn: pawn, weapons: make(map[int]*st.Entity)}
 
-	p.bindPlayerWeapons(pawn, func() *cs.Player { return gt.pl })
+	p.stateBinder.bindPlayerWeapons(pawn, func() *cs.Player { return gt.pl })
 
 	for id, item := range map[int]uint64{
 		testFlashA:     testItemFlash,
@@ -65,6 +65,14 @@ func newThrownGrenadeTest(t *testing.T) *thrownGrenadeTest {
 
 // newTestPawn returns a pawn entity with 64 empty weapon slots, registered with the parser's entities.
 func newTestPawn(p *Parser, id int) *st.Entity {
+	pawn := stfake.NewPawn(id, testPawnProps()...)
+	p.gameState.entities[id] = pawn
+
+	return pawn
+}
+
+// testPawnProps returns the props of a pawn with 64 empty weapon slots.
+func testPawnProps() []stfake.Prop {
 	const slots = 64
 
 	props := make([]stfake.Prop, 0, 3+slots)
@@ -78,10 +86,7 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 		props = append(props, stfake.P(constants.PlayerWeaponSlotProps[i], nil))
 	}
 
-	pawn := stfake.NewPawn(id, props...)
-	p.gameState.entities[id] = pawn
-
-	return pawn
+	return props
 }
 
 // newTestPlayer returns a player with a controller entity that has the given pawn, registered by user ID.
@@ -630,7 +635,7 @@ func TestThrownGrenadeWeapon_InPlaceTakeover(t *testing.T) {
 
 	previous := gt.pl
 	gt.pl = newTestPlayer(gt.p, testThrowerControllerID, testThrowerPawnID, 1)
-	gt.p.takeOverInPlace(gt.pl, gt.pl.Entity())
+	gt.p.stateBinder.takeOverInPlace(gt.pl, gt.pl.Entity())
 
 	gt.p.gameState.ingameTick = 10
 	gt.setSlot(3, constants.InvalidEntityHandleSource2)

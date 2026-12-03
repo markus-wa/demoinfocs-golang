@@ -720,7 +720,7 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 	}
 
 	// backstop for controller identity & connection changes not applied per entity yet
-	p.flushPlayerControllerUpdates()
+	p.stateBinder.flushPlayerControllerUpdates()
 
 	p.processingSnapshot = false
 }

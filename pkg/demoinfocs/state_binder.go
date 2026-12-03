@@ -48,6 +48,15 @@ type stateBinder struct {
 	// frameToBombExploded is the gameEventHandler's: a player_hurt without weapon in a frame where the
 	// bomb exploded is bomb damage.
 	frameToBombExploded map[int]bool
+
+	nextUniqueID func() cs.UniqueID
+
+	// hasUserCmdMessages reports whether a CSVCMsg_UserCommands message has been seen, see bindNewPlayerPawn.
+	hasUserCmdMessages func() bool
+
+	rawPlayers       map[int]*cs.PlayerInfo         // The Parser's 'raw' player info (userinfo string table) by slot
+	dirtyControllers map[int]*dirtyPlayerController // Player controllers whose identity / connection state changed in the current entity packet
+	provisionalNames map[*cs.Player]struct{}        // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
 }
 
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,
