@@ -112,6 +112,13 @@ func TestConvertSteamIDTxtTo32(t *testing.T) {
 	assert.Equal(t, uint32(52686539), id)
 }
 
+func TestConvertSteamIDTxtTo32_Steam3(t *testing.T) {
+	id, err := ConvertSteamIDTxtTo32("[U:1:52686539]")
+
+	assert.Nil(t, err)
+	assert.Equal(t, uint32(52686539), id)
+}
+
 func TestConvertSteamIDTxtTo32_Error(t *testing.T) {
 	id, err := ConvertSteamIDTxtTo32("STEAM_0:1:a")
 

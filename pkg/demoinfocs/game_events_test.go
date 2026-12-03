@@ -375,6 +375,12 @@ func TestGetCommunityId(t *testing.T) {
 	assert.Equal(t, uint64(76561198012952267), xuid)
 }
 
+func TestGetCommunityId_Steam3(t *testing.T) {
+	xuid, err := guidToSteamID64("[U:1:52686539]")
+	assert.Nil(t, err)
+	assert.Equal(t, uint64(76561198012952267), xuid)
+}
+
 func TestGetCommunityId_BOT(t *testing.T) {
 	xuid, err := guidToSteamID64("BOT")
 	assert.Zero(t, xuid)
