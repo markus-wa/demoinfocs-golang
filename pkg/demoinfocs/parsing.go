@@ -12,7 +12,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 
@@ -68,7 +67,7 @@ const (
 func (p *Parser) parseHeader() error {
 	var h header
 
-	isCSTVBroadcast := p.config.Format == config.FormatCSTVBroadcast
+	isCSTVBroadcast := p.config.Format == demoFormatCSTVBroadcast
 
 	if isCSTVBroadcast {
 		h.Filestamp = filestampS2
@@ -366,7 +365,7 @@ func (p *Parser) ParseNextFrame() (moreFrames bool, err error) {
 	return p.parseFrame()
 }
 
-var demoCommandMsgsCreators = map[msg.EDemoCommands]config.NetMessageCreator{
+var demoCommandMsgsCreators = map[msg.EDemoCommands]NetMessageCreator{
 	msg.EDemoCommands_DEM_Stop:            func() proto.Message { return &msg.CDemoStop{} },
 	msg.EDemoCommands_DEM_FileHeader:      func() proto.Message { return &msg.CDemoFileHeader{} },
 	msg.EDemoCommands_DEM_FileInfo:        func() proto.Message { return &msg.CDemoFileInfo{} },
@@ -557,7 +556,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		size uint32
 	)
 
-	isCSTVBroadcast := p.config.Format == config.FormatCSTVBroadcast
+	isCSTVBroadcast := p.config.Format == demoFormatCSTVBroadcast
 
 	if isCSTVBroadcast {
 		tick = uint32(p.bitReader.ReadInt(32))
@@ -751,7 +750,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 
 	// Record positions after FrameDone so that handlers see the velocity relative to the previous frame.
 	// Used by Player.Velocity() when m_vecVelocity isn't networked (demos before the AnimGraph 2 update).
-	// Players only get registered once Velocity() is called for them (or with option.EagerVelocityTracking(true)).
+	// Players only get registered once Velocity() is called for them (or with WithEagerVelocityTracking(true)).
 	// Recorders of players whose controller is gone return false and are dropped.
 	p.framePositionRecorders = slices.DeleteFunc(p.framePositionRecorders, func(record func() bool) bool {
 		return !record()

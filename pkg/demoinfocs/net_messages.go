@@ -207,7 +207,7 @@ func (p *Parser) decryptNetMessage(keyType int32, encrypted []byte) (br *bit.Bit
 // The inner message uses the same framing as CDemoPacket data:
 // a UBitInt message type followed by a varint size and the protobuf bytes.
 //
-// Anything that doesn't decode (most likely a wrong option.NetMessageDecryptionKey() key)
+// Anything that doesn't decode (most likely a wrong WithNetMessageDecryptionKey() key)
 // is reported as a ParserWarn and skipped - it never aborts parsing.
 func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
 	br, nBytesWritten, ok := p.decryptNetMessage(m.GetKeyType(), m.GetEncrypted())

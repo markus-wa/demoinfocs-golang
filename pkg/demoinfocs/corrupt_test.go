@@ -21,10 +21,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/fuzzcheck"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -668,7 +666,7 @@ func TestBrokenFullPacket_Race(t *testing.T) {
 		frames = append(frames, broken["snappy"][16:len(broken["snappy"])-len(stopFrame())]...)
 	}
 
-	p := NewParser(bytes.NewReader(handmadeDemo(frames, stopFrame())), option.MsgQueueBufferSize(1000))
+	p := NewParser(bytes.NewReader(handmadeDemo(frames, stopFrame())), WithMsgQueueBufferSize(1000))
 	defer p.Close()
 
 	var shared []string
@@ -859,7 +857,7 @@ func checkParse(t *testing.T, data []byte) {
 
 		// A buffer size of 0 runs the message-handling goroutine in lockstep with the parsing goroutine:
 		// still two goroutines, but frames don't pile up in the queue.
-		p := NewParser(bytes.NewReader(data), option.MsgQueueBufferSize(0))
+		p := NewParser(bytes.NewReader(data), WithMsgQueueBufferSize(0))
 		defer p.Close()
 
 		registerFuzzHandlers(p)
@@ -942,8 +940,8 @@ func cstvFrame(cmd msg.EDemoCommands, size uint32, payload []byte) []byte {
 func parseCSTV(t *testing.T, frames ...[]byte) error {
 	t.Helper()
 
-	cfg := config.New[option.Option](nil)
-	cfg.Format = config.FormatCSTVBroadcast
+	cfg := newConfig(nil)
+	cfg.Format = demoFormatCSTVBroadcast
 
 	p := newParserFromConfig(bytes.NewReader(bytes.Join(frames, nil)), cfg)
 	defer p.Close()

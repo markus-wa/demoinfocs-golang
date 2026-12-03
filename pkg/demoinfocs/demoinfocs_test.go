@@ -30,7 +30,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
 
 const (
@@ -69,8 +68,8 @@ func TestDemoInfoCs(t *testing.T) {
 	defer mustClose(t, f)
 
 	p := demoinfocs.NewParser(f,
-		option.MsgQueueBufferSize(1000),
-		option.AdditionalNetMessageCreators(map[int]option.NetMessageCreator{
+		demoinfocs.WithMsgQueueBufferSize(1000),
+		demoinfocs.WithAdditionalNetMessageCreators(map[int]demoinfocs.NetMessageCreator{
 			4: func() proto.Message { return new(msg.CNETMsg_Tick) },
 		}),
 	)
@@ -237,7 +236,7 @@ func TestS2(t *testing.T) {
 
 	defer mustClose(t, f)
 
-	p := demoinfocs.NewParser(f, option.MsgQueueBufferSize(0))
+	p := demoinfocs.NewParser(f, demoinfocs.WithMsgQueueBufferSize(0))
 
 	if *update {
 		p.OnNetMessage(func(gel *msg.CMsgSource1LegacyGameEventList) {
@@ -480,7 +479,7 @@ func TestParseToEnd_CancelDuringQueueDrain(t *testing.T) {
 	rs := &readSignaler{r: bytes.NewReader(data), done: make(chan struct{})}
 
 	// large enough for the frame loop to finish while the first handler still blocks
-	p := demoinfocs.NewParser(rs, option.MsgQueueBufferSize(1<<21))
+	p := demoinfocs.NewParser(rs, demoinfocs.WithMsgQueueBufferSize(1<<21))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

@@ -9,7 +9,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
 
 // User command decoding warnings are dispatched to event handlers, like the parser's other warnings.
@@ -24,12 +23,12 @@ func TestUserCmdWarningsReachEventHandlers(t *testing.T) {
 	})
 	demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1), commands), stopFrame())
 
-	for name, mode := range map[string]option.UserCmdParsingMode{
-		"full":         option.UserCmdParsingFull,
-		"buttons only": option.UserCmdParsingButtonsOnly,
+	for name, mode := range map[string]UserCmdParsingMode{
+		"full":         UserCmdParsingFull,
+		"buttons only": UserCmdParsingButtonsOnly,
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := NewParser(bytes.NewReader(demo), option.UserCmdParsing(mode))
+			p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
 			defer p.Close()
 
 			var eventWarns, netMessageWarns []events.ParserWarn

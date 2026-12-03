@@ -6,7 +6,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -219,7 +218,7 @@ func TestUserCmdDispatchedCommandsAreNotModified(t *testing.T) {
 	})
 	demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1), commands), stopFrame())
 
-	p := NewParser(bytes.NewReader(demo), option.UserCmdParsing(option.UserCmdParsingFull))
+	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(UserCmdParsingFull))
 	defer p.Close()
 
 	var dispatched, snapshots []*msg.CSGOUserCmdPB
