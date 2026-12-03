@@ -112,7 +112,7 @@ type Parser = stbridge.Parser[st.ServerClasses, func(*st.Entity, stbridge.Entity
 
 // NewParser returns a send-tables parser that knows server-classes with the given names, and nothing else.
 func NewParser(classes ...string) Parser {
-	return stbridge.NewParser(classes).(Parser)
+	return stbridge.NewSyntheticParser(classes).(Parser)
 }
 
 // New returns a new synthetic entity.

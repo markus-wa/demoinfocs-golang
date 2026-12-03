@@ -31,10 +31,8 @@ type Parser[SC, H any] interface {
 	OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error
 }
 
-// NewParser returns a new *sendtables.parser that knows server-classes with the given names, see Parser.
-// Package demoinfocs passes none: its parser learns the server-classes from the demo.
-// internal/stfake passes the classes of its synthetic entities.
-var NewParser func(classes []string) any
+// NewParser returns a new *sendtables.parser, see Parser. It learns the server-classes from the demo.
+var NewParser func() any
 
 // EntityOp is a bitmask representing the type of operation performed on an Entity.
 type EntityOp int
@@ -107,6 +105,9 @@ var (
 
 // Hooks for internal/stfake.
 var (
+	// NewSyntheticParser returns a new *sendtables.parser that knows synthetic server-classes with the given names.
+	NewSyntheticParser func(classes []string) any
+
 	// NewEntity returns a new synthetic *Entity that declares exactly the given properties, in that (field-path) order.
 	// parser is a *sendtables.parser and may be nil; if it's not, class must be one of its server-classes.
 	// The entity doesn't keep a reference to the parser, pass the same one to Create, Set and Destroy.

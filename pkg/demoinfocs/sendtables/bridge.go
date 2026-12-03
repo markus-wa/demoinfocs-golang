@@ -5,8 +5,8 @@ import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbrid
 // The parser constructor and the registration of the parser's own entity callbacks, see stbridge.
 // The callbacks skip tagging their panics as user-code panics, unlike the public registration methods.
 func init() {
-	stbridge.NewParser = func(classes []string) any {
-		return newSyntheticParser(classes)
+	stbridge.NewParser = func() any {
+		return newParser()
 	}
 	stbridge.OnUpdate = func(prop, handler any) {
 		prop.(*Property).onUpdate(handler.(PropertyUpdateHandler))

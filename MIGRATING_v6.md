@@ -8,7 +8,7 @@ One line per breaking change, old → new.
 - Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`). The new side of the lines below uses `broadcast.`.
 - `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
-- v6 pre-releases: `option.X(v)` → `demoinfocs.WithX(v)`; `option.Option`, `NetMessageCreator`, `UserCmdParsingMode`, `UserCmdParsing*` → `demoinfocs.X`; package `option` → removed.
+- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.NetMessageCreator`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `NetMessageCreator`, `UserCmdParsingMode`, `UserCmdParsing*`.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.

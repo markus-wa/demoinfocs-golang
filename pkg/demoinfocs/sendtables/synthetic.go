@@ -13,6 +13,9 @@ import (
 // They are only used by tests, via internal/stfake, which also keeps track of each entity's parser.
 
 func init() {
+	stbridge.NewSyntheticParser = func(classes []string) any {
+		return newSyntheticParser(classes)
+	}
 	stbridge.NewEntity = func(p any, class string, id, serial int, names []string, values []any) any {
 		return newSyntheticEntity(parserOrNil(p), class, id, serial, names, values)
 	}

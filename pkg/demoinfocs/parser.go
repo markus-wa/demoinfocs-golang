@@ -501,7 +501,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.abort.onStop = p.unregisterAllHandlers
 
 	// Created up front so ServerClasses() values obtained before the header is parsed stay live.
-	p.stParser = stbridge.NewParser(nil).(sendTablesParser)
+	p.stParser = stNewParser()
 	p.stParser.OnEntity(p.onEntity)
 
 	registerInternal(&p, p.handleGameEventList)

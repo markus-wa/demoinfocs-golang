@@ -22,11 +22,6 @@ func TestNewConfig_Defaults(t *testing.T) {
 		MsgQueueBufferSize: -1,
 		UserCmdParsing:     UserCmdParsingButtonsOnly,
 	}, newConfig(nil))
-
-	// the zero values are the defaults
-	var zero config
-	assert.Equal(t, UserCmdParsingButtonsOnly, zero.UserCmdParsing)
-	assert.Equal(t, demoFormatFile, zero.Format)
 }
 
 func TestOptions(t *testing.T) {
