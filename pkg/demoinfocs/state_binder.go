@@ -17,8 +17,9 @@ import (
 // Its families (see GLOSSARY.md) are method groups on this one type: they share these fields and
 // reach into each other while binding.
 type stateBinder struct {
-	gameState       *GameState
-	eventDispatcher *dp.Dispatcher
+	gameState        *GameState
+	eventDispatcher  *dp.Dispatcher
+	demoInfoProvider demoInfoProvider
 
 	// serverClasses is read when a family binds rather than snapshotted up front: the send-tables
 	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.

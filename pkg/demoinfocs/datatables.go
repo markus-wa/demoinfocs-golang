@@ -25,7 +25,7 @@ func (p *Parser) bindEntities() {
 	p.bindWeapons()
 	p.stateBinder.bindBomb()
 	p.stateBinder.bindGameRules()
-	p.bindHostages()
+	p.stateBinder.bindHostages()
 }
 
 //nolint:gocognit,gocyclo,funlen
@@ -1567,13 +1567,13 @@ func (p *Parser) infernoExpired(inf *cs.Inferno) {
 	}
 }
 
-func (p *Parser) bindHostages() {
-	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CHostage"), func(entity *st.Entity) {
+func (b *stateBinder) bindHostages() {
+	stOnEntityCreated(b.serverClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
-		p.gameState.hostages[entityID] = csNewHostage(p.demoInfoProvider, entity)
+		b.gameState.hostages[entityID] = csNewHostage(b.demoInfoProvider, entity)
 
 		stOnDestroy(entity, func() {
-			delete(p.gameState.hostages, entityID)
+			delete(b.gameState.hostages, entityID)
 		})
 
 		var state cs.HostageState
@@ -1583,7 +1583,7 @@ func (p *Parser) bindHostages() {
 
 			state = cs.HostageState(val.Int())
 			if oldState != state {
-				p.eventDispatcher.Dispatch(events.HostageStateChanged{OldState: oldState, NewState: state, Hostage: p.gameState.hostages[entityID]})
+				b.eventDispatcher.Dispatch(events.HostageStateChanged{OldState: oldState, NewState: state, Hostage: b.gameState.hostages[entityID]})
 			}
 		})
 	})

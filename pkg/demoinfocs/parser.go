@@ -528,6 +528,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.stateBinder = stateBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
+		demoInfoProvider:              p.demoInfoProvider,
 		serverClasses:                 p.ServerClasses,
 		bombsiteA:                     bombsite{index: -1},
 		bombsiteB:                     bombsite{index: -1},

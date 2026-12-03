@@ -58,6 +58,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 	h.binder = stateBinder{
 		gameState:               h.gameState,
 		eventDispatcher:         dispatcher,
+		demoInfoProvider:        p.gameState.demoInfo,
 		serverClasses:           h.stParser.ServerClasses,
 		triggers:                make(map[int]*boundingBoxInformation),
 		clearGrenadeProjectiles: func() { h.clearedGrenadeProjectiles++ },
@@ -474,4 +475,29 @@ func TestStateBinder_BindBomb(t *testing.T) {
 
 		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, dispatchedOf[events.BombPlanted](h.dispatched))
 	})
+}
+
+func TestStateBinder_BindHostages(t *testing.T) {
+	h := newBinderHarness("CHostage")
+	h.binder.bindHostages()
+
+	entity := stfake.New(stfake.Spec{Parser: h.stParser, Class: "CHostage", ID: 30, Props: []stfake.Prop{
+		stfake.P("m_nHostageState", int32(cs.HostageStateIdle)),
+	}})
+	stfake.Create(entity)
+
+	require.Len(t, h.gameState.Hostages(), 1)
+	hostage := h.gameState.Hostages()[0]
+	assert.Same(t, entity, hostage.Entity())
+	assert.Empty(t, h.dispatched, "the initial state is no change")
+
+	stfake.Update(entity, stfake.P("m_nHostageState", int32(cs.HostageStateBeingCarried)))
+	stfake.Update(entity, stfake.P("m_nHostageState", int32(cs.HostageStateBeingCarried)))
+
+	assert.Equal(t, []events.HostageStateChanged{
+		{OldState: cs.HostageStateIdle, NewState: cs.HostageStateBeingCarried, Hostage: hostage},
+	}, dispatchedOf[events.HostageStateChanged](h.dispatched))
+
+	stfake.Destroy(entity)
+	assert.Empty(t, h.gameState.Hostages())
 }
