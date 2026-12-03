@@ -7,7 +7,7 @@ import (
 )
 
 // Format is the format of the demo stream (".dem" file or live CSTV broadcast).
-// It's not configurable: demoinfocs.NewParser() derives it from the reader type (*cstv.Reader or not).
+// It's not configurable: demoinfocs.NewParser() derives it from the reader type (*broadcast.Reader or not).
 type Format byte
 
 const (

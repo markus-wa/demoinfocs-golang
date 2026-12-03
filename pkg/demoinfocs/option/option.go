@@ -3,8 +3,8 @@ Package option provides the options for creating a demoinfocs.Parser.
 
 Options are applied in order on top of the defaults, so the last one wins if an option is passed more than once.
 
-CSTV broadcast settings (timeout, HTTP client) aren't parser options: pass them to cstv.NewReader()
-and give the *cstv.Reader to demoinfocs.NewParser().
+CSTV broadcast settings (timeout, HTTP client) aren't parser options: pass them to broadcast.NewReader()
+and give the *broadcast.Reader to demoinfocs.NewParser().
 
 Example:
 

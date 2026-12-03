@@ -1,4 +1,4 @@
-package cstv_test
+package broadcast_test
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 )
 
 // newBroadcastServer serves a broadcast with signup fragment 1, full fragment 5
@@ -68,7 +68,7 @@ func TestReader(t *testing.T) {
 
 	srv := newBroadcastServer(t)
 
-	r, err := cstv.NewReader(t.Context(), srv.URL+"/bc", cstv.WithTimeout(time.Second))
+	r, err := broadcast.NewReader(t.Context(), srv.URL+"/bc", broadcast.WithTimeout(time.Second))
 	require.NoError(t, err)
 
 	start := time.Now()
@@ -99,9 +99,9 @@ func TestReader_WithHTTPClient(t *testing.T) {
 	srv := newBroadcastServer(t)
 	rt := new(recordingTransport)
 
-	r, err := cstv.NewReader(t.Context(), srv.URL+"/bc",
-		cstv.WithTimeout(time.Second),
-		cstv.WithHTTPClient(&http.Client{Transport: rt}),
+	r, err := broadcast.NewReader(t.Context(), srv.URL+"/bc",
+		broadcast.WithTimeout(time.Second),
+		broadcast.WithHTTPClient(&http.Client{Transport: rt}),
 	)
 	require.NoError(t, err)
 
@@ -130,7 +130,7 @@ func TestReader_CancelDuringBackoff(t *testing.T) {
 	defer cancel()
 
 	// default timeout (10s), the first backoff alone is 1s
-	r, err := cstv.NewReader(ctx, srv.URL+"/bc")
+	r, err := broadcast.NewReader(ctx, srv.URL+"/bc")
 	require.NoError(t, err)
 
 	time.AfterFunc(200*time.Millisecond, cancel)
@@ -150,7 +150,7 @@ func TestNewReader_ContextDone(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := cstv.NewReader(ctx, srv.URL+"/bc")
+	_, err := broadcast.NewReader(ctx, srv.URL+"/bc")
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
@@ -162,7 +162,7 @@ func TestNewReader_InvalidSync(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := cstv.NewReader(t.Context(), srv.URL)
+	_, err := broadcast.NewReader(t.Context(), srv.URL)
 
 	var syntaxErr *json.SyntaxError
 	assert.ErrorAs(t, err, &syntaxErr)
@@ -177,8 +177,8 @@ func TestNewReader_UnexpectedStatus(t *testing.T) {
 
 			srv := newFailingBroadcastServer(t, path)
 
-			_, err := cstv.NewReader(t.Context(), srv.URL+"/bc")
-			assert.ErrorIs(t, err, cstv.ErrUnexpectedStatus)
+			_, err := broadcast.NewReader(t.Context(), srv.URL+"/bc")
+			assert.ErrorIs(t, err, broadcast.ErrUnexpectedStatus)
 			assert.ErrorContains(t, err, "500 Internal Server Error")
 			assert.ErrorContains(t, err, path)
 		})

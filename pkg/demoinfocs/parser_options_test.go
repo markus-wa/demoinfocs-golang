@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
@@ -30,10 +30,10 @@ func TestNewParser_AppliesOptions(t *testing.T) {
 	assert.Equal(t, config.FormatFile, p.config.Format)
 }
 
-// newCSTVReader returns a *cstv.Reader for a broadcast whose start fragment only contains zero bytes.
+// newBroadcastReader returns a *broadcast.Reader for a broadcast whose start fragment only contains zero bytes.
 // In the CSTV frame format that's a DEM_Stop frame (command 0, tick 0) followed by padding,
 // in the .dem format it's an invalid filestamp.
-func newCSTVReader(t *testing.T) *cstv.Reader {
+func newBroadcastReader(t *testing.T) *broadcast.Reader {
 	t.Helper()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,14 +51,14 @@ func newCSTVReader(t *testing.T) *cstv.Reader {
 	}))
 	t.Cleanup(srv.Close)
 
-	r, err := cstv.NewReader(t.Context(), srv.URL)
+	r, err := broadcast.NewReader(t.Context(), srv.URL)
 	require.NoError(t, err)
 
 	return r
 }
 
-func TestNewParser_DetectsCSTVReader(t *testing.T) {
-	p := NewParser(newCSTVReader(t))
+func TestNewParser_DetectsBroadcastReader(t *testing.T) {
+	p := NewParser(newBroadcastReader(t))
 	defer p.Close()
 
 	assert.Equal(t, config.FormatCSTVBroadcast, p.config.Format)
@@ -69,9 +69,9 @@ func TestNewParser_DetectsCSTVReader(t *testing.T) {
 	assert.Equal(t, filestampS2, p.header.Filestamp)
 }
 
-func TestNewParser_WrappedCSTVReaderIsNotDetected(t *testing.T) {
+func TestNewParser_WrappedBroadcastReaderIsNotDetected(t *testing.T) {
 	// the same bytes through a wrapper are read as a .dem file
-	p := NewParser(bufio.NewReader(newCSTVReader(t)))
+	p := NewParser(bufio.NewReader(newBroadcastReader(t)))
 	defer p.Close()
 
 	assert.Equal(t, config.FormatFile, p.config.Format)

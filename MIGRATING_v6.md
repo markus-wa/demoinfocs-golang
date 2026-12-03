@@ -5,14 +5,15 @@ One line per breaking change, old → new.
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
+- Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`); the lines below use `broadcast.`.
 - `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, option.X(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
 - `demoinfocs.NetMessageCreator` → `option.NetMessageCreator`.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
-- `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := cstv.NewReader(ctx, url, cstv.WithTimeout(d))` + `NewParser(r)`.
-- `cstv.NewReader(url, timeout)` → `cstv.NewReader(ctx, url, cstv.WithTimeout(timeout), cstv.WithHTTPClient(c))`.
-- `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `cstv.ErrUnexpectedStatus`.
+- `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.
+- `cstv.NewReader(url, timeout)` → `broadcast.NewReader(ctx, url, broadcast.WithTimeout(timeout), broadcast.WithHTTPClient(c))`.
+- `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `p.ParseToEnd()` → `p.ParseToEnd(ctx)`.
 - `p.Cancel()` + `err == ErrCancelled` → cancel `ctx` + `errors.Is(err, context.Canceled)`.
 - `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).

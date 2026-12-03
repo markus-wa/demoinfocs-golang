@@ -8,7 +8,7 @@ import (
 )
 
 // demoReader wraps the demo stream passed to NewParser() for the bit reader and normalizes its errors:
-//   - io.EOF, also wrapped (e.g. by *cstv.Reader), becomes a bare io.EOF.
+//   - io.EOF, also wrapped (e.g. by *broadcast.Reader), becomes a bare io.EOF.
 //   - io.ErrUnexpectedEOF, also wrapped (e.g. by compress/gzip for truncated input), becomes a bare io.ErrUnexpectedEOF,
 //     so the demo still counts as truncated (ErrUnexpectedEndOfDemo).
 //   - Any other error becomes a *panics.ReadError.
