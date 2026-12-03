@@ -17,15 +17,15 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// Bind the attributes of the various entities to our structs on the parser
-func (p *Parser) bindEntities() {
-	p.stateBinder.bindTeamStates()
-	p.stateBinder.bindBombSites()
-	p.stateBinder.bindPlayers()
-	p.stateBinder.bindWeapons()
-	p.stateBinder.bindBomb()
-	p.stateBinder.bindGameRules()
-	p.stateBinder.bindHostages()
+// bindEntities binds every family to its server-classes' entities.
+func (b *stateBinder) bindEntities() {
+	b.bindTeamStates()
+	b.bindBombSites()
+	b.bindPlayers()
+	b.bindWeapons()
+	b.bindBomb()
+	b.bindGameRules()
+	b.bindHostages()
 }
 
 //nolint:gocognit,gocyclo,funlen
