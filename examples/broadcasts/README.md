@@ -4,11 +4,11 @@ This example shows how to parse live [CSTV broadcasts](https://developer.valveso
 
 ## Usage
 
-A broadcast is read with `cstv.NewReader()`; `demoinfocs.NewParser()` detects the `*cstv.Reader` and parses the broadcast format.
+A broadcast is read with `broadcast.NewReader()`; `demoinfocs.NewParser()` detects the `*broadcast.Reader` and parses the broadcast format.
 Pass the reader directly, a wrapped reader (e.g. in a `bufio.Reader`) isn't detected.
 
 ```go
-r, err := cstv.NewReader(ctx, "http://localhost:8080/<token>", cstv.WithTimeout(30*time.Second))
+r, err := broadcast.NewReader(ctx, "http://localhost:8080/<token>", broadcast.WithTimeout(30*time.Second))
 if err != nil {
 	return err
 }

@@ -1,5 +1,5 @@
-// Package cstv reads live CSTV broadcasts, see NewReader().
-package cstv
+// Package broadcast reads live CSTV broadcasts over HTTP (Valve's "playcast" protocol), see NewReader().
+package broadcast
 
 import (
 	"bytes"
@@ -209,7 +209,7 @@ func (c *Reader) Read(p []byte) (n int, err error) {
 // Pass the Reader directly to demoinfocs.NewParser(), which detects it and parses the CSTV broadcast format;
 // a Reader wrapped in another io.Reader (e.g. bufio.Reader) isn't detected and is parsed as a .dem file:
 //
-//	r, err := cstv.NewReader(ctx, baseURL, cstv.WithTimeout(30*time.Second))
+//	r, err := broadcast.NewReader(ctx, baseURL, broadcast.WithTimeout(30*time.Second))
 //	if err != nil {
 //		return err
 //	}

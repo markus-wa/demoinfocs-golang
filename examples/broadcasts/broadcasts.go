@@ -9,8 +9,8 @@ import (
 	"os/signal"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -37,10 +37,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	r, err := cstv.NewReader(ctx, url)
+	r, err := broadcast.NewReader(ctx, url)
 	checkError(err)
 
-	// NewParser detects the *cstv.Reader and parses the broadcast format
+	// NewParser detects the *broadcast.Reader and parses the broadcast format
 	p := demoinfocs.NewParser(r)
 	defer p.Close()
 

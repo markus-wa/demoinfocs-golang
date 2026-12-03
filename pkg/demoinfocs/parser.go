@@ -15,8 +15,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
@@ -402,14 +402,14 @@ func (p *Parser) poolBitReader(r *bit.BitReader) {
 // The options are applied on top of the default configuration, see the option package.
 //
 // The demostream io.Reader (e.g. os.File or bytes.Reader) must provide demo data in the '.DEM' format,
-// unless it's a *cstv.Reader: then the Parser reads the live CSTV broadcast frame format.
-// Only a *cstv.Reader passed directly is detected, not one wrapped in another reader (e.g. bufio.Reader).
+// unless it's a *broadcast.Reader: then the Parser reads the live CSTV broadcast frame format.
+// Only a *broadcast.Reader passed directly is detected, not one wrapped in another reader (e.g. bufio.Reader).
 // The stream isn't read until parsing starts (see ParseToEnd() and ParseNextFrame()).
 // If it implements io.Closer, Parser.Close() closes it.
 //
 // Example for a live CSTV broadcast:
 //
-//	r, err := cstv.NewReader(ctx, "http://localhost:8080/s85568392932860274t1733091777")
+//	r, err := broadcast.NewReader(ctx, "http://localhost:8080/s85568392932860274t1733091777")
 //	if err != nil {
 //		return err
 //	}
@@ -423,7 +423,7 @@ func (p *Parser) poolBitReader(r *bit.BitReader) {
 func NewParser(demostream io.Reader, opts ...option.Option) *Parser {
 	cfg := config.New(opts)
 
-	if _, ok := demostream.(*cstv.Reader); ok {
+	if _, ok := demostream.(*broadcast.Reader); ok {
 		cfg.Format = config.FormatCSTVBroadcast
 	}
 
