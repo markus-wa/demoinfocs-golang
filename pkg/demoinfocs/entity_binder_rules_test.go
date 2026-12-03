@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +13,43 @@ import (
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
+func TestBindGameRules_RulesAreLive(t *testing.T) {
+	p := newParser()
+	stParser := stfake.NewParser("CCSGameRulesProxy")
+	p.stParser = stParser
+	p.entityBinder.bindGameRules()
+
+	rules := p.GameState().Rules()
+	assert.Nil(t, rules.Entity())
+
+	gr := func(name string, val any) stfake.Prop {
+		return stfake.P(gameRulesPrefixS2+"."+name, val)
+	}
+
+	entity := stfake.New(stfake.Spec{
+		Parser: stParser,
+		Class:  "CCSGameRulesProxy",
+		ID:     10,
+		Props: []stfake.Prop{
+			gr("m_iRoundTime", int32(115)),
+			gr("m_bMapHasRescueZone", false),
+			gr("m_bMapHasBombTarget", true),
+			gr("m_bFreezePeriod", false),
+			gr("m_gamePhase", int32(0)),
+			gr("m_totalRoundsPlayed", int32(0)),
+			gr("m_bWarmupPeriod", false),
+			gr("m_bHasMatchStarted", false),
+			gr("m_nOvertimePlaying", int32(0)),
+			gr("m_eRoundWinReason", int32(0)),
+		},
+	})
+
+	stfake.Create(entity)
+
+	assert.Same(t, entity, rules.Entity())
+	assert.Same(t, rules, p.GameState().Rules())
+}
+
 // rulesOptions configures the synthetic CCSGameRulesProxy the harness binds.
 type rulesOptions struct {
 	hasBombTarget bool
@@ -21,36 +57,31 @@ type rulesOptions struct {
 	disableMimic  bool
 }
 
-// rulesHarness exercises the GameRules family without a Parser: a bare GameState, a real dispatcher
-// and a synthetic CCSGameRulesProxy entity. It captures everything the family dispatches.
+// rulesHarness binds the GameRules family to a synthetic CCSGameRulesProxy entity.
 type rulesHarness struct {
-	gameState *GameState
-	entity    *st.Entity
-
-	clearedGrenadeProjectiles int
-	dispatched                []any
+	*binderHarness
+	entity *st.Entity
 }
 
 func newRulesHarness(t *testing.T, opts rulesOptions) *rulesHarness {
 	t.Helper()
 
-	stParser := stfake.NewParser("CCSGameRulesProxy")
+	h := &rulesHarness{binderHarness: newBinderHarness("CCSGameRulesProxy")}
+	h.binder.disableMimicSource1GameEvents = opts.disableMimic
+	h.binder.bindGameRules()
 
-	h := &rulesHarness{gameState: newGameState(demoInfoProvider{})}
+	h.entity = newRulesEntity(h.stParser, opts)
+	stfake.Create(h.entity)
 
-	dispatcher := new(dp.Dispatcher)
-	dispatcher.RegisterHandler(func(e any) { h.dispatched = append(h.dispatched, e) })
+	// the create packet fires the initial property updates - clear them so tests see only their own input
+	h.resetCaptured()
 
-	sb := stateBinder{
-		gameState:                     h.gameState,
-		eventDispatcher:               dispatcher,
-		serverClasses:                 stParser.ServerClasses,
-		disableMimicSource1GameEvents: opts.disableMimic,
-		clearGrenadeProjectiles:       func() { h.clearedGrenadeProjectiles++ },
-	}
-	sb.bindGameRules()
+	return h
+}
 
-	h.entity = stfake.New(stfake.Spec{
+// newRulesEntity returns a CCSGameRulesProxy (not created yet) with every property the family reads.
+func newRulesEntity(stParser stfake.Parser, opts rulesOptions) *st.Entity {
+	return stfake.New(stfake.Spec{
 		Parser: stParser,
 		Class:  "CCSGameRulesProxy",
 		ID:     10,
@@ -67,12 +98,6 @@ func newRulesHarness(t *testing.T, opts rulesOptions) *rulesHarness {
 			rulesProp("m_eRoundWinReason", int32(events.RoundEndReasonStillInProgress)),
 		},
 	})
-	stfake.Create(h.entity)
-
-	// the create packet fires the initial property updates - clear them so tests see only their own input
-	h.resetCaptured()
-
-	return h
 }
 
 func rulesProp(name string, val any) stfake.Prop {
@@ -83,25 +108,7 @@ func (h *rulesHarness) updateProp(name string, val any) {
 	stfake.Update(h.entity, rulesProp(name, val))
 }
 
-func (h *rulesHarness) resetCaptured() {
-	h.clearedGrenadeProjectiles = 0
-	h.dispatched = nil
-}
-
-// dispatchedOf returns the captured events of type T, in dispatch order.
-func dispatchedOf[T any](h *rulesHarness) []T {
-	var out []T
-
-	for _, e := range h.dispatched {
-		if v, ok := e.(T); ok {
-			out = append(out, v)
-		}
-	}
-
-	return out
-}
-
-func TestStateBinder_BindGameRules(t *testing.T) {
+func TestEntityBinder_BindGameRules(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	assert.Same(t, h.entity, h.gameState.Rules().Entity())
@@ -122,13 +129,13 @@ func TestStateBinder_BindGameRules(t *testing.T) {
 	h.updateProp("m_eRoundWinReason", int32(events.RoundEndReasonStillInProgress))
 
 	assert.Equal(t, 1, h.clearedGrenadeProjectiles)
-	require.Len(t, dispatchedOf[events.RoundEndOfficial](h), 1)
+	require.Len(t, dispatchedOf[events.RoundEndOfficial](h.dispatched), 1)
 	require.NotNil(t, h.gameState.lastRoundStartEvent)
 	assert.Equal(t, 130, h.gameState.lastRoundStartEvent.TimeLimit)
 	assert.Equal(t, "BOMB TARGET", h.gameState.lastRoundStartEvent.Objective)
 }
 
-func TestStateBinder_BindGameRules_Objective(t *testing.T) {
+func TestEntityBinder_BindGameRules_Objective(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		opts rulesOptions
@@ -149,7 +156,7 @@ func TestStateBinder_BindGameRules_Objective(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
+func TestEntityBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 	cases := []struct {
 		reason  events.RoundEndReason
 		winner  cs.Team
@@ -205,7 +212,7 @@ func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 	}
 }
 
-func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
+func TestEntityBinder_BindGameRules_DisableMimic(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true, disableMimic: true})
 
 	// round start clears the grenade projectiles but records no round-start event
@@ -221,49 +228,49 @@ func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
 
 	// freeze time is dispatched instead of recorded
 	h.updateProp("m_bFreezePeriod", true)
-	assert.Equal(t, []events.RoundFreezetimeChanged{{NewIsFreezetime: true}}, dispatchedOf[events.RoundFreezetimeChanged](h))
+	assert.Equal(t, []events.RoundFreezetimeChanged{{NewIsFreezetime: true}}, dispatchedOf[events.RoundFreezetimeChanged](h.dispatched))
 	assert.True(t, h.gameState.isFreezetime)
 
 	// match start is dispatched and stored
 	h.updateProp("m_bHasMatchStarted", true)
-	assert.Equal(t, []events.MatchStartedChanged{{NewIsStarted: true}}, dispatchedOf[events.MatchStartedChanged](h))
+	assert.Equal(t, []events.MatchStartedChanged{{NewIsStarted: true}}, dispatchedOf[events.MatchStartedChanged](h.dispatched))
 	assert.True(t, h.gameState.isMatchStarted)
 }
 
-func TestStateBinder_BindGameRules_GamePhase(t *testing.T) {
+func TestEntityBinder_BindGameRules_GamePhase(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	h.updateProp("m_gamePhase", int32(cs.GamePhaseTeamSideSwitch))
-	assert.Len(t, dispatchedOf[events.TeamSideSwitch](h), 1)
+	assert.Len(t, dispatchedOf[events.TeamSideSwitch](h.dispatched), 1)
 
 	h.updateProp("m_gamePhase", int32(cs.GamePhaseGameHalfEnded))
-	assert.Len(t, dispatchedOf[events.GameHalfEnded](h), 1)
+	assert.Len(t, dispatchedOf[events.GameHalfEnded](h.dispatched), 1)
 	assert.Equal(t, []events.GamePhaseChanged{
 		{OldGamePhase: 0, NewGamePhase: cs.GamePhaseTeamSideSwitch},
 		{OldGamePhase: cs.GamePhaseTeamSideSwitch, NewGamePhase: cs.GamePhaseGameHalfEnded},
-	}, dispatchedOf[events.GamePhaseChanged](h))
+	}, dispatchedOf[events.GamePhaseChanged](h.dispatched))
 }
 
-func TestStateBinder_BindGameRules_FreezeWarmupOvertime(t *testing.T) {
+func TestEntityBinder_BindGameRules_FreezeWarmupOvertime(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	h.updateProp("m_bFreezePeriod", true)
 	require.NotNil(t, h.gameState.lastFreezeTimeChangedEvent)
 	assert.False(t, h.gameState.lastFreezeTimeChangedEvent.OldIsFreezetime)
 	assert.True(t, h.gameState.lastFreezeTimeChangedEvent.NewIsFreezetime)
-	assert.Empty(t, dispatchedOf[events.RoundFreezetimeChanged](h), "without mimic the event is recorded, not dispatched")
+	assert.Empty(t, dispatchedOf[events.RoundFreezetimeChanged](h.dispatched), "without mimic the event is recorded, not dispatched")
 	assert.True(t, h.gameState.isFreezetime)
 
 	h.updateProp("m_bWarmupPeriod", true)
-	assert.Equal(t, []events.IsWarmupPeriodChanged{{NewIsWarmupPeriod: true}}, dispatchedOf[events.IsWarmupPeriodChanged](h))
+	assert.Equal(t, []events.IsWarmupPeriodChanged{{NewIsWarmupPeriod: true}}, dispatchedOf[events.IsWarmupPeriodChanged](h.dispatched))
 	assert.True(t, h.gameState.isWarmupPeriod)
 
 	h.updateProp("m_nOvertimePlaying", int32(2))
-	assert.Equal(t, []events.OvertimeNumberChanged{{NewCount: 2}}, dispatchedOf[events.OvertimeNumberChanged](h))
+	assert.Equal(t, []events.OvertimeNumberChanged{{NewCount: 2}}, dispatchedOf[events.OvertimeNumberChanged](h.dispatched))
 	assert.Equal(t, 2, h.gameState.overtimeCount)
 }
 
-func TestStateBinder_BindGameRules_MatchStarted(t *testing.T) {
+func TestEntityBinder_BindGameRules_MatchStarted(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
 	// m_eRoundWinReason is still "in progress" (as at create), so starting the match starts the first round
@@ -272,7 +279,7 @@ func TestStateBinder_BindGameRules_MatchStarted(t *testing.T) {
 	require.NotNil(t, h.gameState.lastMatchStartedChangedEvent)
 	assert.False(t, h.gameState.lastMatchStartedChangedEvent.OldIsStarted)
 	assert.True(t, h.gameState.lastMatchStartedChangedEvent.NewIsStarted)
-	assert.Empty(t, dispatchedOf[events.MatchStartedChanged](h), "without mimic the event is recorded, not dispatched")
+	assert.Empty(t, dispatchedOf[events.MatchStartedChanged](h.dispatched), "without mimic the event is recorded, not dispatched")
 
 	require.NotNil(t, h.gameState.lastRoundStartEvent)
 	assert.Equal(t, 1, h.clearedGrenadeProjectiles)

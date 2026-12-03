@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/golang/geo/r3"
 	dp "github.com/markus-wa/godispatch"
 	"google.golang.org/protobuf/proto"
 
@@ -84,7 +83,7 @@ type Parser struct {
 	msgDispatcher                   *dp.Dispatcher            // Net-message dispatcher
 	decryptionKey                   []byte                    // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
-	stateBinder                     stateBinder
+	entityBinder                    entityBinder
 	eventDispatcher                 *dp.Dispatcher
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
@@ -113,26 +112,19 @@ type Parser struct {
 
 	// Additional fields, mainly caching & tracking things
 
-	bombsiteA             bombsite
-	bombsiteB             bombsite
-	rawPlayers            map[int]*cs.PlayerInfo                                   // Maps entity IDs to 'raw' player info
-	dirtyControllers      map[int]*dirtyPlayerController                           // Player controllers whose identity / connection state changed in the current entity packet
-	provisionalNames      map[*cs.Player]struct{}                                  // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
-	triggers              map[int]*boundingBoxInformation                          // Maps entity IDs to triggers (used for bombsites)
-	gameEventDescs        map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
-	equipmentTypePerModel map[uint64]cs.EquipmentType                              // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
-	stringTables          []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
-	delayedEventHandlers  []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
-	pendingMessagesCache  []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
-	pendingMsgBufs        []*[]byte                                                // Pool entries backing pendingMessagesCache's buffers, returned to msgBufPool when the packet is done
-	pendingMsgs           []any                                                    // The decoded net-messages (and warnings) of the current packet, see decodeDemoPacket()
-	snappyScratch         []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
-	largeFrameBuf         []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
-	largestPayload        int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
-	userCmdStates         map[int32]*userCmdPlayerState                            // Per-player command-number ring reconstructed from full + delta updates
-	userCmdButtonStates   map[int32]*userCmdButtonPlayerState                      // Per-player command-number ring containing buttonstate1 only
-	hasUserCmdMessages    bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
-	lastUniqueID          uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
+	gameEventDescs       map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
+	stringTables         []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
+	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
+	pendingMessagesCache []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
+	pendingMsgBufs       []*[]byte                                                // Pool entries backing pendingMessagesCache's buffers, returned to msgBufPool when the packet is done
+	pendingMsgs          []any                                                    // The decoded net-messages (and warnings) of the current packet, see decodeDemoPacket()
+	snappyScratch        []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
+	largeFrameBuf        []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
+	largestPayload       int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
+	userCmdStates        map[int32]*userCmdPlayerState                            // Per-player command-number ring reconstructed from full + delta updates
+	userCmdButtonStates  map[int32]*userCmdButtonPlayerState                      // Per-player command-number ring containing buttonstate1 only
+	hasUserCmdMessages   bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
+	lastUniqueID         uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
 }
 
 // nextUniqueID returns the next monotonically increasing id for entities created during this parse
@@ -144,22 +136,6 @@ type Parser struct {
 // race-detector-clean if that ever changes.
 func (p *Parser) nextUniqueID() cs.UniqueID {
 	return cs.UniqueID(atomic.AddUint64(&p.lastUniqueID, 1))
-}
-
-type bombsite struct {
-	index  int
-	center r3.Vector
-}
-
-type boundingBoxInformation struct {
-	min r3.Vector
-	max r3.Vector
-}
-
-func (bbi boundingBoxInformation) contains(point r3.Vector) bool {
-	return point.X >= bbi.min.X && point.X <= bbi.max.X &&
-		point.Y >= bbi.min.Y && point.Y <= bbi.max.Y &&
-		point.Z >= bbi.min.Z && point.Z <= bbi.max.Z
 }
 
 // ServerClasses returns the server-classes of this demo.
@@ -473,19 +449,12 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.config = cfg
 	p.demostream = demostream
 
-	p.rawPlayers = make(map[int]*cs.PlayerInfo)
-	p.dirtyControllers = make(map[int]*dirtyPlayerController)
-	p.provisionalNames = make(map[*cs.Player]struct{})
-	p.triggers = make(map[int]*boundingBoxInformation)
 	p.missingPropsWarned = make(map[missingProperty]struct{})
 	p.demoInfoProvider = demoInfoProvider{parser: &p}
 	p.gameState = newGameState(p.demoInfoProvider)
-	p.equipmentTypePerModel = make(map[uint64]cs.EquipmentType)
 	p.userCmdStates = make(map[int32]*userCmdPlayerState)
 	p.userCmdButtonStates = make(map[int32]*userCmdButtonPlayerState)
 	p.gameEventHandler = newGameEventHandler(&p, cfg.IgnoreErrBombsiteIndexNotFound)
-	p.bombsiteA.index = -1
-	p.bombsiteB.index = -1
 	p.recordingPlayerSlot = -1
 	p.snapshotTick = -1
 	p.disableMimicSource1GameEvents = cfg.DisableMimicSource1Events
@@ -531,12 +500,26 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 
 	p.additionalNetMessageCreators = cfg.AdditionalNetMessageCreators
 
-	p.stateBinder = stateBinder{
+	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
 		serverClasses:                 p.ServerClasses,
+		bombsiteA:                     bombsite{index: -1},
+		bombsiteB:                     bombsite{index: -1},
+		triggers:                      make(map[int]*boundingBoxInformation),
 		disableMimicSource1GameEvents: p.disableMimicSource1GameEvents,
 		clearGrenadeProjectiles:       func() { p.gameEventHandler.clearGrenadeProjectiles() },
+		setError:                      p.setError,
+		delay:                         func(handler func()) { p.delayedEventHandlers = append(p.delayedEventHandlers, handler) },
+		currentFrame:                  p.CurrentFrame,
+		bombExploded:                  func() { p.gameEventHandler.recordBombExploded() },
+		nextUniqueID:                  p.nextUniqueID,
+		currentTime:                   p.CurrentTime,
+		hasUserCmdMessages:            func() bool { return p.hasUserCmdMessages },
+		rawPlayers:                    make(map[int]*cs.PlayerInfo),
+		dirtyControllers:              make(map[int]*dirtyPlayerController),
+		provisionalNames:              make(map[*cs.Player]struct{}),
+		equipmentTypePerModel:         make(map[uint64]cs.EquipmentType),
 	}
 
 	return &p

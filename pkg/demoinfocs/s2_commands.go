@@ -38,7 +38,7 @@ func (p *Parser) handleClassInfo(msg *msg.CDemoClassInfo) {
 
 	debugAllServerClasses(p.ServerClasses())
 
-	p.bindEntities()
+	p.entityBinder.bindEntities()
 
 	p.eventDispatcher.Dispatch(events.DataTablesParsed{})
 }

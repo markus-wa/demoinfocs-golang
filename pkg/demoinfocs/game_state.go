@@ -94,7 +94,7 @@ type infernoFireState struct {
 }
 
 // pendingInfernoLink is one side of an inferno <-> fire-grenade projectile link that was seen during
-// a frame before its counterpart (see parser.linkInfernoProjectile).
+// a frame before its counterpart (see entityBinder.linkInfernoProjectile).
 // Exactly one of projectile / infernoEntityID is set.
 type pendingInfernoLink struct {
 	frame           int
@@ -784,4 +784,90 @@ func (ptcp Participants) SpottedBy(spotter *cs.Player) []*cs.Player {
 	}
 
 	return spotted
+}
+
+func (gs *GameState) addThrownGrenade(p *cs.Player, wep *cs.Equipment) {
+	if p == nil {
+		// can happen for "unknown" players (see #162)
+		return
+	}
+
+	if gs.thrownGrenades[p] == nil {
+		gs.thrownGrenades[p] = make(map[cs.EquipmentType][]*cs.Equipment)
+	}
+
+	gs.thrownGrenades[p][wep.Type()] = append(gs.thrownGrenades[p][wep.Type()], wep)
+}
+
+func (gs *GameState) getThrownGrenade(p *cs.Player, wepType cs.EquipmentType) *cs.Equipment {
+	if p == nil {
+		// can happen for incendiaries or "unknown" players (see #162)
+		return nil
+	}
+
+	// Use an iterative approach with a visited set to prevent infinite loops
+	// caused by circular bot-controller relationships in demo data (see #620).
+	visited := make(map[*cs.Player]bool)
+	current := p
+
+	for current != nil && !visited[current] {
+		visited[current] = true
+
+		playerGrenades := gs.thrownGrenades[current]
+		grenades := playerGrenades[wepType]
+
+		if len(grenades) == 0 {
+			// Molotovs/incendiaries may be reported as the opposite type in game-events. (i.e. incendiary reported as molotov and vice versa)
+			if alternative := fireGrenadeAlternative(wepType); alternative != cs.EqUnknown {
+				grenades = playerGrenades[alternative]
+			}
+		}
+
+		// The most recently thrown one. Grenades that already detonated may still be in the list for a while
+		// (e.g. an HE projectile entity lingers after the explosion), so the oldest one is often not the right one.
+		if len(grenades) > 0 {
+			return grenades[len(grenades)-1]
+		}
+
+		// The player might be controlling a bot, in such case the thrown grenade is stored in the bot's state.
+		bot := current.ControlledBot()
+		if bot == nil || bot.SteamID64() == current.SteamID64() {
+			break
+		}
+
+		current = bot
+	}
+
+	return nil
+}
+
+// deleteThrownGrenade deletes the grenade getThrownGrenade() returns for the player and grenade type.
+// Use removeThrownGrenade() instead if the grenade is known.
+func (gs *GameState) deleteThrownGrenade(p *cs.Player, wepType cs.EquipmentType) {
+	gs.removeThrownGrenade(gs.getThrownGrenade(p, wepType))
+}
+
+// removeThrownGrenade removes the given grenade from the thrown grenades.
+// It's looked up across all players, as the player it was stored for (the projectile's thrower when it was
+// thrown, or a bot they controlled) isn't necessarily the one an event reports.
+func (gs *GameState) removeThrownGrenade(wep *cs.Equipment) {
+	if wep == nil {
+		return
+	}
+
+	for _, playerGrenades := range gs.thrownGrenades {
+		grenades := playerGrenades[wep.Type()]
+
+		i := slices.Index(grenades, wep)
+		if i < 0 {
+			continue
+		}
+
+		playerGrenades[wep.Type()] = slices.Delete(grenades, i, i+1)
+		if len(playerGrenades[wep.Type()]) == 0 {
+			delete(playerGrenades, wep.Type())
+		}
+
+		return
+	}
 }

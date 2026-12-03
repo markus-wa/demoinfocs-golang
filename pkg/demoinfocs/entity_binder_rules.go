@@ -3,40 +3,17 @@ package demoinfocs
 import (
 	"fmt"
 
-	dp "github.com/markus-wa/godispatch"
-
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// stateBinder binds the game state to the demo's entities, using only the collaborators below, so a
-// family can be tested on a bare GameState and synthetic entities without a Parser.
-//
-// Its families (see GLOSSARY.md) are method groups on this one type: they share these fields and
-// reach into each other while binding.
-type stateBinder struct {
-	gameState       *GameState
-	eventDispatcher *dp.Dispatcher
-
-	// serverClasses is read when a family binds rather than snapshotted up front: the send-tables
-	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.
-	serverClasses func() st.ServerClasses
-
-	// shortcut: copied from the Parser at construction, so changing p.disableMimicSource1GameEvents
-	// afterwards (some tests do) doesn't reach the binder; read it through a func once a binder test needs that.
-	disableMimicSource1GameEvents bool
-
-	// clearGrenadeProjectiles drops the tracked grenade projectiles at a round boundary.
-	clearGrenadeProjectiles func()
-}
-
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,
 // overtime, match-start and the round-start / round-end detection.
 //
 //nolint:funlen,gocognit,gocyclo
-func (b *stateBinder) bindGameRules() {
+func (b *entityBinder) bindGameRules() {
 	gameRules := b.serverClasses().FindByName("CCSGameRulesProxy")
 	stOnEntityCreated(gameRules, func(entity *st.Entity) {
 		grPrefix := func(s string) string {
