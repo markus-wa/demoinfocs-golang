@@ -13,7 +13,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -118,7 +117,7 @@ func (gs *GameState) handleIngameTickNumber(n ingameTickNumber) {
 
 func (gs *GameState) indexPlayerBySteamID(pl *cs.Player) {
 	if pl.SteamID64() > 0 {
-		gs.playersBySteamID32[steamid.To32(pl.SteamID64())] = pl
+		gs.playersBySteamID32[pl.SteamID32()] = pl
 	}
 }
 

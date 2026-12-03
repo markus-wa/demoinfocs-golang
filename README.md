@@ -26,7 +26,7 @@ See [broadcast example for live CSTV+ parsing](https://github.com/markus-wa/demo
 
 ### CS:GO
 
-v5+ dropped the Source 1 decoder, so they only parse CS2 demos. For CS:GO demos use v3 (CS:GO only) or v4 (CS:GO and CS2):
+v5 dropped the Source 1 decoder, so v5 and later parse CS2 demos only. For CS:GO demos use v3 (CS:GO only) or v4 (CS:GO and CS2):
 
 	go get -u github.com/markus-wa/demoinfocs-golang/v3/pkg/demoinfocs
 	go get -u github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs

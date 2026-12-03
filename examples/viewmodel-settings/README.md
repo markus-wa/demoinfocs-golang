@@ -22,4 +22,4 @@ Magisk: Viewmodel Offset=(2.5, 0.0, -1.5), FOV=60.0
 kaze: Viewmodel Offset=(2.5, 0.0, -1.5), FOV=60.0
 ```
 
-Note: Viewmodel settings are only available in CS2 demos. CS:GO demos will show zero values.
+Note: CS2 demos recorded before the viewmodel properties were added (e.g. 2023 demos) show zero values.

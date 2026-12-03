@@ -8,7 +8,7 @@ import (
 )
 
 func TestParse32(t *testing.T) {
-	for _, s := range []string{"STEAM_0:1:26343269", "STEAM_1:1:26343269", "[U:1:52686539]"} {
+	for _, s := range []string{"STEAM_0:1:26343269", "STEAM_1:1:26343269", "STEAM_5:1:26343269", "[U:1:52686539]"} {
 		t.Run(s, func(t *testing.T) {
 			id, err := Parse32(s)
 
@@ -26,6 +26,9 @@ func TestParse32_Error(t *testing.T) {
 		"STEAM_0:2:21643603",
 		"STEAM_0:b",
 		"STEAM_0:1:2:3",
+		"STEAM_foo:1:5",
+		"STEAM_6:1:5",
+		"STEAM_:1:5",
 		"[U:1:a]",
 		"[U:1:52686539",
 		"U:1:52686539]",

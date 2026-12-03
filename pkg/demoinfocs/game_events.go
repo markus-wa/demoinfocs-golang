@@ -769,7 +769,10 @@ func (geh gameEventHandler) playerConnect(data map[string]*msg.CMsgSource1Legacy
 
 		pl.XUID, err = guidToSteamID64(pl.GUID)
 		if err != nil {
-			geh.parser.setError(fmt.Errorf("failed to parse player XUID: %w", err))
+			geh.dispatch(events.ParserWarn{
+				Message: fmt.Sprintf("failed to parse XUID of player %q from networkid, XUID is 0", pl.Name),
+				Err:     err,
+			})
 		}
 	}
 

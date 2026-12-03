@@ -818,6 +818,34 @@ func TestGetCommunityId_Error(t *testing.T) {
 	assert.ErrorIs(t, err, strconv.ErrSyntax)
 }
 
+// [U:1:N] is account ID N, not N*2+1 (#826).
+func TestGetCommunityId_Steam3(t *testing.T) {
+	xuid, err := guidToSteamID64("[U:1:52686539]")
+	assert.NoError(t, err)
+	assert.Equal(t, uint64(76561198012952267), xuid)
+}
+
+func TestPlayerConnect_UnparseableNetworkIDWarns(t *testing.T) {
+	p := NewParser(rand.Reader)
+
+	var warns []events.ParserWarn
+	p.On(func(e events.ParserWarn) {
+		warns = append(warns, e)
+	})
+
+	p.gameEventHandler.playerConnect(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid":    {ValShort: proto.Int32(3)},
+		"name":      {ValString: proto.String("A")},
+		"networkid": {ValString: proto.String("STEAM_foo:1:5")},
+		"xuid":      {ValUint64: proto.Uint64(0)},
+	})
+
+	assert.False(t, p.aborted())
+	assert.Len(t, warns, 1)
+	assert.Error(t, warns[0].Err)
+	assert.Equal(t, uint64(0), p.rawPlayers[3].XUID)
+}
+
 // CS2's bomb_dropped game-event has the C4's entity-ID in entindex.
 func TestBombDropped_EntityIDFromEntindex(t *testing.T) {
 	p := NewParser(rand.Reader)

@@ -78,7 +78,7 @@ func (p *Parser) parseHeader() error {
 
 	switch h.Filestamp {
 	case filestampS1:
-		return fmt.Errorf("%w: CS:GO demos are no longer supported, downgrade to v3", ErrInvalidFileType)
+		return fmt.Errorf("%w: CS:GO demos are no longer supported, use v3 (CS:GO only) or v4 (CS:GO and CS2)", ErrInvalidFileType)
 
 	case filestampS2:
 		if !isCSTVBroadcast {
