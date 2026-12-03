@@ -537,6 +537,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		serverClasses:                 p.ServerClasses,
 		disableMimicSource1GameEvents: p.disableMimicSource1GameEvents,
 		clearGrenadeProjectiles:       func() { p.gameEventHandler.clearGrenadeProjectiles() },
+		setError:                      p.setError,
 	}
 
 	return &p

@@ -30,6 +30,9 @@ type stateBinder struct {
 
 	// clearGrenadeProjectiles drops the tracked grenade projectiles at a round boundary.
 	clearGrenadeProjectiles func()
+
+	// setError fails parsing with a fatal error.
+	setError func(error)
 }
 
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,

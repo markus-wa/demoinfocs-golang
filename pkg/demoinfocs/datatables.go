@@ -19,7 +19,7 @@ import (
 
 // Bind the attributes of the various entities to our structs on the parser
 func (p *Parser) bindEntities() {
-	p.bindTeamStates()
+	p.stateBinder.bindTeamStates()
 	p.bindBombSites()
 	p.bindPlayers()
 	p.bindWeapons()
@@ -351,8 +351,8 @@ func (p *Parser) removeBombEntity(entity *st.Entity) {
 	}
 }
 
-func (p *Parser) bindTeamStates() {
-	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CCSTeam"), func(entity *st.Entity) {
+func (b *stateBinder) bindTeamStates() {
+	stOnEntityCreated(b.serverClasses().FindByName("CCSTeam"), func(entity *st.Entity) {
 		teamVal := entity.MustPropertyValue("m_szTeamname")
 		team := teamVal.String()
 
@@ -360,16 +360,16 @@ func (p *Parser) bindTeamStates() {
 
 		switch team {
 		case "CT":
-			s = &p.gameState.ctState
+			s = &b.gameState.ctState
 
 		case "TERRORIST":
-			s = &p.gameState.tState
+			s = &b.gameState.tState
 
 		case "Unassigned": // Ignore
 		case "Spectator": // Ignore
 
 		default:
-			p.setError(fmt.Errorf("unexpected team %q", team))
+			b.setError(fmt.Errorf("unexpected team %q", team))
 		}
 
 		if s != nil {
@@ -389,7 +389,7 @@ func (p *Parser) bindTeamStates() {
 				oldScore := score
 				score = val.Int()
 
-				p.eventDispatcher.Dispatch(events.ScoreUpdated{
+				b.eventDispatcher.Dispatch(events.ScoreUpdated{
 					OldScore:  oldScore,
 					NewScore:  val.Int(),
 					TeamState: s,
@@ -400,7 +400,7 @@ func (p *Parser) bindTeamStates() {
 				oldClanName := clanName
 				clanName = val.Str()
 
-				p.eventDispatcher.Dispatch(events.TeamClanNameUpdated{
+				b.eventDispatcher.Dispatch(events.TeamClanNameUpdated{
 					OldName:   oldClanName,
 					NewName:   clanName,
 					TeamState: s,
