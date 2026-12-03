@@ -60,9 +60,9 @@ func kill(wep cs.EquipmentType) events.Kill {
 }
 ```
 
-[`cstest`](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest) provides test doubles with some state, e.g. `cstest.Equipment(wep)` of a given type or `cstest.Teams()`.
+[`cstest`](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest) provides test doubles with some state, e.g. `cstest.Equipment(wep)` of a given type, `cstest.Teams()` or `cstest.Player(cstest.Name("s1mple"), cstest.Team(ct), cstest.Health(100))`.
 Where a handler only passes a value along, the zero value is enough, e.g. `new(cs.Player)`.
-For richer state, such as players with names and teams, parse a demo.
+For richer state, such as players with weapons or positions, parse a demo.
 
 ## Testing the error path
 
