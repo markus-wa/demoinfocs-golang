@@ -20,10 +20,14 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
+
+// sendTablesParser is the send-tables parser, see stbridge.Parser.
+type sendTablesParser = stbridge.Parser[st.ServerClasses, st.EntityHandler]
 
 // header contains information from a demo's header.
 type header struct {
@@ -76,7 +80,7 @@ type Parser struct {
 	config                          config.Config
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
-	stParser                        *st.Parser
+	stParser                        sendTablesParser
 	additionalNetMessageCreators    map[int]config.NetMessageCreator // Map of net-message-IDs to NetMessageCreators (for parsing custom net-messages)
 	msgQueue                        chan any                         // Queue of net-messages
 	msgDispatcher                   *dp.Dispatcher                   // Net-message dispatcher
@@ -499,7 +503,7 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	p.abort.onStop = p.unregisterAllHandlers
 
 	// Created up front so ServerClasses() values obtained before the header is parsed stay live.
-	p.stParser = st.NewParser()
+	p.stParser = stbridge.NewParser(nil).(sendTablesParser)
 	p.stParser.OnEntity(p.onEntity)
 
 	registerInternal(&p, p.handleGameEventList)

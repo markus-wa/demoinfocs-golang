@@ -1,12 +1,39 @@
 // Package stbridge gives other internal packages access to unexported functionality of the send-tables package:
-// internal/stfake to the send-tables parser's synthetic entities and package demoinfocs to the registration of
-// its own (internal) entity callbacks.
+// package demoinfocs to the send-tables parser and the registration of its own (internal) entity callbacks,
+// internal/stfake to parsers with synthetic server-classes and their synthetic entities.
 // It also owns PropertyValueType and the ValType* constants, which both packages use for BindProperty.
 //
 // The send-tables package sets the hooks in its init(). They are typed with any because the
 // send-tables package imports this package, so this package can't import it back.
 // Use internal/stfake and the typed st* helpers of package demoinfocs instead of calling the hooks directly.
 package stbridge
+
+import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+
+// Parser is the send-tables parser, the unexported *sendtables.parser, as returned by NewParser.
+// SC is sendtables.ServerClasses and H sendtables.EntityHandler; they are type parameters because this package
+// can't import the send-tables package.
+type Parser[SC, H any] interface {
+	// ServerClasses returns a view of all known server-classes, which includes classes added later on.
+	ServerClasses() SC
+	// OnEntity registers a handler that's called when an entity is created, updated, deleted, etc.
+	OnEntity(h H)
+	// OnServerInfo processes a CSVCMsg_ServerInfo message.
+	OnServerInfo(m *msg.CSVCMsg_ServerInfo) error
+	// OnDemoClassInfo processes a CDemoClassInfo message, registering the server-classes.
+	OnDemoClassInfo(m *msg.CDemoClassInfo) error
+	// SetInstanceBaseline sets the raw instance-baseline data for a server-class by ID.
+	SetInstanceBaseline(scID int, data []byte)
+	// ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.
+	ParsePacket(b []byte) error
+	// OnPacketEntities processes a PacketEntities message.
+	OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error
+}
+
+// NewParser returns a new *sendtables.parser that knows server-classes with the given names, see Parser.
+// Package demoinfocs passes none: its parser learns the server-classes from the demo.
+// internal/stfake passes the classes of its synthetic entities.
+var NewParser func(classes []string) any
 
 // PropertyValueType specifies which field of a PropertyValue a BindProperty binding uses.
 type PropertyValueType int
@@ -46,29 +73,26 @@ var (
 
 // Hooks for internal/stfake.
 var (
-	// NewParser returns a new *Parser that knows server-classes with the given names.
-	NewParser func(classes []string) any
-
 	// NewEntity returns a new synthetic *Entity that declares exactly the given properties, in that (field-path) order.
-	// parser is a *Parser and may be nil; if it's not, class must be one of its server-classes.
+	// parser is a *sendtables.parser and may be nil; if it's not, class must be one of its server-classes.
 	// The entity doesn't keep a reference to the parser, pass the same one to Create, Set and Destroy.
 	NewEntity func(parser any, class string, id, serial int, names []string, values []any) any
 
 	// Create fires everything an entity packet fires when it creates the entity.
-	// parser is the entity's *Parser (may be nil).
+	// parser is the entity's *sendtables.parser (may be nil).
 	Create func(entity, parser any)
 
 	// Set sets the given property values of the entity, in field-path order.
 	// If fire is set, each property's update handlers fire right after it's set.
 	// If finish is set as well, the entity's update is finished like at the end of an entity packet.
-	// parser is the entity's *Parser (may be nil).
+	// parser is the entity's *sendtables.parser (may be nil).
 	Set func(entity, parser any, names []string, values []any, fire, finish bool)
 
 	// Destroy deletes the entity like an entity packet does.
-	// parser is the entity's *Parser (may be nil).
+	// parser is the entity's *sendtables.parser (may be nil).
 	Destroy func(entity, parser any)
 
 	// Leave makes the entity leave the PVS without being deleted, like an entity packet does.
-	// parser is the entity's *Parser (may be nil).
+	// parser is the entity's *sendtables.parser (may be nil).
 	Leave func(entity, parser any)
 )

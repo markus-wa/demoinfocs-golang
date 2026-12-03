@@ -37,7 +37,7 @@ One line per breaking change, old → new.
 - `Entity.GetIndex()` / `GetSerial()` → `Entity.ID()` / `SerialNum()`.
 - `Entity.Destroy()` → removed; no replacement.
 - `Entity.Get(name)`, `Exists(name)`, `GetBool`/`GetInt32`/`GetUint32`/`GetUint64`/`GetFloat32`/`GetString`, `Map()` → `Entity.PropertyValue(name)`.
-- `sendtablescs2.NewParser(onPanic)` → `sendtables.NewParser()`.
+- `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.

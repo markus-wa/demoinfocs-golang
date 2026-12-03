@@ -99,7 +99,7 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 	})
 }
 
-func newBombTestParser() (*Parser, *st.Parser) {
+func newBombTestParser() (*Parser, stfake.Parser) {
 	p := newParser()
 	stParser := stfake.NewParser("CC4", "CPlantedC4")
 	stParser.OnEntity(p.onEntity)
@@ -111,13 +111,13 @@ func newBombTestParser() (*Parser, *st.Parser) {
 
 // createFakePlantedC4 creates a planted bomb entity and returns a function to update its properties.
 // Properties not listed in props are missing from the entity, the listed ones have no value yet.
-func createFakePlantedC4(stParser *st.Parser, props ...string) func(name string, val any) {
+func createFakePlantedC4(stParser stfake.Parser, props ...string) func(name string, val any) {
 	return createFakePlantedC4WithOwner(stParser, nil, props...)
 }
 
 // createFakePlantedC4WithOwner is createFakePlantedC4 with m_hOwnerEntity already set at creation, e.g. for a
 // planted C4 that comes before its planter's pawn (and thus before the player) in the first packet.
-func createFakePlantedC4WithOwner(stParser *st.Parser, owner any, props ...string) func(name string, val any) {
+func createFakePlantedC4WithOwner(stParser stfake.Parser, owner any, props ...string) func(name string, val any) {
 	entityProps := make([]stfake.Prop, 0, 2+len(props))
 	entityProps = append(entityProps, stfake.P("m_hOwnerEntity", owner), stfake.P("m_nBombSite", nil))
 
@@ -198,7 +198,7 @@ const (
 )
 
 // createFakeC4 creates a (not planted) bomb entity with the given owner and returns a function to update the owner and the entity.
-func createFakeC4(stParser *st.Parser, owner uint64) (func(owner uint64), *st.Entity) {
+func createFakeC4(stParser stfake.Parser, owner uint64) (func(owner uint64), *st.Entity) {
 	entity := stfake.New(stfake.Spec{
 		Parser: stParser,
 		Class:  "CC4",

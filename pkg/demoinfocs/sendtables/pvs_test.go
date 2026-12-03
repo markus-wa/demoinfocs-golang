@@ -10,7 +10,7 @@ import (
 
 // pvsTestParser returns a budgetTestParser that logs the entity handlers' ops and the
 // OnLeavePVS and OnDestroy delegates of all its entities.
-func pvsTestParser(t *testing.T) (*Parser, *[]string) {
+func pvsTestParser(t *testing.T) (*parser, *[]string) {
 	t.Helper()
 
 	p := budgetTestParser(t)
@@ -31,7 +31,7 @@ func pvsTestParser(t *testing.T) (*Parser, *[]string) {
 	return p, &log
 }
 
-func pvsPacket(t *testing.T, p *Parser, log *[]string, ops ...entityOp) []string {
+func pvsPacket(t *testing.T, p *parser, log *[]string, ops ...entityOp) []string {
 	t.Helper()
 
 	*log = nil
@@ -134,7 +134,7 @@ func TestPVS_LeaveThenRecreatedNewSerial(t *testing.T) {
 
 // reentryTestParser returns a pvsTestParser that also logs the OnEnterPVS and OnUpdateFinished delegates,
 // the m_arr update handler (with the array's length) and the created-handlers of class 0.
-func reentryTestParser(t *testing.T) (*Parser, *[]string) {
+func reentryTestParser(t *testing.T) (*parser, *[]string) {
 	t.Helper()
 
 	p, log := pvsTestParser(t)

@@ -85,7 +85,7 @@ func flatten(props []Prop) (names []string, values []any) {
 type Spec struct {
 	// Parser is optional. If set, Class must be one of its server-classes; creating the entity fires the
 	// class's created-handlers and the parser's entity handlers (Parser.OnEntity).
-	Parser *st.Parser
+	Parser Parser
 	// Class is the name of the entity's server-class.
 	Class  string
 	ID     int
@@ -98,19 +98,21 @@ type Spec struct {
 // parsers maps each synthetic *st.Entity that has a Spec.Parser to that parser.
 // Entities without a parser have no entry. Entries are never removed, so parser-bound entities
 // live as long as the test binary - acceptable for tests.
-var parsers sync.Map // *st.Entity -> *st.Parser
+var parsers sync.Map // *st.Entity -> Parser
 
 // parserOf returns e's Spec.Parser, nil if it has none.
-func parserOf(e *st.Entity) *st.Parser {
+func parserOf(e *st.Entity) any {
 	p, _ := parsers.Load(e)
-	parser, _ := p.(*st.Parser)
 
-	return parser
+	return p
 }
 
+// Parser is a send-tables parser, see stbridge.Parser.
+type Parser = stbridge.Parser[st.ServerClasses, st.EntityHandler]
+
 // NewParser returns a send-tables parser that knows server-classes with the given names, and nothing else.
-func NewParser(classes ...string) *st.Parser {
-	return stbridge.NewParser(classes).(*st.Parser)
+func NewParser(classes ...string) Parser {
+	return stbridge.NewParser(classes).(Parser)
 }
 
 // New returns a new synthetic entity.

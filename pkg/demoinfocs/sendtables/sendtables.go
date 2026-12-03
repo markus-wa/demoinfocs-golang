@@ -1,7 +1,7 @@
-// Package sendtables decodes CS2 send-tables (flattened serializers) and packet entities.
+// Package sendtables provides the server-classes (ServerClass), entities (Entity) and their properties (Property)
+// of CS2 demos, see demoinfocs.Parser.ServerClasses() and the GameState's entities.
 //
-// The decoding is mostly used internally by package demoinfocs, but the package is also interesting
-// for direct access to server-classes (ServerClass), entities (Entity) and their properties (Property).
+// It also decodes them from send-tables (flattened serializers) and packet entities, for package demoinfocs.
 package sendtables
 
 import (

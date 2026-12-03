@@ -18,7 +18,7 @@ import (
 )
 
 // The files in testdata/s2 were extracted from s2.dem (test/cs-demos/s2/s2.dem):
-//   - sendtables.bin: the data of DEM_SendTables (the schema, see Parser.ParsePacket())
+//   - sendtables.bin: the data of DEM_SendTables (the schema, see parser.ParsePacket())
 //   - classinfo.pb: DEM_ClassInfo
 //   - baselines.bin: the instance baselines (varints class ID and size, followed by the data)
 //   - packetentities.bin: the first 20 svc_PacketEntities messages, see readPacketEntities()
@@ -94,10 +94,10 @@ func readPacketEntities(b []byte) (msgs []*msg.CSVCMsg_PacketEntities) {
 }
 
 // newS2Parser returns a parser with the schema, classes and baselines of s2.dem, using the given schema data.
-func newS2Parser(tb testing.TB, sendTables []byte) (*Parser, error) {
+func newS2Parser(tb testing.TB, sendTables []byte) (*parser, error) {
 	tb.Helper()
 
-	p := NewParser()
+	p := newParser()
 
 	require.NoError(tb, p.OnServerInfo(&msg.CSVCMsg_ServerInfo{MaxClasses: proto.Int32(s2MaxClasses)}))
 
@@ -145,7 +145,7 @@ func newS2Parser(tb testing.TB, sendTables []byte) (*Parser, error) {
 
 // applyPacketEntities applies the messages, it returns the first error.
 // Failures can be panics (e.g. of ParsePacket()), they're returned as error by the boundaries in package demoinfocs.
-func applyPacketEntities(p *Parser, msgs []*msg.CSVCMsg_PacketEntities) (err error) {
+func applyPacketEntities(p *parser, msgs []*msg.CSVCMsg_PacketEntities) (err error) {
 	defer func() {
 		if recover() != nil {
 			err = errPanicked
@@ -189,7 +189,7 @@ func FuzzSendTables(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, sendTables []byte) {
 		fuzzcheck.Run(t, len(sendTables), func() {
-			var p *Parser
+			var p *parser
 
 			func() {
 				defer func() { _ = recover() }()
@@ -208,7 +208,7 @@ func FuzzSendTables(f *testing.F) {
 // and reset for each input.
 var packetEntitiesParser struct {
 	sync.Mutex
-	p *Parser
+	p *parser
 }
 
 // FuzzPacketEntities applies fuzzed svc_PacketEntities messages (see readPacketEntities()) with the schema of s2.dem.
