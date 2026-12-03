@@ -23,17 +23,17 @@ func (p *Parser) bindEntities() {
 	p.stateBinder.bindBombSites()
 	p.bindPlayers()
 	p.bindWeapons()
-	p.bindBomb()
+	p.stateBinder.bindBomb()
 	p.stateBinder.bindGameRules()
 	p.bindHostages()
 }
 
 //nolint:gocognit,gocyclo,funlen
-func (p *Parser) bindBomb() {
-	bomb := &p.gameState.bomb
+func (b *stateBinder) bindBomb() {
+	bomb := &b.gameState.bomb
 
 	// Track bomb when it is dropped on the ground or being held by a player
-	scC4 := p.stParser.ServerClasses().FindByName("CC4")
+	scC4 := b.serverClasses().FindByName("CC4")
 	stOnEntityCreated(scC4, func(bombEntity *st.Entity) {
 		csBomb(bomb).C4 = bombEntity
 
@@ -43,8 +43,8 @@ func (p *Parser) bindBomb() {
 		var pickedUpBy *cs.Player
 
 		setCarrier := func(carrier *cs.Player) {
-			if carrier != nil && carrier != pickedUpBy && !p.disableMimicSource1GameEvents {
-				p.eventDispatcher.Dispatch(events.BombPickup{
+			if carrier != nil && carrier != pickedUpBy && !b.disableMimicSource1GameEvents {
+				b.eventDispatcher.Dispatch(events.BombPickup{
 					Player: carrier,
 				})
 			}
@@ -54,27 +54,27 @@ func (p *Parser) bindBomb() {
 
 		stOnUpdate(bombEntity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
 			handle := val.Handle()
-			carrier := p.gameState.Participants().FindByPawnHandle(handle)
+			carrier := b.gameState.Participants().FindByPawnHandle(handle)
 			dropped := handle == constants.InvalidEntityHandleSource2
 
 			if carrier == nil && !dropped {
 				// the owner's pawn may not be known yet (e.g. the C4 comes before it in the first packet), try again at the end of the frame
-				p.delayedEventHandlers = append(p.delayedEventHandlers, func() {
+				b.delay(func() {
 					// the C4 may have been destroyed or re-created (same index, new entity) in the meantime
-					if p.gameState.entities[bombEntity.ID()] != bombEntity ||
+					if b.gameState.entities[bombEntity.ID()] != bombEntity ||
 						bombEntity.MustPropertyValue("m_hOwnerEntity").Handle() != handle {
 						return
 					}
 
-					if carrier := p.gameState.Participants().FindByPawnHandle(handle); carrier != nil {
+					if carrier := b.gameState.Participants().FindByPawnHandle(handle); carrier != nil {
 						setCarrier(carrier)
 					}
 				})
 			}
 
 			// passing the bomb to a player that isn't known yet isn't a drop
-			if dropped && pickedUpBy != nil && !p.disableMimicSource1GameEvents {
-				p.eventDispatcher.Dispatch(events.BombDropped{
+			if dropped && pickedUpBy != nil && !b.disableMimicSource1GameEvents {
+				b.eventDispatcher.Dispatch(events.BombDropped{
 					Player:   pickedUpBy,
 					EntityID: bombEntity.ID(),
 				})
@@ -88,28 +88,28 @@ func (p *Parser) bindBomb() {
 			if val.Bool() { //nolint:nestif
 				planterHandle := bombEntity.MustPropertyValue("m_hOwnerEntity").Handle()
 
-				pawnEntity := p.gameState.entities[entityIDFromHandle(planterHandle)]
+				pawnEntity := b.gameState.entities[entityIDFromHandle(planterHandle)]
 				if pawnEntity == nil {
 					return
 				}
 
 				ctlHandle := pawnEntity.MustPropertyValue("m_hController").Handle()
 
-				ctlEntity := p.gameState.entities[entityIDFromHandle(ctlHandle)]
+				ctlEntity := b.gameState.entities[entityIDFromHandle(ctlHandle)]
 				if ctlEntity == nil {
 					return
 				}
 
 				ctlID := ctlEntity.ID()
 
-				planter := p.gameState.playersByEntityID[ctlID]
+				planter := b.gameState.playersByEntityID[ctlID]
 				if planter == nil {
 					return
 				}
 
-				p.gameState.currentPlanter = planter
+				b.gameState.currentPlanter = planter
 
-				siteNumber := p.gameState.currentPlanter.PlayerPawnEntity().MustPropertyValue("m_nWhichBombZone").Int()
+				siteNumber := b.gameState.currentPlanter.PlayerPawnEntity().MustPropertyValue("m_nWhichBombZone").Int()
 				site := events.BombsiteUnknown
 
 				switch siteNumber {
@@ -118,50 +118,50 @@ func (p *Parser) bindBomb() {
 				case 2:
 					site = events.BombsiteB
 				case 0:
-					site = p.stateBinder.getClosestBombsiteFromPosition(planter.Position())
+					site = b.getClosestBombsiteFromPosition(planter.Position())
 				}
 
-				if !p.disableMimicSource1GameEvents {
-					p.eventDispatcher.Dispatch(events.BombPlantBegin{
+				if !b.disableMimicSource1GameEvents {
+					b.eventDispatcher.Dispatch(events.BombPlantBegin{
 						BombEventBase: events.BombEventBase{
-							Player: p.gameState.currentPlanter,
+							Player: b.gameState.currentPlanter,
 							Site:   site,
 						},
 					})
 				}
-			} else if p.gameState.currentPlanter != nil {
-				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
+			} else if b.gameState.currentPlanter != nil {
+				b.eventDispatcher.Dispatch(events.BombPlantAborted{Player: b.gameState.currentPlanter})
 			}
 		})
 
 		stOnDestroy(bombEntity, func() {
 			// the bomb was re-created (e.g. round restart) while it was being planted
-			if isEntityReplaced(bombEntity) && p.gameState.currentPlanter != nil &&
+			if isEntityReplaced(bombEntity) && b.gameState.currentPlanter != nil &&
 				bombEntity.MustPropertyValue("m_bStartedArming").Bool() {
-				p.eventDispatcher.Dispatch(events.BombPlantAborted{Player: p.gameState.currentPlanter})
+				b.eventDispatcher.Dispatch(events.BombPlantAborted{Player: b.gameState.currentPlanter})
 			}
 
-			p.gameState.currentPlanter = nil
+			b.gameState.currentPlanter = nil
 
-			p.removeBombEntity(bombEntity)
+			b.removeBombEntity(bombEntity)
 		})
 	})
 
 	// Track bomb when it has been planted
-	scPlantedC4 := p.stParser.ServerClasses().FindByName("CPlantedC4")
+	scPlantedC4 := b.serverClasses().FindByName("CPlantedC4")
 	stOnEntityCreated(scPlantedC4, func(bombEntity *st.Entity) {
 		csBomb(bomb).PlantedC4 = bombEntity
 		// the planter's CC4 is only destroyed later in the same packet, nobody carries the planted bomb
 		csBomb(bomb).C4 = nil
 
-		p.gameState.currentPlanter = nil
+		b.gameState.currentPlanter = nil
 
 		ownerProp := bombEntity.MustPropertyValue("m_hOwnerEntity")
 
 		var planter *cs.Player
 
 		findPlanter := func(handle uint64) {
-			planter = p.gameState.Participants().FindByPawnHandle(handle)
+			planter = b.gameState.Participants().FindByPawnHandle(handle)
 		}
 
 		// the planter's pawn may not be known yet, e.g. when the recording started after the plant
@@ -176,7 +176,7 @@ func (p *Parser) bindBomb() {
 				isPlanterPending = true
 
 				// try again at the end of the frame, once all entities of the packet have been created
-				p.delayedEventHandlers = append(p.delayedEventHandlers, func() {
+				b.delay(func() {
 					findPlanter(handle)
 				})
 			}
@@ -197,11 +197,11 @@ func (p *Parser) bindBomb() {
 		}
 
 		dispatchBombPlanted := func() {
-			if p.disableMimicSource1GameEvents {
+			if b.disableMimicSource1GameEvents {
 				return
 			}
 
-			p.eventDispatcher.Dispatch(events.BombPlanted{
+			b.eventDispatcher.Dispatch(events.BombPlanted{
 				BombEventBase: events.BombEventBase{
 					Player: planter,
 					Site:   site,
@@ -211,18 +211,18 @@ func (p *Parser) bindBomb() {
 
 		if isPlanterPending {
 			// dispatched after the planter has been looked up again (delayed handlers run in order)
-			p.delayedEventHandlers = append(p.delayedEventHandlers, dispatchBombPlanted)
+			b.delay(dispatchBombPlanted)
 		} else {
 			dispatchBombPlanted()
 		}
 
 		dispatchBombExplode := func() {
-			if p.disableMimicSource1GameEvents {
+			if b.disableMimicSource1GameEvents {
 				return
 			}
 
-			p.gameEventHandler.frameToBombExploded[p.CurrentFrame()] = true
-			p.eventDispatcher.Dispatch(events.BombExplode{
+			b.frameToBombExploded[b.currentFrame()] = true
+			b.eventDispatcher.Dispatch(events.BombExplode{
 				BombEventBase: events.BombEventBase{
 					Player: planter,
 					Site:   site,
@@ -257,7 +257,7 @@ func (p *Parser) bindBomb() {
 				// We detect only explosions here, defuse events are detected with m_bBombDefused updates which seems more suitable.
 				// When the bomb is defused, m_bBombTicking is set to false and then m_hBombDefuser is set to nil.
 				// It means that if a player is currently defusing the bomb, it's a defuse event.
-				if p.gameState.currentDefuser != nil {
+				if b.gameState.currentDefuser != nil {
 					return
 				}
 
@@ -273,8 +273,8 @@ func (p *Parser) bindBomb() {
 
 			isValidPlayer := val.Handle() != constants.InvalidEntityHandleSource2
 			if isValidPlayer {
-				defuser := p.gameState.Participants().FindByPawnHandle(val.Handle())
-				p.gameState.currentDefuser = defuser
+				defuser := b.gameState.Participants().FindByPawnHandle(val.Handle())
+				b.gameState.currentDefuser = defuser
 				hasKit := false
 
 				// defuser may be nil for POV demos
@@ -282,8 +282,8 @@ func (p *Parser) bindBomb() {
 					hasKit = defuser.HasDefuseKit()
 				}
 
-				if !p.disableMimicSource1GameEvents {
-					p.eventDispatcher.Dispatch(events.BombDefuseStart{
+				if !b.disableMimicSource1GameEvents {
+					b.eventDispatcher.Dispatch(events.BombDefuseStart{
 						Player: defuser,
 						HasKit: hasKit,
 						Site:   site,
@@ -297,14 +297,14 @@ func (p *Parser) bindBomb() {
 
 			if isDefusedVal.Any != nil {
 				isDefused := isDefusedVal.Bool()
-				if !isDefused && p.gameState.currentDefuser != nil {
-					p.eventDispatcher.Dispatch(events.BombDefuseAborted{
-						Player: p.gameState.currentDefuser,
+				if !isDefused && b.gameState.currentDefuser != nil {
+					b.eventDispatcher.Dispatch(events.BombDefuseAborted{
+						Player: b.gameState.currentDefuser,
 					})
 				}
 			}
 
-			p.gameState.currentDefuser = nil
+			b.gameState.currentDefuser = nil
 		})
 
 		// Updated when the bomb has been planted and defused.
@@ -314,9 +314,9 @@ func (p *Parser) bindBomb() {
 			}
 
 			isDefused := val.Bool()
-			if isDefused && !p.disableMimicSource1GameEvents {
-				defuser := p.gameState.Participants().FindByPawnHandle(bombEntity.MustPropertyValue("m_hBombDefuser").Handle())
-				p.eventDispatcher.Dispatch(events.BombDefused{
+			if isDefused && !b.disableMimicSource1GameEvents {
+				defuser := b.gameState.Participants().FindByPawnHandle(bombEntity.MustPropertyValue("m_hBombDefuser").Handle())
+				b.eventDispatcher.Dispatch(events.BombDefused{
 					BombEventBase: events.BombEventBase{
 						Player: defuser,
 						Site:   site,
@@ -326,16 +326,16 @@ func (p *Parser) bindBomb() {
 		})
 
 		stOnDestroy(bombEntity, func() {
-			p.gameState.currentDefuser = nil
+			b.gameState.currentDefuser = nil
 
-			p.removeBombEntity(bombEntity)
+			b.removeBombEntity(bombEntity)
 		})
 	})
 }
 
 // removeBombEntity unsets the destroyed CC4 or CPlantedC4 from the bomb, keeping its position for Bomb.Position().
-func (p *Parser) removeBombEntity(entity *st.Entity) {
-	bomb := &p.gameState.bomb
+func (b *stateBinder) removeBombEntity(entity *st.Entity) {
+	bomb := &b.gameState.bomb
 	state := csBomb(bomb)
 
 	if entity != state.C4 && entity != state.PlantedC4 {

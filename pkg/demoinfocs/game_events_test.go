@@ -871,7 +871,7 @@ func TestBombDropped_EntityIDFromEntindex(t *testing.T) {
 func TestBombDropped_PlayerFromUserIDPawn(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
-	pl := addFakeBombCarrier(p)
+	pl := addFakeBombCarrier(p.gameState)
 
 	var got []events.BombDropped
 	p.On(func(e events.BombDropped) {
@@ -890,7 +890,7 @@ func TestBombDropped_PlayerFromUserIDPawn(t *testing.T) {
 func TestBombPickup_PlayerFromUserIDPawn(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
-	pl := addFakeBombCarrier(p)
+	pl := addFakeBombCarrier(p.gameState)
 
 	var got []events.BombPickup
 	p.On(func(e events.BombPickup) {

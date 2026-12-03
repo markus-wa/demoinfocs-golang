@@ -13,6 +13,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -31,17 +32,25 @@ type binderHarness struct {
 	gameState *GameState
 	stParser  stfake.Parser
 	binder    stateBinder
+	frame     int // the binder's current frame
 
 	clearedGrenadeProjectiles int
 	dispatched                []any
 	errs                      []error
+	delayed                   []func()
 }
 
 func newBinderHarness(classes ...string) *binderHarness {
+	// The binder never sees this bare Parser: it only backs the GameState's demoInfoProvider, through which
+	// players look up their pawns, and tracks the created entities like a parse does.
+	p := new(Parser)
+	p.gameState = newGameState(demoInfoProvider{parser: p})
+
 	h := &binderHarness{
-		gameState: newGameState(demoInfoProvider{}),
+		gameState: p.gameState,
 		stParser:  stfake.NewParser(classes...),
 	}
+	h.stParser.OnEntity(p.onEntity)
 
 	dispatcher := new(dp.Dispatcher)
 	dispatcher.RegisterHandler(func(e any) { h.dispatched = append(h.dispatched, e) })
@@ -53,9 +62,21 @@ func newBinderHarness(classes ...string) *binderHarness {
 		triggers:                make(map[int]*boundingBoxInformation),
 		clearGrenadeProjectiles: func() { h.clearedGrenadeProjectiles++ },
 		setError:                func(err error) { h.errs = append(h.errs, err) },
+		delay:                   func(handler func()) { h.delayed = append(h.delayed, handler) },
+		currentFrame:            func() int { return h.frame },
+		frameToBombExploded:     make(map[int]bool),
 	}
 
 	return h
+}
+
+// endFrame runs the handlers the binder delayed to the end of the frame.
+func (h *binderHarness) endFrame() {
+	for _, handler := range h.delayed {
+		handler()
+	}
+
+	h.delayed = nil
 }
 
 func (h *binderHarness) resetCaptured() {
@@ -399,4 +420,58 @@ func TestStateBinder_GetClosestBombsiteFromPosition(t *testing.T) {
 
 	assert.Equal(t, events.BombsiteA, b.getClosestBombsiteFromPosition(r3.Vector{X: -2, Y: 2, Z: 2}))
 	assert.Equal(t, events.BombsiteB, b.getClosestBombsiteFromPosition(r3.Vector{X: 3, Y: 6, Z: 5}))
+}
+
+func newBombHarness() *binderHarness {
+	h := newBinderHarness("CC4", "CPlantedC4")
+	h.binder.bindBomb()
+
+	return h
+}
+
+func TestStateBinder_BindBomb(t *testing.T) {
+	invalid := uint64(constants.InvalidEntityHandleSource2)
+	plantedProps := []string{"m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused"}
+
+	t.Run("pickup and drop", func(t *testing.T) {
+		h := newBombHarness()
+		pl := addFakeBombCarrier(h.gameState)
+
+		setOwner, _ := createFakeC4(h.stParser, invalid)
+		setOwner(testBombPawnHandle)
+		assert.Same(t, pl, h.gameState.Bomb().Carrier())
+
+		setOwner(invalid)
+		assert.Nil(t, h.gameState.Bomb().Carrier())
+
+		assert.Equal(t, []events.BombPickup{{Player: pl}}, dispatchedOf[events.BombPickup](h.dispatched))
+		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, dispatchedOf[events.BombDropped](h.dispatched))
+	})
+
+	t.Run("planted and exploded", func(t *testing.T) {
+		h := newBombHarness()
+		h.frame = 42
+		pl := addFakeBombCarrier(h.gameState)
+
+		update := createFakePlantedC4WithOwner(h.stParser, testBombPawnHandle, plantedProps...)
+		update("m_bHasExploded", true)
+
+		base := events.BombEventBase{Player: pl}
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: base}}, dispatchedOf[events.BombPlanted](h.dispatched))
+		assert.Equal(t, []events.BombExplode{{BombEventBase: base}}, dispatchedOf[events.BombExplode](h.dispatched))
+		assert.Equal(t, map[int]bool{42: true}, h.binder.frameToBombExploded)
+	})
+
+	// e.g. the recording starts after the plant and the planted C4 comes before the planter's pawn in the first packet
+	t.Run("planter resolves at the end of the frame", func(t *testing.T) {
+		h := newBombHarness()
+
+		createFakePlantedC4WithOwner(h.stParser, testBombPawnHandle, plantedProps...)
+		assert.Empty(t, dispatchedOf[events.BombPlanted](h.dispatched))
+
+		pl := addFakeBombCarrier(h.gameState)
+		h.endFrame()
+
+		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, dispatchedOf[events.BombPlanted](h.dispatched))
+	})
 }

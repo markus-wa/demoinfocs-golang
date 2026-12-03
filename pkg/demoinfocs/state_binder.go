@@ -39,6 +39,14 @@ type stateBinder struct {
 
 	// setError fails parsing with a fatal error.
 	setError func(error)
+
+	// delay runs handler at the end of the frame, once all entities of the packet are created.
+	delay        func(handler func())
+	currentFrame func() int
+
+	// frameToBombExploded is the gameEventHandler's: a player_hurt without weapon in a frame where the
+	// bomb exploded is bomb damage.
+	frameToBombExploded map[int]bool
 }
 
 // bindGameRules binds the CCSGameRulesProxy entity: round time, freeze time, game phase, warmup,

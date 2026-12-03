@@ -85,7 +85,7 @@ func newBombTestParser() (*Parser, stfake.Parser) {
 	stParser := stfake.NewParser("CC4", "CPlantedC4")
 	stParser.OnEntity(p.onEntity)
 	p.stParser = stParser
-	p.bindBomb()
+	p.stateBinder.bindBomb()
 
 	return p, stParser
 }
@@ -195,10 +195,10 @@ func createFakeC4(stParser stfake.Parser, owner uint64) (func(owner uint64), *st
 }
 
 // addFakeBombCarrier registers a player whose pawn has the handle testBombPawnHandle.
-func addFakeBombCarrier(p *Parser) *cs.Player {
-	p.gameState.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
+func addFakeBombCarrier(gs *GameState) *cs.Player {
+	gs.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
 
-	pl := csNewPlayer(p.demoInfoProvider)
+	pl := csNewPlayer(gs.demoInfo)
 	state := csPlayer(pl)
 	state.Entity = stfake.NewEntity(testBombControllerID,
 		stfake.P("m_hPawn", testBombPawnHandle),
@@ -206,8 +206,8 @@ func addFakeBombCarrier(p *Parser) *cs.Player {
 	)
 	state.EntityID = testBombControllerID
 	state.UserID = 1
-	p.gameState.playersByUserID[pl.UserID()] = pl
-	p.gameState.playersByEntityID[pl.EntityID()] = pl
+	gs.playersByUserID[pl.UserID()] = pl
+	gs.playersByEntityID[pl.EntityID()] = pl
 
 	return pl
 }
@@ -217,7 +217,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 
 	t.Run("planter known at creation", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 
 		var planted []events.BombPlanted
 		p.On(func(e events.BombPlanted) { planted = append(planted, e) })
@@ -230,7 +230,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 	// the planter's CC4 is only destroyed later in the same packet
 	t.Run("nobody carries the planted bomb", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		addFakeBombCarrier(p)
+		addFakeBombCarrier(p.gameState)
 		createFakeC4(stParser, testBombPawnHandle)
 
 		var carriers []*cs.Player
@@ -253,7 +253,7 @@ func TestBindBomb_BombPlanted(t *testing.T) {
 
 		assert.Empty(t, planted, "BombPlanted must not be dispatched before the planter is resolved")
 
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 		p.processFrameGameEvents()
 
 		assert.Equal(t, []events.BombPlanted{{BombEventBase: events.BombEventBase{Player: pl}}}, planted)
@@ -277,7 +277,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 	t.Run("pickup then drop", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 
 		var drops []events.BombDropped
 		p.On(func(e events.BombDropped) { drops = append(drops, e) })
@@ -307,7 +307,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
 		assert.Nil(t, p.gameState.bomb.Carrier())
 
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 		p.processFrameGameEvents()
 
 		assert.Same(t, pl, p.gameState.bomb.Carrier())
@@ -341,7 +341,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.On(func(events.BombDropped) { drops++ })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
-		addFakeBombCarrier(p)
+		addFakeBombCarrier(p.gameState)
 		createFakePlantedC4(stParser, "m_bBombTicking", "m_bHasExploded", "m_hBombDefuser", "m_bBombDefused")
 
 		setOwner(invalid)
@@ -357,7 +357,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.On(func(events.BombDropped) { drops++ })
 
 		setOwner, _ := createFakeC4(stParser, testBombPawnHandle)
-		addFakeBombCarrier(p)
+		addFakeBombCarrier(p.gameState)
 
 		setOwner(testBombPawnHandle + 1)
 		p.processFrameGameEvents()
@@ -367,7 +367,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 	t.Run("carrier passes the bomb to an unresolved owner", func(t *testing.T) {
 		p, stParser := newBombTestParser()
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 
 		var drops []events.BombDropped
 		p.On(func(e events.BombDropped) { drops = append(drops, e) })
@@ -405,7 +405,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.On(func(events.BombDropped) { dispatched++ })
 
 		_, oldBomb := createFakeC4(stParser, testBombPawnHandle)
-		addFakeBombCarrier(p)
+		addFakeBombCarrier(p.gameState)
 		stfake.Destroy(oldBomb)
 		p.processFrameGameEvents()
 
@@ -426,7 +426,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		createFakeC4(stParser, testBombPawnHandle)
 		createFakeC4(stParser, testBombPawnHandle)
-		pl := addFakeBombCarrier(p)
+		pl := addFakeBombCarrier(p.gameState)
 		p.processFrameGameEvents()
 
 		assert.Same(t, pl, p.gameState.bomb.Carrier())
@@ -461,7 +461,7 @@ func TestBindBomb_Position(t *testing.T) {
 
 func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
 	p, stParser := newBombTestParser()
-	pl := addFakeBombCarrier(p)
+	pl := addFakeBombCarrier(p.gameState)
 
 	var pickups []events.BombPickup
 	p.On(func(e events.BombPickup) { pickups = append(pickups, e) })
