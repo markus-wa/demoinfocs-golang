@@ -220,7 +220,7 @@ func (w *bitWriter) arrayFieldUpdate(t *testing.T, n uint64) {
 }
 
 // budgetTestParser returns a parser with two classes (IDs 0 and 1) with one field each, the variable array m_arr.
-func budgetTestParser(t *testing.T) *Parser {
+func budgetTestParser(t *testing.T) *parser {
 	t.Helper()
 
 	arr := &field{
@@ -235,7 +235,7 @@ func budgetTestParser(t *testing.T) *Parser {
 	ser := newSerializer("CArr", 0)
 	ser.addField(arr)
 
-	p := NewParser()
+	p := newParser()
 	p.classIdSize = 1
 
 	for id, name := range []string{"CArr", "CArr2"} {
@@ -350,7 +350,7 @@ func assertBudgetExceeded(t *testing.T, err error, contains string) {
 	assert.Contains(t, err.Error(), contains)
 }
 
-// Destroyed entities stay in Parser.entities until their index is reused, they aren't refunded.
+// Destroyed entities stay in parser.entities until their index is reused, they aren't refunded.
 func TestEntityBudget_GrowthWithoutRefund(t *testing.T) {
 	t.Parallel()
 
@@ -427,7 +427,7 @@ func TestEntityBudget_IgnoredFullPacketsDontCredit(t *testing.T) {
 	assert.Equal(t, want, p.entityBudget)
 }
 
-// The polySerializers of existing entities grow with the polyCount of their class (see Parser.ParsePacket()).
+// The polySerializers of existing entities grow with the polyCount of their class (see parser.ParsePacket()).
 func TestEntityGrowsPolySerializers(t *testing.T) {
 	t.Parallel()
 
@@ -500,18 +500,18 @@ func manyPolyFieldsFSV(t *testing.T, n int) []byte {
 func TestParsePacket_MaxPolymorphicFields(t *testing.T) {
 	t.Parallel()
 
-	p := NewParser()
+	p := newParser()
 	require.NoError(t, p.ParsePacket(manyPolyFieldsFSV(t, maxPolymorphicFields)))
 	assert.Equal(t, maxPolymorphicFields, p.nextPolyID)
 
-	p = NewParser()
+	p = newParser()
 
 	assert.PanicsWithValue(t, "more than 64 polymorphic fields: corrupt schema", func() {
 		_ = p.ParsePacket(manyPolyFieldsFSV(t, maxPolymorphicFields+1))
 	})
 
 	// the limit is per schema, the IDs of all schemas are bounded by maxPolySerializerIDs
-	p = NewParser()
+	p = newParser()
 	b := manyPolyFieldsFSV(t, maxPolymorphicFields)
 
 	for range maxPolySerializerIDs / maxPolymorphicFields {
@@ -566,7 +566,7 @@ func polyFieldIDs(t *testing.T, sers map[string]*serializer) map[int]*field {
 }
 
 // A schema that's sent again (e.g. by a stream that repeats DEM_SendTables) gets new polymorphic IDs (they're globally unique,
-// see Parser.nextPolyID), the entities created with the previous ones keep working.
+// see parser.nextPolyID), the entities created with the previous ones keep working.
 func TestParsePacket_Resent(t *testing.T) {
 	t.Parallel()
 
@@ -629,7 +629,7 @@ func TestParsePacket_PolyIDsUniqueAcrossSchemas(t *testing.T) {
 		{PolymorphicFieldSerializerNameSym: sym(1)},
 	}
 
-	p := NewParser()
+	p := newParser()
 
 	require.NoError(t, p.ParsePacket(fsvBytes(t, &msg.CSVCMsg_FlattenedSerializer{
 		Symbols: symbols,

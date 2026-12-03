@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"google.golang.org/protobuf/proto"
 )
@@ -52,18 +53,17 @@ var itemCounts = map[string]int{
 
 type tuple struct {
 	ent *Entity
-	op  EntityOp
+	op  stbridge.EntityOp
 	// reentry is set if ent re-entered the PVS as a same-serial re-create, see Entity.reenter()
 	reentry *reentry
 }
 
-// Parser parses CS2 send tables (FlattenedSerializer + PacketEntities).
+// parser parses CS2 send tables (FlattenedSerializer + PacketEntities).
+// Package demoinfocs and internal/stfake create it through internal/stbridge; its exported methods implement
+// stbridge.Parser.
 //
-// Parser and its methods are used internally by package demoinfocs and are not covered by API stability guarantees,
-// except for ServerClasses(). Use demoinfocs.Parser.ServerClasses() and the GameState's entities instead.
-//
-// A Parser must be created with NewParser; the zero value is not usable.
-type Parser struct {
+// A parser must be created with newParser; the zero value is not usable.
+type parser struct {
 	serializers       map[string]*serializer
 	classIdSize       uint32 //nolint:revive
 	classBaselines    map[int32][]byte
@@ -71,7 +71,7 @@ type Parser struct {
 	classesByName     map[string]*ServerClass
 	entityFullPackets int
 	entities          map[int32]*Entity
-	entityHandlers    []EntityHandler
+	entityHandlers    []func(*Entity, stbridge.EntityOp) error
 	pathCache         []*fieldPath
 	tuplesCache       []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to
@@ -89,7 +89,7 @@ type Parser struct {
 	entityBudget entityBudget
 }
 
-// Bounds for the polymorphic pointer fields (see Parser.nextPolyID), and thereby the size of an entity's polySerializers slice
+// Bounds for the polymorphic pointer fields (see parser.nextPolyID), and thereby the size of an entity's polySerializers slice
 // (which is also charged to the entity budget). Real demos have one per schema (m_pGameRules.m_pGameModeRules).
 const (
 	// maxPolymorphicFields bounds the number of polymorphic fields a schema (ParsePacket()) adds.
@@ -102,7 +102,7 @@ const (
 
 // ServerClasses is a searchable list of ServerClasses.
 //
-// It's obtained from Parser.ServerClasses() and reflects classes that are added later on.
+// It's obtained from demoinfocs.Parser.ServerClasses() and reflects classes that are added later on.
 // The zero value is an empty list.
 type ServerClasses struct {
 	byID   map[int32]*ServerClass
@@ -148,16 +148,14 @@ func (sc ServerClasses) String() string {
 
 // ServerClasses returns a ServerClasses view of all known classes.
 // The view shares the parser's class maps, so classes added later on are included.
-// This relies on classesById and classesByName never being reassigned after NewParser.
-func (p *Parser) ServerClasses() ServerClasses {
+// This relies on classesById and classesByName never being reassigned after newParser.
+func (p *parser) ServerClasses() ServerClasses {
 	return ServerClasses{byID: p.classesById, byName: p.classesByName}
 }
 
-// NewParser creates a new CS2 send-tables parser.
-//
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-func NewParser() *Parser {
-	return &Parser{
+// newParser creates a new CS2 send-tables parser.
+func newParser() *parser {
+	return &parser{
 		serializers:    make(map[string]*serializer),
 		classBaselines: make(map[int32][]byte),
 		classesById:    make(map[int32]*ServerClass),
@@ -169,9 +167,7 @@ func NewParser() *Parser {
 }
 
 // OnServerInfo processes a CSVCMsg_ServerInfo message.
-//
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-func (p *Parser) OnServerInfo(m *msg.CSVCMsg_ServerInfo) error {
+func (p *parser) OnServerInfo(m *msg.CSVCMsg_ServerInfo) error {
 	// This may be needed to parse PacketEntities.
 	p.classIdSize = uint32(math.Log(float64(m.GetMaxClasses()))/math.Log(2)) + 1
 
@@ -179,9 +175,7 @@ func (p *Parser) OnServerInfo(m *msg.CSVCMsg_ServerInfo) error {
 }
 
 // OnDemoClassInfo processes a CDemoClassInfo message, registering the server-classes.
-//
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-func (p *Parser) OnDemoClassInfo(m *msg.CDemoClassInfo) error {
+func (p *parser) OnDemoClassInfo(m *msg.CDemoClassInfo) error {
 	for _, c := range m.GetClasses() {
 		classId := c.GetClassId() //nolint:revive
 		networkName := c.GetNetworkName()
@@ -213,9 +207,7 @@ func (p *Parser) OnDemoClassInfo(m *msg.CDemoClassInfo) error {
 }
 
 // SetInstanceBaseline sets the raw instance-baseline data for a serverclass by ID.
-//
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-func (p *Parser) SetInstanceBaseline(scID int, data []byte) {
+func (p *parser) SetInstanceBaseline(scID int, data []byte) {
 	if scID < 0 || scID > math.MaxInt32 {
 		panic(fmt.Sprintf("scID %d is out of bounds", scID))
 	}
@@ -225,10 +217,8 @@ func (p *Parser) SetInstanceBaseline(scID int, data []byte) {
 
 // ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.
 //
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-//
 //nolint:gocognit,funlen
-func (p *Parser) ParsePacket(b []byte) error {
+func (p *parser) ParsePacket(b []byte) error {
 	r := newReader(b)
 	buf := r.readBytes(r.readVarUint32())
 	r.release()
@@ -238,7 +228,7 @@ func (p *Parser) ParsePacket(b []byte) error {
 		return err
 	}
 
-	// So the cache doesn't keep the serializers of previous schemas alive, see Parser.polyMaxCache.
+	// So the cache doesn't keep the serializers of previous schemas alive, see parser.polyMaxCache.
 	clear(p.polyMaxCache)
 
 	firstPolyID := p.nextPolyID

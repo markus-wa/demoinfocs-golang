@@ -8,11 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
 
 const userCmdTestSlot = 2
@@ -57,15 +54,15 @@ type userCmdParseResult struct {
 
 // parseUserCmdDemo parses a demo of the given frames with a player in userCmdTestSlot.
 // It collects UserCmd and PlayerButtonsStateUpdate events, and the warnings of both dispatchers.
-func parseUserCmdDemo(t *testing.T, mode option.UserCmdParsingMode, frames ...[]byte) userCmdParseResult {
+func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) userCmdParseResult {
 	t.Helper()
 
 	demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
-	p := NewParser(bytes.NewReader(demo), option.UserCmdParsing(mode))
+	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
 	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	csbridge.Player(pl).EntityID = userCmdTestSlot + 1
+	pl := csNewPlayer(p.demoInfoProvider)
+	csPlayer(pl).EntityID = userCmdTestSlot + 1
 	p.gameState.playersByEntityID[pl.EntityID()] = pl
 
 	var res userCmdParseResult
@@ -80,15 +77,15 @@ func parseUserCmdDemo(t *testing.T, mode option.UserCmdParsingMode, frames ...[]
 	return res
 }
 
-var userCmdDecodingModes = map[string]option.UserCmdParsingMode{
-	"full":         option.UserCmdParsingFull,
-	"buttons only": option.UserCmdParsingButtonsOnly,
+var userCmdDecodingModes = map[string]UserCmdParsingMode{
+	"full":         UserCmdParsingFull,
+	"buttons only": UserCmdParsingButtonsOnly,
 }
 
 // A full packet's command lets the live deltas that follow it be decoded,
 // it isn't dispatched itself.
 func TestFullPacketUserCmd_SeedsEmptyDecoder(t *testing.T) {
-	res := parseUserCmdDemo(t, option.UserCmdParsingFull,
+	res := parseUserCmdDemo(t, UserCmdParsingFull,
 		fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
 		packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, clientTickDelta(101)), deltaUserCmd(102, clientTickDelta(102)))),
 	)
@@ -110,7 +107,7 @@ func TestFullPacketUserCmd_KeepsLiveBaseline(t *testing.T) {
 	ahead.Base.ClientTick = proto32(104)
 	ahead.Base.Forwardmove = protoFloat(-250)
 
-	res := parseUserCmdDemo(t, option.UserCmdParsingFull,
+	res := parseUserCmdDemo(t, UserCmdParsingFull,
 		packetFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
 		fullPacketFrame(t, 2, netTick(t, 2), userCmds(t, fullUserCmd(t, 104, ahead))),
 		packetFrame(t, 3, netTick(t, 3), userCmds(t, deltaUserCmd(101, clientTickDelta(101)))),
@@ -173,7 +170,7 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 				assert.EqualValues(t, events.WarnTypeUserCommandBaselineMissing, res.warns[1].Type)
 				assert.Equal(t, []uint64{512, 16}, res.buttonUpdates, "102 isn't decoded, 103 and 104 are")
 
-				if mode == option.UserCmdParsingFull {
+				if mode == UserCmdParsingFull {
 					require.Len(t, res.commands, 2)
 					assert.EqualValues(t, 103, res.commands[0].CommandNumber)
 					assert.EqualValues(t, 104, res.commands[1].CommandNumber)
@@ -194,7 +191,7 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 				assert.EqualValues(t, events.WarnTypeUserCommandBaselineMissing, res.warns[1].Type)
 				assert.Equal(t, []uint64{512}, res.buttonUpdates, "only 101 is decoded")
 
-				if mode == option.UserCmdParsingFull {
+				if mode == UserCmdParsingFull {
 					require.Len(t, res.commands, 1)
 					assert.EqualValues(t, 101, res.commands[0].CommandNumber)
 				}
@@ -204,7 +201,7 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 }
 
 func TestFullPacketUserCmd_Disabled(t *testing.T) {
-	res := parseUserCmdDemo(t, option.UserCmdParsingDisabled,
+	res := parseUserCmdDemo(t, UserCmdParsingDisabled,
 		fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
 		packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, buttonsDelta(8)))),
 	)

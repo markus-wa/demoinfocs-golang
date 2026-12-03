@@ -2,9 +2,12 @@ package sendtables
 
 import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 
-// Registration of the parser's own entity callbacks, see stbridge.
-// These skip tagging the callbacks' panics as user-code panics, unlike the public registration methods.
+// The parser constructor and the registration of the parser's own entity callbacks, see stbridge.
+// The callbacks skip tagging their panics as user-code panics, unlike the public registration methods.
 func init() {
+	stbridge.NewParser = func() any {
+		return newParser()
+	}
 	stbridge.OnUpdate = func(prop, handler any) {
 		prop.(*Property).onUpdate(handler.(PropertyUpdateHandler))
 	}

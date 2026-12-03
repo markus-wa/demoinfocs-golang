@@ -694,7 +694,7 @@ const (
 	WarnTypeUnknownEquipmentIndex
 	WarnTypeMissingItemDefinitionIndex
 	WarnTypeStringTableParsingFailure // Should happen only with CS2 POV demos
-	WarnTypePacketEntitiesPanic       // A PacketEntities net-message couldn't be decoded and was skipped, see option.IgnorePacketEntitiesPanic()
+	WarnTypePacketEntitiesPanic       // A PacketEntities net-message couldn't be decoded and was skipped, see demoinfocs.WithIgnorePacketEntitiesPanic()
 	WarnTypeUnknownProtobufMessage
 	// WarnTypeUserCommandDeltaDecodeFailed occurs when a delta-encoded user command (CMsgServerUserCmd.delta_data) can't be decoded.
 	WarnTypeUserCommandDeltaDecodeFailed
@@ -706,18 +706,18 @@ const (
 	WarnTypeUnknownGrenadeModel // a grenade projectile's model hash isn't in the item->model map (e.g. a post-patch model variant)
 
 	// WarnTypeMissingNetMessageDecryptionKey occurs when encrypted net-messages are encountered and the decryption key is missing.
-	// See option.NetMessageDecryptionKey()
+	// See demoinfocs.WithNetMessageDecryptionKey()
 	WarnTypeMissingNetMessageDecryptionKey
 
 	// WarnTypeCantReadEncryptedNetMessage occurs when an encrypted net-message can't be decrypted even though the decryption key is set.
 	// May occur because the decryption key used is incorrect.
-	// See option.NetMessageDecryptionKey()
+	// See demoinfocs.WithNetMessageDecryptionKey()
 	WarnTypeCantReadEncryptedNetMessage
 
 	// WarnTypeVelocityTrackingStartedLazily occurs (once per parse) when Player.Velocity() starts recording
 	// positions for a player on a demo that doesn't network the player velocity. Velocity() returns a zero
 	// vector for that player until the next entity snapshot has been applied; use
-	// option.EagerVelocityTracking(true) to record from the start.
+	// demoinfocs.WithEagerVelocityTracking(true) to record from the start.
 	WarnTypeVelocityTrackingStartedLazily
 
 	// WarnTypeBrokenFullPacket occurs when the content of a DEM_FullPacket frame can't be decoded (corrupt compression,

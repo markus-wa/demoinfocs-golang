@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/fuzzcheck"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 )
 
 const s2DemPathInternal = "../../test/cs-demos/s2/s2.dem"
@@ -138,7 +137,7 @@ func parseCorrupted(in corruptedInput) (failure error) {
 	stop := fuzzcheck.StartWatchdog(in.name, 2*time.Minute)
 	defer stop()
 
-	p := NewParser(in.newRead(), option.MsgQueueBufferSize(1<<10))
+	p := NewParser(in.newRead(), WithMsgQueueBufferSize(1<<10))
 	defer p.Close()
 
 	registerFuzzHandlers(p)

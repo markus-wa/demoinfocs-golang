@@ -13,7 +13,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -23,8 +22,8 @@ func TestRoundEnd_LoserState_Score(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
 
-	csbridge.SetTeamStateEntity(&p.gameState.tState, stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1))))
-	csbridge.SetTeamStateEntity(&p.gameState.ctState, stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2))))
+	csSetTeamStateEntity(&p.gameState.tState, stfake.NewEntity(1, stfake.P("m_scoreTotal", int32(1))))
+	csSetTeamStateEntity(&p.gameState.ctState, stfake.NewEntity(2, stfake.P("m_scoreTotal", int32(2))))
 	eventOccurred := 0
 
 	p.On(func(e events.RoundEnd) {
@@ -178,10 +177,10 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	p := NewParser(rand.Reader)
 	provider := demoInfoProvider{parser: p}
 
-	playerA := csbridge.NewPlayer(provider).(*cs.Player)
-	csbridge.Player(playerA).SteamID64 = 1
-	playerB := csbridge.NewPlayer(provider).(*cs.Player)
-	csbridge.Player(playerB).SteamID64 = 2
+	playerA := csNewPlayer(provider)
+	csPlayer(playerA).SteamID64 = 1
+	playerB := csNewPlayer(provider)
+	csPlayer(playerB).SteamID64 = 2
 
 	// Add players to the game state indexed by entity ID so FindPlayerByControllerHandle can find them.
 	p.gameState.playersByEntityID[1] = playerA
@@ -190,8 +189,8 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
 	// FindPlayerByControllerHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
-	csbridge.Player(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	csbridge.Player(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
+	csPlayer(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	csPlayer(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 
 	smoke := cstest.Equipment(cs.EqSmoke)
 	he := cstest.Equipment(cs.EqHE)
@@ -328,7 +327,7 @@ func TestInfernoExpired_RemovesLinkedProjectilesGrenade(t *testing.T) {
 
 	infEntity := stfake.NewEntity(infernoID)
 
-	inf := csbridge.NewInferno(p.demoInfoProvider, infEntity, nil, 3).(*cs.Inferno)
+	inf := csNewInferno(p.demoInfoProvider, infEntity, nil, 3)
 	p.gameState.infernos[infernoID] = inf
 	p.gameState.infernoProjectiles[infernoID] = newTestProjectile(4, nil, molotov2)
 
@@ -360,7 +359,7 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 
 			infID := id + 1000
 			molotov := cstest.Equipment(cs.EqMolotov)
-			p.gameState.infernos[infID] = csbridge.NewInferno(p.demoInfoProvider, stfake.NewEntity(infID), nil, uint64(200+i)).(*cs.Inferno)
+			p.gameState.infernos[infID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infID), nil, cs.UniqueID(200+i))
 			p.gameState.infernoProjectiles[infID] = newTestProjectile(2000+i, nil, molotov)
 		}
 
@@ -403,7 +402,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 			p.gameState.grenadeProjectiles[id] = newTestProjectile(id, pl, molotov, stfake.P("m_hOwnerEntity", ownerHandle))
 		}
 
-		p.gameState.infernos[infernoID] = csbridge.NewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 100).(*cs.Inferno)
+		p.gameState.infernos[infernoID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 100)
 		p.gameState.pendingInfernoLinks = []pendingInfernoLink{{
 			frame:           p.CurrentFrame(),
 			ownerHandle:     ownerHandle,
@@ -428,14 +427,14 @@ func TestDeleteThrownGrenade_ControlledBot(t *testing.T) {
 	p := NewParser(rand.Reader)
 	provider := demoInfoProvider{parser: p}
 
-	human := csbridge.NewPlayer(provider).(*cs.Player)
-	csbridge.Player(human).SteamID64 = 1
-	bot := csbridge.NewPlayer(provider).(*cs.Player)
-	csbridge.Player(bot).SteamID64 = 0
+	human := csNewPlayer(provider)
+	csPlayer(human).SteamID64 = 1
+	bot := csNewPlayer(provider)
+	csPlayer(bot).SteamID64 = 0
 
 	p.gameState.playersByEntityID[2] = bot
-	csbridge.Player(human).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
-	csbridge.Player(bot).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
+	csPlayer(human).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
+	csPlayer(bot).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)))
 
 	smoke := cstest.Equipment(cs.EqSmoke)
 	p.gameEventHandler.addThrownGrenade(bot, smoke)
@@ -580,9 +579,9 @@ func newPlayerWithPawnHealth(p *Parser, health int) *cs.Player {
 
 	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
 
-	victim := csbridge.NewPlayer(demoInfoProvider{parser: p}).(*cs.Player)
-	csbridge.Player(victim).Entity = controller
-	csbridge.Player(victim).UserID = userID
+	victim := csNewPlayer(demoInfoProvider{parser: p})
+	csPlayer(victim).Entity = controller
+	csPlayer(victim).UserID = userID
 	p.gameState.playersByUserID[userID] = victim
 
 	return victim
@@ -918,7 +917,7 @@ func TestProcessInfernoFireOut_UndecodedFireProperties(t *testing.T) {
 		stfake.P("m_bFireIsBurning.0001", nil),
 	)
 
-	inf := csbridge.NewInferno(p.demoInfoProvider, infEntity, nil, 1).(*cs.Inferno)
+	inf := csNewInferno(p.demoInfoProvider, infEntity, nil, 1)
 	p.gameState.infernos[infernoID] = inf
 
 	var got []events.InfernoFireOut
@@ -946,7 +945,7 @@ func TestProcessInfernoFireOut_MissingFireCount(t *testing.T) {
 
 	const infernoID = 77
 
-	p.gameState.infernos[infernoID] = csbridge.NewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 1).(*cs.Inferno)
+	p.gameState.infernos[infernoID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 1)
 
 	assert.NotPanics(t, p.processInfernoFireOut)
 	assert.False(t, p.gameState.infernoFireStates[infernoID].wasBurning)

@@ -466,14 +466,14 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 
 // activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.
 func (gs *GameState) activeWeapon(pl *cs.Player) *cs.Equipment {
-	return gs.weapons[csbridge.ActiveWeaponID(pl)]
+	return gs.weapons[csActiveWeaponID(pl)]
 }
 
 // playerWeapons yields the entity ID and weapon of each of the player's weapons (see Player.Weapons()), in slot order.
 // It doesn't allocate.
 func (gs *GameState) playerWeapons(pl *cs.Player) iter.Seq2[int, *cs.Equipment] {
 	return func(yield func(int, *cs.Equipment) bool) {
-		for entityID := range csbridge.PawnWeaponIDs(csbridge.ActingPawn(pl)) {
+		for entityID := range csbridge.PawnWeaponIDs(csActingPawn(pl)) {
 			if wep := gs.weapons[entityID]; wep != nil && !yield(entityID, wep) {
 				return
 			}
@@ -513,8 +513,8 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		demoInfo: demoInfo,
 	}
 
-	csbridge.InitTeamStates(&gs.tState, &gs.ctState, gs.Participants().TeamMembers, gs.demoInfo)
-	csbridge.Bomb(&gs.bomb).Provider = gs.demoInfo
+	csInitTeamStates(&gs.tState, &gs.ctState, gs.Participants().TeamMembers, gs.demoInfo)
+	csBomb(&gs.bomb).Provider = gs.demoInfo
 
 	return gs
 }

@@ -11,14 +11,15 @@ import (
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-func (p *Parser) onEntity(e *sendtables.Entity, op sendtables.EntityOp) error {
-	if op&sendtables.EntityOpCreated > 0 {
+func (p *Parser) onEntity(e *sendtables.Entity, op stbridge.EntityOp) error {
+	if op&stbridge.EntityOpCreated > 0 {
 		p.gameState.entities[e.ID()] = e
-	} else if op&sendtables.EntityOpDeleted > 0 {
+	} else if op&stbridge.EntityOpDeleted > 0 {
 		delete(p.gameState.entities, e.ID())
 	}
 
@@ -207,7 +208,7 @@ func (p *Parser) decryptNetMessage(keyType int32, encrypted []byte) (br *bit.Bit
 // The inner message uses the same framing as CDemoPacket data:
 // a UBitInt message type followed by a varint size and the protobuf bytes.
 //
-// Anything that doesn't decode (most likely a wrong option.NetMessageDecryptionKey() key)
+// Anything that doesn't decode (most likely a wrong WithNetMessageDecryptionKey() key)
 // is reported as a ParserWarn and skipped - it never aborts parsing.
 func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
 	br, nBytesWritten, ok := p.decryptNetMessage(m.GetKeyType(), m.GetEncrypted())

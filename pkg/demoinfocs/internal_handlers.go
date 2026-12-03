@@ -19,6 +19,11 @@ func registerInternal[T any](p *Parser, h func(T)) {
 	p.msgDispatcher.RegisterHandlerWithOptions(h, dp.HandlerOptions{UnwrappedPanics: true})
 }
 
+// stNewParser returns a new send-tables parser.
+func stNewParser() sendTablesParser {
+	return stbridge.NewParser().(sendTablesParser)
+}
+
 // The st* helpers register the parser's own entity callbacks.
 // They work like the methods of the same name, but don't tag the callbacks' panics as user-code panics.
 

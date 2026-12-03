@@ -566,7 +566,7 @@ func (e *Entity) OnLeavePVS(delegate func()) {
 // The server usually sends a re-entry as a re-create of the entity with the same serial, on POV demos also for entities
 // it never sent a leave op for (so OnLeavePVS doesn't always fire before). The entity's state is then read anew
 // (instance baseline plus the sent fields), so properties the server doesn't send fall back to their baseline value.
-// The parser's entity handlers see EntityOpUpdated|EntityOpEntered, ServerClass.OnEntityCreated() and OnCreateFinished
+// The parser sees an update, not a create: ServerClass.OnEntityCreated() and OnCreateFinished
 // don't fire again. Property update handlers fire once with the new value of each property whose value changed
 // (for arrays: whose length changed), properties without a value don't fire. Then OnEnterPVS and OnUpdateFinished fire.
 //
@@ -714,7 +714,7 @@ func (e *Entity) leavePVS() {
 // later in the packet are read and before the parser's entity handlers run for this entity.
 // For created entities it is called after the initial firing of all update handlers, which
 // happens after the parser's entity handlers. The same applies to entities that re-enter the PVS
-// as a re-create (reported as EntityOpUpdated|EntityOpEntered, see OnEnterPVS). It isn't called when an entity leaves the PVS
+// as a re-create (reported as an update, see OnEnterPVS). It isn't called when an entity leaves the PVS
 // or is deleted, for skipped updates, or if the packet fails to parse.
 //
 // The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name(), SteamID64(), UserID())
@@ -904,7 +904,7 @@ func (e *Entity) readFields(r *reader, paths *[]*fieldPath, budget *entityBudget
 }
 
 // growPolySerializers grows e.polySerializers to the polyCount of its class,
-// which grows if the class's serializer is replaced by one with more polymorphic fields (see Parser.ParsePacket()).
+// which grows if the class's serializer is replaced by one with more polymorphic fields (see parser.ParsePacket()).
 // The live budget is charged for the added slots, the allocated budget for the new slice.
 func (e *Entity) growPolySerializers(budget *entityBudget) {
 	allocated, freed := polySerializersSlots(e.class.polyCount), polySerializersSlots(len(e.polySerializers))
@@ -947,13 +947,13 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 // so a few bits of corrupt or crafted entity data can't make the parser allocate GBs or run for minutes.
 // It has two parts, each bounded by base + perByte * (entity data bytes):
 //
-//   - live: the memory of the entities in Parser.entities, in state slots (16 bytes):
+//   - live: the memory of the entities in parser.entities, in state slots (16 bytes):
 //     the capacity of their state (see fieldState.slots()), plus entityFixedSlots and the polySerializers of each entity.
 //     Slices that are replaced by larger ones and nested states that are dropped (shrinking collections) are credited back,
 //     so an entity's charge (Entity.budgetSlots) is what it holds.
-//     It's refunded when an entity is dropped from Parser.entities (a new entity is created at its index),
+//     It's refunded when an entity is dropped from parser.entities (a new entity is created at its index),
 //     so entity churn doesn't add up over long demos. Destroyed entities keep their state and stay in
-//     Parser.entities until their index is reused, so they're still charged.
+//     parser.entities until their index is reused, so they're still charged.
 //   - work: what was decoded and allocated in total, never refunded - the instance baselines (in bytes)
 //     and the allocated slots (the capacity of every allocation charged to live). It bounds the CPU time:
 //     re-creating an entity at the same index costs a few bytes of entity data,
@@ -1054,7 +1054,7 @@ func (b *entityBudget) release(e *Entity, n int) {
 	b.liveSlots -= int64(n)
 }
 
-// refund releases the live slots of e, which was dropped from Parser.entities.
+// refund releases the live slots of e, which was dropped from parser.entities.
 func (b *entityBudget) refund(e *Entity) {
 	b.liveSlots -= e.budgetSlots
 	e.budgetSlots = 0
@@ -1077,10 +1077,8 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 // also if they are a PropertyNotFoundError of the callback's own lookups.
 // The entities may be partially updated in both cases.
 //
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-//
 //nolint:gocognit,funlen
-func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
+func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 	defer panics.RecoverDecode(&err)
 
 	r := newReader(m.GetEntityData())
@@ -1110,7 +1108,7 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 	for ; updates > 0; updates-- {
 		var (
 			e  *Entity
-			op EntityOp
+			op stbridge.EntityOp
 			re *reentry
 		)
 
@@ -1140,7 +1138,7 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 						old.replaced = true
 						old.destroy()
 
-						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: EntityOpLeft | EntityOpDeleted})
+						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
 					}
 
 					p.entityBudget.refund(old)
@@ -1153,10 +1151,10 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				if old != nil && old.active && old.serial == serial && old.class == class {
 					e = old
 					re = e.reenter(r, baseline, &p.pathCache, &p.entityBudget)
-					op = EntityOpUpdated | EntityOpEntered
+					op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 				} else {
 					e = p.createEntity(r, index, serial, class, baseline)
-					op = EntityOpCreated | EntityOpEntered
+					op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
 				}
 			} else {
 				if m.GetHasPvsVisBitsDeprecated() > 0 && r.readBits(2)&0x01 != 0 {
@@ -1168,18 +1166,18 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 					_panicf("unable to find existing entity %d", index)
 				}
 
-				op = EntityOpUpdated
+				op = stbridge.EntityOpUpdated
 
 				// The entity left the PVS or was destroyed (destroy() clears inPVS too).
 				if !e.inPVS {
 					e.active = true
 					e.inPVS = true
-					op |= EntityOpEntered
+					op |= stbridge.EntityOpEntered
 				}
 
 				e.readFields(r, &p.pathCache, &p.entityBudget)
 
-				if op&EntityOpEntered != 0 {
+				if op&stbridge.EntityOpEntered != 0 {
 					e.fireEnterPVS()
 				}
 
@@ -1195,12 +1193,12 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				continue // entity has already been destroyed
 			}
 
-			op = EntityOpLeft
+			op = stbridge.EntityOpLeft
 
 			switch {
 			case cmd&0x02 != 0:
 				// also if the entity already left the PVS, the delete still destroys it
-				op |= EntityOpDeleted
+				op |= stbridge.EntityOpDeleted
 
 				e.destroy()
 			case !e.inPVS:
@@ -1224,7 +1222,7 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 		}
 
 		switch {
-		case t.op&EntityOpCreated != 0:
+		case t.op&stbridge.EntityOpCreated != 0:
 			e.fireInitialUpdateHandlers()
 			e.fireUpdateFinished()
 		case t.reentry != nil:
@@ -1237,7 +1235,7 @@ func (p *Parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 
 // createEntity creates the entity at index from the instance baseline and r, and fires the class's created-handlers
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
-func (p *Parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
+func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
 	e := newEntity(index, serial, class)
 	p.entities[index] = e
 
@@ -1267,10 +1265,8 @@ func (p *Parser) createEntity(r *reader, index, serial int32, class *ServerClass
 	return e
 }
 
-// OnEntity registers an EntityHandler that will be called when an entity
+// OnEntity registers a handler that will be called when an entity
 // is created, updated, deleted, etc.
-//
-// Used internally by package demoinfocs; not covered by API stability guarantees.
-func (p *Parser) OnEntity(h EntityHandler) {
+func (p *parser) OnEntity(h func(*Entity, stbridge.EntityOp) error) {
 	p.entityHandlers = append(p.entityHandlers, h)
 }

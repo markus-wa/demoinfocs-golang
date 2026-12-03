@@ -9,7 +9,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -87,8 +86,8 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 
 // newTestPlayer returns a player with a controller entity that has the given pawn, registered by user ID.
 func newTestPlayer(p *Parser, controllerID, pawnID, userID int) *cs.Player {
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	csbridge.Player(pl).Entity = stfake.NewEntity(controllerID,
+	pl := csNewPlayer(p.demoInfoProvider)
+	csPlayer(pl).Entity = stfake.NewEntity(controllerID,
 		stfake.P("m_hPawn", uint64(pawnID)),
 		stfake.P("m_hPlayerPawn", uint64(pawnID)),
 		stfake.P("m_pInGameMoneyServices.m_iAccount", int32(0)), // read when a weapon's owner is set
@@ -350,7 +349,7 @@ func TestThrownGrenadeWeapon_ProjectileBeforeInventoryUpdate(t *testing.T) {
 func TestThrownGrenadeWeapon_InInventory(t *testing.T) {
 	gt := newThrownGrenadeTest(t)
 	gt.setSlot(3, testFlashA)
-	csbridge.Equipment(gt.weapon(testFlashA)).OriginalString = "weapon_flashbang"
+	csEquipment(gt.weapon(testFlashA)).OriginalString = "weapon_flashbang"
 
 	gt.p.gameState.ingameTick = 4
 	gt.release(testFlashA)
@@ -673,8 +672,8 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	)
 	p.gameState.entities[testThrowerPawnID] = pawn
 
-	pl := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
-	csbridge.Player(pl).Entity = stfake.NewEntity(testThrowerControllerID,
+	pl := csNewPlayer(p.demoInfoProvider)
+	csPlayer(pl).Entity = stfake.NewEntity(testThrowerControllerID,
 		stfake.P("m_hPawn", uint64(testThrowerPawnID)),
 		stfake.P("m_hPlayerPawn", uint64(testThrowerPawnID)),
 	)

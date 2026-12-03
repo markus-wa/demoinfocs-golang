@@ -45,7 +45,7 @@ func requireUntagged(t *testing.T, r any) {
 
 const guardTestClass = "CGuardTest"
 
-func newGuardTestEntity() (*Parser, *Entity) {
+func newGuardTestEntity() (*parser, *Entity) {
 	p := newSyntheticParser([]string{guardTestClass})
 	e := newSyntheticEntity(p, guardTestClass, 1, 1, []string{"m_x"}, []any{1})
 

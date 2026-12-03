@@ -5,6 +5,8 @@
 //
 // Package cs sets the hooks in its init(). They take and return any because package cs imports this
 // package, so this package can't import it back. A demoInfo argument is the cs.demoInfoProvider, it may be nil.
+// Use the typed cs* helpers of package demoinfocs instead of calling the hooks directly; only cs/cstest and the
+// tests of package events, which can't import package demoinfocs, call them.
 package csbridge
 
 import (

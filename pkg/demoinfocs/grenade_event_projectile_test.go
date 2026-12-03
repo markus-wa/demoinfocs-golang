@@ -10,7 +10,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -26,10 +25,10 @@ func grenadeEventData(entityID int32) map[string]*msg.CMsgSource1LegacyGameEvent
 
 // newTestProjectile returns a projectile with an entity with the id and props, and wep (may be nil) as WeaponInstance().
 func newTestProjectile(id int, thrower *cs.Player, wep *cs.Equipment, props ...stfake.Prop) *cs.GrenadeProjectile {
-	proj := csbridge.NewGrenadeProjectile(demoInfoProvider{}, stfake.NewEntity(id, props...), thrower, uint64(id)).(*cs.GrenadeProjectile)
+	proj := csNewGrenadeProjectile(demoInfoProvider{}, stfake.NewEntity(id, props...), thrower, cs.UniqueID(id))
 
 	if wep != nil {
-		csbridge.GrenadeProjectile(proj).WeaponInstance = wep
+		csGrenadeProjectile(proj).WeaponInstance = wep
 	}
 
 	return proj

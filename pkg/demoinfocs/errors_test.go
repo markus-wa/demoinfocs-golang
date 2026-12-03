@@ -20,7 +20,6 @@ import (
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -90,7 +89,7 @@ func assertHandlerPanic(t *testing.T, p *demoinfocs.Parser, parse func(), value 
 	assert.Same(t, demoinfocs.ErrParserStopped, err, "ParseNextFrame() after a panic must return ErrParserStopped")
 }
 
-func newS2Parser(t *testing.T, opts ...option.Option) *demoinfocs.Parser {
+func newS2Parser(t *testing.T, opts ...demoinfocs.Option) *demoinfocs.Parser {
 	t.Helper()
 
 	return demoinfocs.NewParser(bytes.NewReader(readS2Dem(t)), opts...)
@@ -175,7 +174,7 @@ func TestHandlerPanic_OnEntityCreated(t *testing.T) {
 
 	// also with IgnorePacketEntitiesPanic: the option only applies to decoding failures
 	for _, ignore := range []bool{false, true} {
-		p := newS2Parser(t, option.IgnorePacketEntitiesPanic(ignore))
+		p := newS2Parser(t, demoinfocs.WithIgnorePacketEntitiesPanic(ignore))
 		p.On(func(events.DataTablesParsed) {
 			p.ServerClasses().FindByName("CCSPlayerPawn").OnEntityCreated(panickingEntityCreatedHandler)
 		})
@@ -297,7 +296,7 @@ func TestTruncatedDemo(t *testing.T) {
 	data := readS2Dem(t)
 	sr := newSignalingReader(bytes.NewReader(data[:len(data)/2]))
 
-	p := demoinfocs.NewParser(sr, option.MsgQueueBufferSize(1<<21))
+	p := demoinfocs.NewParser(sr, demoinfocs.WithMsgQueueBufferSize(1<<21))
 	defer p.Close()
 
 	var (
@@ -365,7 +364,7 @@ func TestPrecedence_PanicDuringDrainAfterReadError(t *testing.T) {
 	data := readS2Dem(t)
 	sr := newSignalingReader(io.MultiReader(bytes.NewReader(data[:len(data)/4]), iotest.ErrReader(errors.New("read error"))))
 
-	p := demoinfocs.NewParser(sr, option.MsgQueueBufferSize(1<<21))
+	p := demoinfocs.NewParser(sr, demoinfocs.WithMsgQueueBufferSize(1<<21))
 
 	p.On(func(events.FrameDone) {
 		blockUntil(sr.done)
@@ -484,7 +483,7 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 		t.Run(fmt.Sprintf("entity handler, IgnorePacketEntitiesPanic=%v", ignore), func(t *testing.T) {
 			t.Parallel()
 
-			p := newS2Parser(t, option.IgnorePacketEntitiesPanic(ignore))
+			p := newS2Parser(t, demoinfocs.WithIgnorePacketEntitiesPanic(ignore))
 			defer p.Close()
 
 			var packetEntitiesWarns atomic.Int64
@@ -532,7 +531,7 @@ func TestPacketEntitiesDecodeError(t *testing.T) {
 	t.Run("IgnorePacketEntitiesPanic", func(t *testing.T) {
 		t.Parallel()
 
-		p := newS2Parser(t, option.IgnorePacketEntitiesPanic(true))
+		p := newS2Parser(t, demoinfocs.WithIgnorePacketEntitiesPanic(true))
 		defer p.Close()
 
 		corruptPacketEntities(p, 1000)

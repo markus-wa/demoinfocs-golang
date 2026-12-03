@@ -1,7 +1,7 @@
-// Package sendtables decodes CS2 send-tables (flattened serializers) and packet entities.
+// Package sendtables provides the server-classes (ServerClass), entities (Entity) and their properties (Property)
+// of CS2 demos, see demoinfocs.Parser.ServerClasses() and the GameState's entities.
 //
-// The decoding is mostly used internally by package demoinfocs, but the package is also interesting
-// for direct access to server-classes (ServerClass), entities (Entity) and their properties (Property).
+// It also decodes them from send-tables (flattened serializers) and packet entities, for package demoinfocs.
 package sendtables
 
 import (
@@ -86,44 +86,3 @@ type PropertyUpdateHandler func(PropertyValue)
 
 // EntityCreatedHandler is the interface for handlers that are interested in EntityCreatedEvents.
 type EntityCreatedHandler func(*Entity)
-
-// EntityOp is a bitmask representing the type of operation performed on an Entity
-type EntityOp int
-
-const (
-	EntityOpNone           EntityOp = 0x00
-	EntityOpCreated        EntityOp = 0x01
-	EntityOpUpdated        EntityOp = 0x02
-	EntityOpDeleted        EntityOp = 0x04
-	EntityOpEntered        EntityOp = 0x08
-	EntityOpLeft           EntityOp = 0x10
-	EntityOpCreatedEntered EntityOp = EntityOpCreated | EntityOpEntered
-	EntityOpUpdatedEntered EntityOp = EntityOpUpdated | EntityOpEntered
-	EntityOpDeletedLeft    EntityOp = EntityOpDeleted | EntityOpLeft
-)
-
-var entityOpNames = map[EntityOp]string{
-	EntityOpNone:           "None",
-	EntityOpCreated:        "Created",
-	EntityOpUpdated:        "Updated",
-	EntityOpDeleted:        "Deleted",
-	EntityOpEntered:        "Entered",
-	EntityOpLeft:           "Left",
-	EntityOpCreatedEntered: "Created+Entered",
-	EntityOpUpdatedEntered: "Updated+Entered",
-	EntityOpDeletedLeft:    "Deleted+Left",
-}
-
-// Flag determines whether an EntityOp includes another. This is primarily
-// offered to prevent bit flag errors in downstream clients.
-func (o EntityOp) Flag(p EntityOp) bool {
-	return o&p != 0
-}
-
-// String returns a human identifiable string for the EntityOp
-func (o EntityOp) String() string {
-	return entityOpNames[o]
-}
-
-// EntityHandler is a function that receives Entity updates
-type EntityHandler func(*Entity, EntityOp) error

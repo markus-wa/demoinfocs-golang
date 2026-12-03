@@ -18,12 +18,14 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/config"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
+
+// sendTablesParser is the send-tables parser, see stbridge.Parser.
+type sendTablesParser = stbridge.Parser[st.ServerClasses, func(*st.Entity, stbridge.EntityOp) error]
 
 // header contains information from a demo's header.
 type header struct {
@@ -73,14 +75,14 @@ the handlers directly, without a Parser, see examples/mocking.
 type Parser struct {
 	// Important fields
 
-	config                          config.Config
+	config                          config
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
-	stParser                        *st.Parser
-	additionalNetMessageCreators    map[int]config.NetMessageCreator // Map of net-message-IDs to NetMessageCreators (for parsing custom net-messages)
-	msgQueue                        chan any                         // Queue of net-messages
-	msgDispatcher                   *dp.Dispatcher                   // Net-message dispatcher
-	decryptionKey                   []byte                           // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
+	stParser                        sendTablesParser
+	additionalNetMessageCreators    map[int]NetMessageCreator // Map of net-message-IDs to NetMessageCreators (for parsing custom net-messages)
+	msgQueue                        chan any                  // Queue of net-messages
+	msgDispatcher                   *dp.Dispatcher            // Net-message dispatcher
+	decryptionKey                   []byte                    // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	stateBinder                     stateBinder
 	eventDispatcher                 *dp.Dispatcher
@@ -294,7 +296,7 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 OnNetMessage registers a handler for net-messages of type M and returns a function that removes it again.
 
 Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
-Custom net-messages can be added with option.AdditionalNetMessageCreators.
+Custom net-messages can be added with WithAdditionalNetMessageCreators.
 
 See also: On
 */
@@ -347,7 +349,7 @@ func (p *Parser) ensureOpen() {
 
 	r := newDemoReader(p.demostream)
 
-	if p.config.Format == config.FormatFile {
+	if p.config.Format == demoFormatFile {
 		p.bitReader = bit.NewLargeBitReader(r)
 	} else {
 		p.bitReader = bit.NewSmallBitReader(r)
@@ -399,7 +401,7 @@ func (p *Parser) poolBitReader(r *bit.BitReader) {
 }
 
 // NewParser creates a new Parser.
-// The options are applied on top of the default configuration, see the option package.
+// The options are applied on top of the default configuration, see Option.
 //
 // The demostream io.Reader (e.g. os.File or bytes.Reader) must provide demo data in the '.DEM' format,
 // unless it's a *broadcast.Reader: then the Parser reads the live CSTV broadcast frame format.
@@ -420,11 +422,11 @@ func (p *Parser) poolBitReader(r *bit.BitReader) {
 //	err = p.ParseToEnd(ctx)
 //
 // See also: ParseFile()
-func NewParser(demostream io.Reader, opts ...option.Option) *Parser {
-	cfg := config.New(opts)
+func NewParser(demostream io.Reader, opts ...Option) *Parser {
+	cfg := newConfig(opts)
 
 	if _, ok := demostream.(*broadcast.Reader); ok {
-		cfg.Format = config.FormatCSTVBroadcast
+		cfg.Format = demoFormatCSTVBroadcast
 	}
 
 	return newParserFromConfig(demostream, cfg)
@@ -435,11 +437,11 @@ type ParserCallback func(*Parser) error
 
 // ParseFile parses a demo file at the given path.
 // The handler is called with the Parser instance before parsing starts.
-// The options are applied on top of the default configuration, see the option package.
+// The options are applied on top of the default configuration, see Option.
 //
 // Returns an error if the file can't be opened, if the parser encounters an error or ctx is done before the end of the demo.
 // Panics with a *PanicError if a handler panics, see Parser.ParseToEnd().
-func ParseFile(ctx context.Context, path string, configure ParserCallback, opts ...option.Option) error {
+func ParseFile(ctx context.Context, path string, configure ParserCallback, opts ...Option) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("failed to open file: %w", err)
@@ -464,7 +466,7 @@ func ParseFile(ctx context.Context, path string, configure ParserCallback, opts 
 }
 
 //nolint:funlen
-func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
+func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	var p Parser
 
 	// Init parser
@@ -499,7 +501,7 @@ func newParserFromConfig(demostream io.Reader, cfg config.Config) *Parser {
 	p.abort.onStop = p.unregisterAllHandlers
 
 	// Created up front so ServerClasses() values obtained before the header is parsed stay live.
-	p.stParser = st.NewParser()
+	p.stParser = stNewParser()
 	p.stParser.OnEntity(p.onEntity)
 
 	registerInternal(&p, p.handleGameEventList)
@@ -578,7 +580,7 @@ func (p demoInfoProvider) TrackFramePosition(record func() bool, lazy bool) {
 		p.parser.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: "Player.Velocity() called on a demo without networked player velocity; deriving it from position " +
 				"deltas from now on - it's zero for a newly tracked player until the next entity snapshot has been applied. " +
-				"Use option.EagerVelocityTracking(true) to record all players from the start.",
+				"Use demoinfocs.WithEagerVelocityTracking(true) to record all players from the start.",
 			Type: events.WarnTypeVelocityTrackingStartedLazily,
 		})
 	}

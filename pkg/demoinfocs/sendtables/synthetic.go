@@ -13,24 +13,33 @@ import (
 // They are only used by tests, via internal/stfake, which also keeps track of each entity's parser.
 
 func init() {
-	stbridge.NewParser = func(classes []string) any {
+	stbridge.NewSyntheticParser = func(classes []string) any {
 		return newSyntheticParser(classes)
 	}
-	stbridge.NewEntity = func(parser any, class string, id, serial int, names []string, values []any) any {
-		return newSyntheticEntity(parser.(*Parser), class, id, serial, names, values)
+	stbridge.NewEntity = func(p any, class string, id, serial int, names []string, values []any) any {
+		return newSyntheticEntity(parserOrNil(p), class, id, serial, names, values)
 	}
-	stbridge.Create = func(entity, parser any) {
-		syntheticCreate(entity.(*Entity), parser.(*Parser))
+	stbridge.Create = func(entity, p any) {
+		syntheticCreate(entity.(*Entity), parserOrNil(p))
 	}
-	stbridge.Set = func(entity, parser any, names []string, values []any, fire, finish bool) {
-		syntheticSet(entity.(*Entity), parser.(*Parser), names, values, fire, finish)
+	stbridge.Set = func(entity, p any, names []string, values []any, fire, finish bool) {
+		syntheticSet(entity.(*Entity), parserOrNil(p), names, values, fire, finish)
 	}
-	stbridge.Destroy = func(entity, parser any) {
-		syntheticDestroy(entity.(*Entity), parser.(*Parser))
+	stbridge.Destroy = func(entity, p any) {
+		syntheticDestroy(entity.(*Entity), parserOrNil(p))
 	}
-	stbridge.Leave = func(entity, parser any) {
-		syntheticLeave(entity.(*Entity), parser.(*Parser))
+	stbridge.Leave = func(entity, p any) {
+		syntheticLeave(entity.(*Entity), parserOrNil(p))
 	}
+}
+
+// parserOrNil returns p as *parser, nil if p is nil. It panics if p is a non-nil value of another type.
+func parserOrNil(p any) *parser {
+	if p == nil {
+		return nil
+	}
+
+	return p.(*parser)
 }
 
 // syntheticPositionProps are declared by every synthetic entity, Position() needs them.
@@ -46,8 +55,8 @@ func newSyntheticClass(id int32, name string) *ServerClass {
 	}
 }
 
-func newSyntheticParser(classes []string) *Parser {
-	p := NewParser()
+func newSyntheticParser(classes []string) *parser {
+	p := newParser()
 
 	for i, name := range classes {
 		if p.classesByName[name] != nil {
@@ -63,7 +72,7 @@ func newSyntheticParser(classes []string) *Parser {
 }
 
 // newSyntheticEntity returns a new synthetic entity. p may be nil.
-func newSyntheticEntity(p *Parser, className string, id, serial int, names []string, values []any) *Entity {
+func newSyntheticEntity(p *parser, className string, id, serial int, names []string, values []any) *Entity {
 	classID := int32(-1)
 
 	if p != nil {
@@ -109,7 +118,7 @@ func (c *ServerClass) addSyntheticField(name string) {
 	})
 }
 
-func fireSyntheticEntityHandlers(p *Parser, e *Entity, op EntityOp) {
+func fireSyntheticEntityHandlers(p *parser, e *Entity, op stbridge.EntityOp) {
 	if p == nil {
 		return
 	}
@@ -121,9 +130,9 @@ func fireSyntheticEntityHandlers(p *Parser, e *Entity, op EntityOp) {
 	}
 }
 
-// syntheticCreate mirrors Parser.OnPacketEntities for a newly created entity.
+// syntheticCreate mirrors parser.OnPacketEntities for a newly created entity.
 // The created-handlers of p's class (if p isn't nil) fire, not those of the entity's own class copy.
-func syntheticCreate(e *Entity, p *Parser) {
+func syntheticCreate(e *Entity, p *parser) {
 	createdHandlers := e.class.createdHandlers
 	if p != nil {
 		createdHandlers = p.classesByName[e.class.name].createdHandlers
@@ -137,15 +146,15 @@ func syntheticCreate(e *Entity, p *Parser) {
 		f()
 	}
 
-	fireSyntheticEntityHandlers(p, e, EntityOpCreated|EntityOpEntered)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpCreated|stbridge.EntityOpEntered)
 
 	e.fireInitialUpdateHandlers()
 	e.fireUpdateFinished()
 }
 
 // syntheticSet sets the given values in field-path order, like Entity.readFields does.
-// With finish, it mirrors Parser.OnPacketEntities for an updated entity.
-func syntheticSet(e *Entity, p *Parser, names []string, values []any, fire, finish bool) {
+// With finish, it mirrors parser.OnPacketEntities for an updated entity.
+func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, finish bool) {
 	if len(names) != len(values) {
 		_panicf("synthetic entity: %d property names but %d values", len(names), len(values))
 	}
@@ -171,15 +180,15 @@ func syntheticSet(e *Entity, p *Parser, names []string, values []any, fire, fini
 		return a.index - b.index
 	})
 
-	// Like Parser.OnPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
+	// Like parser.OnPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
 	// the PVS before its fields are read, also without finish (so Destroy and Leave work again afterwards).
 	// Only finish fires the entity handlers (Entered).
-	op := EntityOpUpdated
+	op := stbridge.EntityOpUpdated
 
 	if !e.inPVS { // destroy() clears inPVS too
 		e.active = true
 		e.inPVS = true
-		op |= EntityOpEntered
+		op |= stbridge.EntityOpEntered
 	}
 
 	fp := newFieldPath()
@@ -203,22 +212,22 @@ func syntheticSet(e *Entity, p *Parser, names []string, values []any, fire, fini
 	fireSyntheticEntityHandlers(p, e, op)
 }
 
-// syntheticDestroy mirrors Parser.OnPacketEntities for a deleted entity.
-func syntheticDestroy(e *Entity, p *Parser) {
+// syntheticDestroy mirrors parser.OnPacketEntities for a deleted entity.
+func syntheticDestroy(e *Entity, p *parser) {
 	if !e.active {
 		return // entity has already been destroyed
 	}
 
 	e.destroy()
-	fireSyntheticEntityHandlers(p, e, EntityOpLeft|EntityOpDeleted)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft|stbridge.EntityOpDeleted)
 }
 
-// syntheticLeave mirrors Parser.OnPacketEntities for an entity that leaves the PVS without being deleted.
-func syntheticLeave(e *Entity, p *Parser) {
+// syntheticLeave mirrors parser.OnPacketEntities for an entity that leaves the PVS without being deleted.
+func syntheticLeave(e *Entity, p *parser) {
 	if !e.active || !e.inPVS {
 		return // entity has already been destroyed or left the PVS
 	}
 
 	e.leavePVS()
-	fireSyntheticEntityHandlers(p, e, EntityOpLeft)
+	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft)
 }

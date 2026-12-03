@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -160,7 +161,7 @@ func TestCreate_Order(t *testing.T) {
 
 	var log []string
 
-	p.OnEntity(func(e *st.Entity, op st.EntityOp) error {
+	p.OnEntity(func(e *st.Entity, op stbridge.EntityOp) error {
 		log = append(log, "entity handler "+op.String())
 
 		return nil
@@ -244,7 +245,7 @@ func TestDestroy_AfterUpdateUnfinished(t *testing.T) {
 
 	var log []string
 
-	p.OnEntity(func(e *st.Entity, op st.EntityOp) error {
+	p.OnEntity(func(e *st.Entity, op stbridge.EntityOp) error {
 		log = append(log, "entity handler "+op.String())
 
 		return nil
@@ -296,7 +297,7 @@ func TestLeave(t *testing.T) {
 
 	var log []string
 
-	p.OnEntity(func(e *st.Entity, op st.EntityOp) error {
+	p.OnEntity(func(e *st.Entity, op stbridge.EntityOp) error {
 		log = append(log, "entity handler "+op.String())
 
 		return nil

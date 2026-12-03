@@ -6,9 +6,9 @@ One line per breaking change, old → new.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
 - Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`). The new side of the lines below uses `broadcast.`.
-- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, option.X(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
+- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
-- `demoinfocs.NetMessageCreator` → `option.NetMessageCreator`.
+- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.NetMessageCreator`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `NetMessageCreator`, `UserCmdParsingMode`, `UserCmdParsing*`.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.
@@ -25,8 +25,8 @@ One line per breaking change, old → new.
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
-- `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `option.IgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
-- `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `option.IgnorePacketEntitiesPanic(true)` no longer does.
+- `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `WithIgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
+- `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `WithIgnorePacketEntitiesPanic(true)` no longer does.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
 - `github.com/pkg/errors` wrapping: `errors.Cause(err) == ErrX` → `errors.Is(err, ErrX)`; `%+v` no longer prints a stack trace.
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
@@ -37,9 +37,10 @@ One line per breaking change, old → new.
 - `Entity.GetIndex()` / `GetSerial()` → `Entity.ID()` / `SerialNum()`.
 - `Entity.Destroy()` → removed; no replacement.
 - `Entity.Get(name)`, `Exists(name)`, `GetBool`/`GetInt32`/`GetUint32`/`GetUint64`/`GetFloat32`/`GetString`, `Map()` → `Entity.PropertyValue(name)`.
-- `sendtablescs2.NewParser(onPanic)` → `sendtables.NewParser()`.
+- `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
+- `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
@@ -56,7 +57,7 @@ One line per breaking change, old → new.
 - `PlayerNameChange`: dispatched on userinfo changes → on `CCSPlayerController` name changes, not for placeholder names (empty / SteamID64).
 - `PlayerInfo` / `StringTablePlayerUpdateApplied`: on every re-send → only when a slot's info changes.
 - Reading a `Player` in your own `CCSPlayerController` property handlers → in `Entity.OnUpdateFinished(func())`; the parser applies controller changes there.
-- PVS re-entry with the same serial: new `*Entity`, `EntityOpCreated|EntityOpEntered`, `ServerClass.OnEntityCreated` → same `*Entity`, `EntityOpUpdated|EntityOpEntered`, no `OnEntityCreated`.
+- PVS re-entry with the same serial: new `*Entity`, `ServerClass.OnEntityCreated` → same `*Entity`, no `OnEntityCreated`, `Entity.OnEnterPVS`.
 - PVS re-entry with the same serial: property handlers fire for every value of the re-created entity → only for values that changed.
 - `GameState().EntityByHandle(h)` for a stale handle: the entity that re-used the index → nil.
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
