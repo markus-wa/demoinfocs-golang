@@ -567,8 +567,11 @@ func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 }
 
 // newPlayerWithPawnHealth registers a victim whose pawn reports the given (start-of-tick) health.
-func newPlayerWithPawnHealth(p *Parser, userID int, health int) *cs.Player {
-	const pawnHandle = 7
+func newPlayerWithPawnHealth(p *Parser, health int) *cs.Player {
+	const (
+		pawnHandle = 7
+		userID     = 42
+	)
 
 	controller := stfake.NewEntity(1,
 		stfake.P("m_hPawn", uint64(pawnHandle)),
@@ -589,7 +592,7 @@ func TestPlayerHurt_HealthDamageTakenIsHealthDrop(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.gameState.ingameTick = 5000
 
-	victim := newPlayerWithPawnHealth(p, 42, 100)
+	victim := newPlayerWithPawnHealth(p, 100)
 
 	var got []events.PlayerHurt
 	p.On(func(e events.PlayerHurt) {
@@ -614,7 +617,7 @@ func TestPlayerHurt_HealthDamageTakenFallsBackToDmgHealthWithoutTheHitPawn(t *te
 	p := NewParser(rand.Reader)
 	p.gameState.ingameTick = 5000
 
-	victim := newPlayerWithPawnHealth(p, 42, 0)
+	victim := newPlayerWithPawnHealth(p, 0)
 
 	var got []events.PlayerHurt
 	p.On(func(e events.PlayerHurt) {
@@ -639,7 +642,7 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.gameState.ingameTick = 5000
 
-	victim := newPlayerWithPawnHealth(p, 42, 0) // the victim's own (dead) pawn
+	victim := newPlayerWithPawnHealth(p, 0) // the victim's own (dead) pawn
 
 	// userid_pawn from a real demo: a game-event handle (15-bit index, serial from bit 15), sign-extended.
 	// 0xc62100c8 is index 200 and serial 0x18c42, of which networked handles keep the lower 10 bits (66).
@@ -670,7 +673,7 @@ func TestPlayerHurt_SameTickHitsMeasuredFromPriorHitHealth(t *testing.T) {
 	p.currentFrame.Store(100)
 	p.gameState.ingameTick = 5000
 
-	victim := newPlayerWithPawnHealth(p, 42, 50)
+	victim := newPlayerWithPawnHealth(p, 50)
 
 	var got []events.PlayerHurt
 	p.On(func(e events.PlayerHurt) {
