@@ -1,6 +1,11 @@
 # Migrating from v5 to v6
 
-One line per breaking change, old → new.
+One line per breaking change, old → new, in two groups:
+
+- [Code must change](#code-must-change): removals, renames and signature changes. The compiler finds every one.
+- [Results change](#results-change): code that still compiles but gets different values, events, ordering, timing or errors. Mostly fixes; check them where your output depends on them.
+
+## Code must change
 
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
@@ -13,9 +18,70 @@ One line per breaking change, old → new.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.
 - `cstv.NewReader(url, timeout)` → `broadcast.NewReader(ctx, url, broadcast.WithTimeout(timeout), broadcast.WithHTTPClient(c))`.
-- `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `p.ParseToEnd()` → `p.ParseToEnd(ctx)`.
 - `p.Cancel()` + `err == ErrCancelled` → cancel `ctx` + `errors.Is(err, context.Canceled)`.
+- `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
+- `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
+- `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
+- `Entity.GetClassId()` / `GetClassName()` → `Entity.ServerClass().ID()` / `ServerClass().Name()`.
+- `Entity.GetIndex()` / `GetSerial()` → `Entity.ID()` / `SerialNum()`.
+- `Entity.Destroy()` → removed; no replacement.
+- `Entity.Get(name)`, `Exists(name)`, `GetBool`/`GetInt32`/`GetUint32`/`GetUint64`/`GetFloat32`/`GetString`, `Map()` → `Entity.PropertyValue(name)`.
+- `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
+- `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
+- `sendtables.PropertyEntry` → removed (unused).
+- `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
+- `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
+- `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.
+- `msg.E_*` option extensions → removed.
+- `p.RegisterEventHandler(func(e events.Kill) {…})` → `p.On(func(e events.Kill) {…})`. Events are delivered by value; `On` panics at registration for a pointer type like `func(*events.Kill)`, which never fired before.
+- `p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {…})` → `p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {…})`. `M` must be a `proto.Message`; for all net-messages use `func(proto.Message)` instead of `func(any)`.
+- `id := p.RegisterEventHandler(h)` + `p.UnregisterEventHandler(id)` → `unregister := p.On(h)` + `unregister()` (same for net-messages). `godispatch.HandlerIdentifier` is no longer part of the API.
+- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake`, or faking the parser through an interface with `RegisterEventHandler` → removed; `On` is a generic method, which interfaces can't declare; test the handlers directly, see `examples/mocking`.
+- `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
+- `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
+- `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
+- `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
+- `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
+- `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`.
+- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
+- `pl.IsConnected` → `pl.IsConnected()`.
+- `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
+- `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
+- `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
+- `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
+- `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`, `Player(Name(…), Team(…), Health(…), SteamID64(…))`), otherwise parse a demo.
+- `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
+- `Equipment.AmmoType()` → removed (always 0 with CS2 demos).
+- `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
+- `proj.Entity`, `proj.WeaponInstance`, `proj.Trajectory` → `proj.Entity()`, `proj.WeaponInstance()`, `proj.Trajectory()` (a copy).
+- `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
+- `bomb.LastOnGroundPosition` → `bomb.Position()`.
+- `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
+- `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
+- `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
+- `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
+- `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
+- `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
+- `pl.ColorOrErr()` → `pl.Color()`.
+- `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
+- `SayText.EntIdx` → `SayText.PlayerIndex`.
+- `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
+- `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
+- `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
+- `cs.EquipmentIndexMapping[i]` → `cs.EquipmentTypeByItemIndex(i)`.
+- `cs.KnifeTypeIndexMapping[i]` → `cs.KnifeTypeByItemIndex(i)`.
+- `cs.KnifeTypes[name]` → `cs.MapKnifeType(name)`.
+- `cs.KnifeTypeNames[k]` → `k.String()`.
+- Registering equipment or knives by adding to those maps → no longer possible.
+- `events.BomsiteUnknown` → `events.BombsiteUnknown`.
+- Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
+- Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns `GrenadeEventBase`); the old names stay as deprecated aliases until v7.
+- `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).
+
+## Results change
+
+- `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).
 - A panic in a handler: returned as an error string → re-panicked on the caller's goroutine as `*PanicError` by `ParseToEnd`/`ParseNextFrame`; later calls return `ErrParserStopped`.
 - Corrupt data: an error string or a panic → `*DecodeError` (`errors.Is(err, ErrDecodeFailed)`, with `Frame`, `Cause`, `Stack`).
@@ -30,23 +96,9 @@ One line per breaking change, old → new.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
 - `github.com/pkg/errors` wrapping: `errors.Cause(err) == ErrX` → `errors.Is(err, ErrX)`; `%+v` no longer prints a stack trace.
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
-- `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
-- `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
-- `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
-- `Entity.GetClassId()` / `GetClassName()` → `Entity.ServerClass().ID()` / `ServerClass().Name()`.
-- `Entity.GetIndex()` / `GetSerial()` → `Entity.ID()` / `SerialNum()`.
-- `Entity.Destroy()` → removed; no replacement.
-- `Entity.Get(name)`, `Exists(name)`, `GetBool`/`GetInt32`/`GetUint32`/`GetUint64`/`GetFloat32`/`GetString`, `Map()` → `Entity.PropertyValue(name)`.
-- `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
-- `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
-- `sendtables.PropertyEntry` → removed (unused).
-- `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
-- `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
-- `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.
-- `msg.E_*` option extensions → removed.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Player.Health()` → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
 - `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.
@@ -70,51 +122,7 @@ One line per breaking change, old → new.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
 - `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially on one goroutine.
-- `p.RegisterEventHandler(func(e events.Kill) {…})` → `p.On(func(e events.Kill) {…})`. Events are delivered by value; `On` panics at registration for a pointer type like `func(*events.Kill)`, which never fired before.
-- `p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {…})` → `p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {…})`. `M` must be a `proto.Message`; for all net-messages use `func(proto.Message)` instead of `func(any)`.
-- `id := p.RegisterEventHandler(h)` + `p.UnregisterEventHandler(id)` → `unregister := p.On(h)` + `unregister()` (same for net-messages). `godispatch.HandlerIdentifier` is no longer part of the API.
-- `pkg/demoinfocs/fake`, `pkg/demoinfocs/sendtables/fake`, or faking the parser through an interface with `RegisterEventHandler` → removed; `On` is a generic method, which interfaces can't declare; test the handlers directly, see `examples/mocking`.
-- `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
-- `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
-- `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
-- `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
-- `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`.
-- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
-- `pl.IsConnected` → `pl.IsConnected()`.
-- `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
-- `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
-- `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
-- `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
-- `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`, `Player(Name(…), Team(…), Health(…), SteamID64(…))`), otherwise parse a demo.
-- `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
-- `Equipment.AmmoType()` → removed (always 0 with CS2 demos).
-- `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
-- `proj.Entity`, `proj.WeaponInstance`, `proj.Trajectory` → `proj.Entity()`, `proj.WeaponInstance()`, `proj.Trajectory()` (a copy).
-- `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
-- `bomb.LastOnGroundPosition` → `bomb.Position()`.
-- `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
-- `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
-- `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn` and XUID 0.
-- `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
-- `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
-- `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
-- `pl.ColorOrErr()` → `pl.Color()`.
-- `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
-- `SayText.EntIdx` → `SayText.PlayerIndex`.
-- `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
-- `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
-- `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
-- `cs.EquipmentIndexMapping[i]` → `cs.EquipmentTypeByItemIndex(i)`.
-- `cs.KnifeTypeIndexMapping[i]` → `cs.KnifeTypeByItemIndex(i)`.
-- `cs.KnifeTypes[name]` → `cs.MapKnifeType(name)`.
-- `cs.KnifeTypeNames[k]` → `k.String()`.
 - `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
-- Registering equipment or knives by adding to those maps → no longer possible.
-- `events.BomsiteUnknown` → `events.BombsiteUnknown`.
-- Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
-- Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns `GrenadeEventBase`); the old names stay as deprecated aliases until v7.
-- `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).
