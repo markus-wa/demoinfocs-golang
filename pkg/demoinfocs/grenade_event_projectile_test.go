@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/protobuf/proto"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -25,11 +25,11 @@ func grenadeEventData(entityID int32) map[string]*msg.CMsgSource1LegacyGameEvent
 }
 
 // newTestProjectile returns a projectile with an entity with the id and props, and wep (may be nil) as WeaponInstance().
-func newTestProjectile(id int, thrower *common.Player, wep *common.Equipment, props ...stfake.Prop) *common.GrenadeProjectile {
-	proj := commonbridge.NewGrenadeProjectile(demoInfoProvider{}, stfake.NewEntity(id, props...), thrower, uint64(id)).(*common.GrenadeProjectile)
+func newTestProjectile(id int, thrower *cs.Player, wep *cs.Equipment, props ...stfake.Prop) *cs.GrenadeProjectile {
+	proj := csbridge.NewGrenadeProjectile(demoInfoProvider{}, stfake.NewEntity(id, props...), thrower, uint64(id)).(*cs.GrenadeProjectile)
 
 	if wep != nil {
-		commonbridge.GrenadeProjectile(proj).WeaponInstance = wep
+		csbridge.GrenadeProjectile(proj).WeaponInstance = wep
 	}
 
 	return proj
@@ -41,8 +41,8 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := namedPlayer("thrower")
 
-	smoke1 := commontest.Equipment(common.EqSmoke)
-	smoke2 := commontest.Equipment(common.EqSmoke)
+	smoke1 := cstest.Equipment(cs.EqSmoke)
+	smoke2 := cstest.Equipment(cs.EqSmoke)
 	p.gameEventHandler.addThrownGrenade(pl, smoke1)
 	p.gameEventHandler.addThrownGrenade(pl, smoke2)
 
@@ -62,7 +62,7 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 	assert.Same(t, smoke1, got[0].Grenade)
 	assert.Same(t, pl, got[0].Thrower, "thrower should be taken from the projectile if missing in the event")
 	assert.Equal(t, 42, got[0].GrenadeEntityID)
-	assert.Equal(t, common.EqSmoke, got[0].GrenadeType)
+	assert.Equal(t, cs.EqSmoke, got[0].GrenadeType)
 }
 
 func TestNadeEvent_UnknownProjectile_FallsBackToThrownGrenade(t *testing.T) {
@@ -83,8 +83,8 @@ func TestNadeEvent_UnknownProjectile_FallsBackToThrownGrenade(t *testing.T) {
 
 func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	p := NewParser(rand.Reader)
-	pl := &common.Player{}
-	he := commontest.Equipment(common.EqHE)
+	pl := &cs.Player{}
+	he := cstest.Equipment(cs.EqHE)
 	p.gameEventHandler.addThrownGrenade(pl, he)
 
 	proj := newTestProjectile(10, pl, nil)
@@ -110,7 +110,7 @@ func TestLinkInfernoProjectile(t *testing.T) {
 		infernoID  = 77
 	)
 
-	projectileLink := func(proj *common.GrenadeProjectile, frame int, owner uint64) pendingInfernoLink {
+	projectileLink := func(proj *cs.GrenadeProjectile, frame int, owner uint64) pendingInfernoLink {
 		return pendingInfernoLink{frame: frame, ownerHandle: owner, projectile: proj}
 	}
 	infernoLink := func(frame int, owner uint64) pendingInfernoLink {
@@ -119,38 +119,38 @@ func TestLinkInfernoProjectile(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		links  func(proj, other *common.GrenadeProjectile) []pendingInfernoLink
+		links  func(proj, other *cs.GrenadeProjectile) []pendingInfernoLink
 		linked bool
 	}{
 		{
 			name: "projectile destroyed before inferno created",
-			links: func(proj, _ *common.GrenadeProjectile) []pendingInfernoLink {
+			links: func(proj, _ *cs.GrenadeProjectile) []pendingInfernoLink {
 				return []pendingInfernoLink{projectileLink(proj, frame, owner), infernoLink(frame, owner)}
 			},
 			linked: true,
 		},
 		{
 			name: "inferno created before projectile destroyed",
-			links: func(proj, _ *common.GrenadeProjectile) []pendingInfernoLink {
+			links: func(proj, _ *cs.GrenadeProjectile) []pendingInfernoLink {
 				return []pendingInfernoLink{infernoLink(frame, owner), projectileLink(proj, frame, owner)}
 			},
 			linked: true,
 		},
 		{
 			name: "other owner's projectile isn't linked",
-			links: func(_, other *common.GrenadeProjectile) []pendingInfernoLink {
+			links: func(_, other *cs.GrenadeProjectile) []pendingInfernoLink {
 				return []pendingInfernoLink{projectileLink(other, frame, otherOwner), infernoLink(frame, owner)}
 			},
 		},
 		{
 			name: "projectile destroyed in an earlier frame isn't linked",
-			links: func(proj, _ *common.GrenadeProjectile) []pendingInfernoLink {
+			links: func(proj, _ *cs.GrenadeProjectile) []pendingInfernoLink {
 				return []pendingInfernoLink{projectileLink(proj, frame-1, owner), infernoLink(frame, owner)}
 			},
 		},
 		{
 			name: "ambiguous - two projectiles of the same owner",
-			links: func(proj, other *common.GrenadeProjectile) []pendingInfernoLink {
+			links: func(proj, other *cs.GrenadeProjectile) []pendingInfernoLink {
 				return []pendingInfernoLink{projectileLink(proj, frame, owner), projectileLink(other, frame, owner), infernoLink(frame, owner)}
 			},
 		},
@@ -159,8 +159,8 @@ func TestLinkInfernoProjectile(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := NewParser(rand.Reader)
-			proj := newTestProjectile(1, nil, commontest.Equipment(common.EqMolotov))
-			other := newTestProjectile(2, nil, commontest.Equipment(common.EqMolotov))
+			proj := newTestProjectile(1, nil, cstest.Equipment(cs.EqMolotov))
+			other := newTestProjectile(2, nil, cstest.Equipment(cs.EqMolotov))
 
 			for _, link := range tc.links(proj, other) {
 				p.currentFrame.Store(int64(link.frame))
@@ -178,15 +178,15 @@ func TestLinkInfernoProjectile(t *testing.T) {
 
 func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 	p := NewParser(rand.Reader)
-	pl := &common.Player{}
-	molotov := commontest.Equipment(common.EqMolotov)
+	pl := &cs.Player{}
+	molotov := cstest.Equipment(cs.EqMolotov)
 	proj := newTestProjectile(1, pl, molotov)
 
 	const infernoID = 77
 
 	p.gameState.infernoProjectiles[infernoID] = proj
 	// a projectile entity with the inferno's entity-ID must not be used for fire events
-	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, commontest.Equipment(common.EqSmoke))
+	p.gameState.grenadeProjectiles[infernoID] = newTestProjectile(2, pl, cstest.Equipment(cs.EqSmoke))
 
 	var got []events.GrenadeEvent
 	p.On(func(e events.GrenadeEvent) {
@@ -204,7 +204,7 @@ func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 		assert.Same(t, proj, e.Base().Projectile)
 		assert.Same(t, molotov, e.Base().Grenade)
 		assert.Same(t, pl, e.Base().Thrower)
-		assert.Equal(t, common.EqIncendiary, e.Base().GrenadeType)
+		assert.Equal(t, cs.EqIncendiary, e.Base().GrenadeType)
 	}
 
 	p.gameEventHandler.infernoExpire(grenadeEventData(infernoID + 1))
@@ -214,8 +214,8 @@ func TestFireGrenadeEvents_UseLinkedProjectile(t *testing.T) {
 // The entity-ID of an event may have been re-used by a different grenade - don't attribute the event to it.
 func TestNadeEvent_ProjectileOfDifferentType_Ignored(t *testing.T) {
 	p := NewParser(rand.Reader)
-	pl := &common.Player{}
-	p.gameState.grenadeProjectiles[42] = newTestProjectile(1, pl, commontest.Equipment(common.EqSmoke))
+	pl := &cs.Player{}
+	p.gameState.grenadeProjectiles[42] = newTestProjectile(1, pl, cstest.Equipment(cs.EqSmoke))
 
 	var got []events.HeExplode
 	p.On(func(e events.HeExplode) {
@@ -231,9 +231,9 @@ func TestNadeEvent_ProjectileOfDifferentType_Ignored(t *testing.T) {
 
 // Molotovs and incendiaries may be reported as each other, that's not a different grenade.
 func TestIsSameGrenadeType(t *testing.T) {
-	assert.True(t, isSameGrenadeType(common.EqSmoke, common.EqSmoke))
-	assert.True(t, isSameGrenadeType(common.EqMolotov, common.EqIncendiary))
-	assert.True(t, isSameGrenadeType(common.EqIncendiary, common.EqMolotov))
-	assert.False(t, isSameGrenadeType(common.EqSmoke, common.EqHE))
-	assert.False(t, isSameGrenadeType(common.EqMolotov, common.EqHE))
+	assert.True(t, isSameGrenadeType(cs.EqSmoke, cs.EqSmoke))
+	assert.True(t, isSameGrenadeType(cs.EqMolotov, cs.EqIncendiary))
+	assert.True(t, isSameGrenadeType(cs.EqIncendiary, cs.EqMolotov))
+	assert.False(t, isSameGrenadeType(cs.EqSmoke, cs.EqHE))
+	assert.False(t, isSameGrenadeType(cs.EqMolotov, cs.EqHE))
 }

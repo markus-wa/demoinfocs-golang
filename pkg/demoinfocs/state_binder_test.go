@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -152,28 +152,28 @@ func TestStateBinder_BindGameRules_Objective(t *testing.T) {
 func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 	cases := []struct {
 		reason  events.RoundEndReason
-		winner  common.Team
+		winner  cs.Team
 		message string
 	}{
-		{events.RoundEndReasonTargetBombed, common.TeamTerrorists, "#SFUI_Notice_Target_Bombed"},
-		{events.RoundEndReasonTerroristsEscaped, common.TeamTerrorists, "#SFUI_Notice_Terrorists_Escaped"},
-		{events.RoundEndReasonTerroristsWin, common.TeamTerrorists, "#SFUI_Notice_Terrorists_Win"},
-		{events.RoundEndReasonHostagesNotRescued, common.TeamTerrorists, "#SFUI_Notice_Hostages_Not_Rescued"},
-		{events.RoundEndReasonTerroristsPlanted, common.TeamTerrorists, "#SFUI_Notice_Terrorists_Planted"},
-		{events.RoundEndReasonCTSurrender, common.TeamTerrorists, "#SFUI_Notice_CTs_Surrender"},
-		{events.RoundEndReasonCTsReachedHostage, common.TeamCounterTerrorists, "#SFUI_Notice_CTs_ReachedHostage"},
-		{events.RoundEndReasonCTStoppedEscape, common.TeamCounterTerrorists, "#SFUI_Notice_CTs_PreventEscape"},
-		{events.RoundEndReasonTerroristsStopped, common.TeamCounterTerrorists, "#SFUI_Notice_Escaping_Terrorists_Neutralized"},
-		{events.RoundEndReasonBombDefused, common.TeamCounterTerrorists, "#SFUI_Notice_Bomb_Defused"},
-		{events.RoundEndReasonCTWin, common.TeamCounterTerrorists, "#SFUI_Notice_CTs_Win"},
-		{events.RoundEndReasonHostagesRescued, common.TeamCounterTerrorists, "#SFUI_Notice_All_Hostages_Rescued"},
-		{events.RoundEndReasonTargetSaved, common.TeamCounterTerrorists, "#SFUI_Notice_Target_Saved"},
-		{events.RoundEndReasonTerroristsNotEscaped, common.TeamCounterTerrorists, "#SFUI_Notice_Terrorists_Not_Escaped"},
-		{events.RoundEndReasonTerroristsSurrender, common.TeamCounterTerrorists, "#SFUI_Notice_Terrorists_Surrender"},
-		{events.RoundEndReasonGameStart, common.TeamSpectators, "#SFUI_Notice_Game_Commencing"},
-		{events.RoundEndReasonDraw, common.TeamSpectators, "#SFUI_Notice_Round_Draw"},
+		{events.RoundEndReasonTargetBombed, cs.TeamTerrorists, "#SFUI_Notice_Target_Bombed"},
+		{events.RoundEndReasonTerroristsEscaped, cs.TeamTerrorists, "#SFUI_Notice_Terrorists_Escaped"},
+		{events.RoundEndReasonTerroristsWin, cs.TeamTerrorists, "#SFUI_Notice_Terrorists_Win"},
+		{events.RoundEndReasonHostagesNotRescued, cs.TeamTerrorists, "#SFUI_Notice_Hostages_Not_Rescued"},
+		{events.RoundEndReasonTerroristsPlanted, cs.TeamTerrorists, "#SFUI_Notice_Terrorists_Planted"},
+		{events.RoundEndReasonCTSurrender, cs.TeamTerrorists, "#SFUI_Notice_CTs_Surrender"},
+		{events.RoundEndReasonCTsReachedHostage, cs.TeamCounterTerrorists, "#SFUI_Notice_CTs_ReachedHostage"},
+		{events.RoundEndReasonCTStoppedEscape, cs.TeamCounterTerrorists, "#SFUI_Notice_CTs_PreventEscape"},
+		{events.RoundEndReasonTerroristsStopped, cs.TeamCounterTerrorists, "#SFUI_Notice_Escaping_Terrorists_Neutralized"},
+		{events.RoundEndReasonBombDefused, cs.TeamCounterTerrorists, "#SFUI_Notice_Bomb_Defused"},
+		{events.RoundEndReasonCTWin, cs.TeamCounterTerrorists, "#SFUI_Notice_CTs_Win"},
+		{events.RoundEndReasonHostagesRescued, cs.TeamCounterTerrorists, "#SFUI_Notice_All_Hostages_Rescued"},
+		{events.RoundEndReasonTargetSaved, cs.TeamCounterTerrorists, "#SFUI_Notice_Target_Saved"},
+		{events.RoundEndReasonTerroristsNotEscaped, cs.TeamCounterTerrorists, "#SFUI_Notice_Terrorists_Not_Escaped"},
+		{events.RoundEndReasonTerroristsSurrender, cs.TeamCounterTerrorists, "#SFUI_Notice_Terrorists_Surrender"},
+		{events.RoundEndReasonGameStart, cs.TeamSpectators, "#SFUI_Notice_Game_Commencing"},
+		{events.RoundEndReasonDraw, cs.TeamSpectators, "#SFUI_Notice_Round_Draw"},
 		// a reason outside the switch keeps the defaults
-		{events.RoundEndReasonVIPKilled, common.TeamUnassigned, "UNKNOWN"},
+		{events.RoundEndReasonVIPKilled, cs.TeamUnassigned, "UNKNOWN"},
 	}
 
 	// one harness for all cases: each update is a new round end, as in a real match
@@ -181,7 +181,7 @@ func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.message, func(t *testing.T) {
-			h.gameState.currentPlanter = &common.Player{}
+			h.gameState.currentPlanter = &cs.Player{}
 
 			h.updateProp("m_eRoundWinReason", int32(tc.reason))
 
@@ -191,7 +191,7 @@ func TestStateBinder_BindGameRules_RoundEndReasons(t *testing.T) {
 			assert.Equal(t, tc.winner, end.Winner)
 			assert.Equal(t, tc.message, end.Message)
 
-			if tc.winner == common.TeamUnassigned || tc.winner == common.TeamSpectators {
+			if tc.winner == cs.TeamUnassigned || tc.winner == cs.TeamSpectators {
 				assert.Nil(t, end.WinnerState)
 				assert.Nil(t, end.LoserState)
 			} else {
@@ -214,7 +214,7 @@ func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
 	assert.Nil(t, h.gameState.lastRoundStartEvent)
 
 	// round end records no round-end event
-	h.gameState.currentPlanter = &common.Player{}
+	h.gameState.currentPlanter = &cs.Player{}
 	h.updateProp("m_eRoundWinReason", int32(events.RoundEndReasonTargetBombed))
 	assert.Nil(t, h.gameState.lastRoundEndEvent)
 	assert.Nil(t, h.gameState.currentPlanter)
@@ -233,14 +233,14 @@ func TestStateBinder_BindGameRules_DisableMimic(t *testing.T) {
 func TestStateBinder_BindGameRules_GamePhase(t *testing.T) {
 	h := newRulesHarness(t, rulesOptions{hasBombTarget: true})
 
-	h.updateProp("m_gamePhase", int32(common.GamePhaseTeamSideSwitch))
+	h.updateProp("m_gamePhase", int32(cs.GamePhaseTeamSideSwitch))
 	assert.Len(t, dispatchedOf[events.TeamSideSwitch](h), 1)
 
-	h.updateProp("m_gamePhase", int32(common.GamePhaseGameHalfEnded))
+	h.updateProp("m_gamePhase", int32(cs.GamePhaseGameHalfEnded))
 	assert.Len(t, dispatchedOf[events.GameHalfEnded](h), 1)
 	assert.Equal(t, []events.GamePhaseChanged{
-		{OldGamePhase: 0, NewGamePhase: common.GamePhaseTeamSideSwitch},
-		{OldGamePhase: common.GamePhaseTeamSideSwitch, NewGamePhase: common.GamePhaseGameHalfEnded},
+		{OldGamePhase: 0, NewGamePhase: cs.GamePhaseTeamSideSwitch},
+		{OldGamePhase: cs.GamePhaseTeamSideSwitch, NewGamePhase: cs.GamePhaseGameHalfEnded},
 	}, dispatchedOf[events.GamePhaseChanged](h))
 }
 

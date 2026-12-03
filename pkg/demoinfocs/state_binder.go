@@ -5,7 +5,7 @@ import (
 
 	dp "github.com/markus-wa/godispatch"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -100,7 +100,7 @@ func (b *stateBinder) bindGameRules() {
 
 		stOnUpdate(entity.Property(grPrefix("m_gamePhase")), func(val st.PropertyValue) {
 			oldGamePhase := b.gameState.gamePhase
-			b.gameState.gamePhase = common.GamePhase(val.Int())
+			b.gameState.gamePhase = cs.GamePhase(val.Int())
 
 			b.eventDispatcher.Dispatch(events.GamePhaseChanged{
 				OldGamePhase: oldGamePhase,
@@ -108,9 +108,9 @@ func (b *stateBinder) bindGameRules() {
 			})
 
 			switch b.gameState.gamePhase { //nolint:exhaustive
-			case common.GamePhaseTeamSideSwitch:
+			case cs.GamePhaseTeamSideSwitch:
 				b.eventDispatcher.Dispatch(events.TeamSideSwitch{})
-			case common.GamePhaseGameHalfEnded:
+			case cs.GamePhaseGameHalfEnded:
 				b.eventDispatcher.Dispatch(events.GameHalfEnded{})
 			}
 		})
@@ -178,68 +178,68 @@ func (b *stateBinder) bindGameRules() {
 
 			message := "UNKNOWN"
 
-			var winner = common.TeamUnassigned
+			var winner = cs.TeamUnassigned
 
 			switch reason { //nolint:exhaustive
 			case events.RoundEndReasonTargetBombed:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_Target_Bombed"
 			case events.RoundEndReasonTerroristsEscaped:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_Terrorists_Escaped"
 			case events.RoundEndReasonTerroristsWin:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_Terrorists_Win"
 			case events.RoundEndReasonHostagesNotRescued:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_Hostages_Not_Rescued"
 			case events.RoundEndReasonTerroristsPlanted:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_Terrorists_Planted"
 			case events.RoundEndReasonCTSurrender:
-				winner = common.TeamTerrorists
+				winner = cs.TeamTerrorists
 				message = "#SFUI_Notice_CTs_Surrender"
 			case events.RoundEndReasonCTsReachedHostage:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_CTs_ReachedHostage"
 			case events.RoundEndReasonCTStoppedEscape:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_CTs_PreventEscape"
 			case events.RoundEndReasonTerroristsStopped:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_Escaping_Terrorists_Neutralized"
 			case events.RoundEndReasonBombDefused:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_Bomb_Defused"
 			case events.RoundEndReasonCTWin:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_CTs_Win"
 			case events.RoundEndReasonHostagesRescued:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_All_Hostages_Rescued"
 			case events.RoundEndReasonTargetSaved:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_Target_Saved"
 			case events.RoundEndReasonTerroristsNotEscaped:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_Terrorists_Not_Escaped"
 			case events.RoundEndReasonTerroristsSurrender:
-				winner = common.TeamCounterTerrorists
+				winner = cs.TeamCounterTerrorists
 				message = "#SFUI_Notice_Terrorists_Surrender"
 			case events.RoundEndReasonGameStart:
-				winner = common.TeamSpectators
+				winner = cs.TeamSpectators
 				message = "#SFUI_Notice_Game_Commencing"
 			case events.RoundEndReasonDraw:
-				winner = common.TeamSpectators
+				winner = cs.TeamSpectators
 				message = "#SFUI_Notice_Round_Draw"
 			}
 
 			var (
-				winnerState *common.TeamState
-				loserState  *common.TeamState
+				winnerState *cs.TeamState
+				loserState  *cs.TeamState
 			)
 
-			if winner != common.TeamUnassigned && winner != common.TeamSpectators {
+			if winner != cs.TeamUnassigned && winner != cs.TeamSpectators {
 				winnerState = b.gameState.Team(winner)
 				loserState = winnerState.Opponent()
 			}

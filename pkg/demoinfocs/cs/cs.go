@@ -1,20 +1,19 @@
-// Package common contains common types, constants and functions used over different demoinfocs packages.
+// Package cs contains the Counter-Strike domain model: players, equipment, teams, the bomb, grenades, infernos and hostages.
 //
 // Getters that read an entity property the demo doesn't have (e.g. Player.ViewmodelFOV() on 2023 demos)
 // return the zero value, the parser then dispatches events.ParserWarn with events.WarnTypeMissingProperty
 // once per server-class and property.
-package common
+package cs
 
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/golang/geo/r3"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -35,7 +34,7 @@ const (
 // positions between the time at which they are thrown and until they detonate.
 type GrenadeProjectile struct {
 	entity           *st.Entity
-	state            commonbridge.GrenadeProjectileState // parser state, set by package demoinfocs
+	state            csbridge.GrenadeProjectileState // parser state, set by package demoinfocs
 	demoInfoProvider demoInfoProvider
 
 	// uniqueID is used to distinguish different grenades (which potentially have the same, reused entityID) from each other.
@@ -129,7 +128,7 @@ func (g *GrenadeProjectile) UniqueID() UniqueID {
 func newGrenadeProjectile(demoInfoProvider demoInfoProvider, entity *st.Entity, thrower *Player, id UniqueID) *GrenadeProjectile {
 	return &GrenadeProjectile{
 		entity:           entity,
-		state:            commonbridge.GrenadeProjectileState{Thrower: thrower},
+		state:            csbridge.GrenadeProjectileState{Thrower: thrower},
 		demoInfoProvider: demoInfoProvider,
 		uniqueID:         id,
 	}
@@ -137,7 +136,7 @@ func newGrenadeProjectile(demoInfoProvider demoInfoProvider, entity *st.Entity, 
 
 // Bomb tracks the bomb's position, and the player carrying it, if any.
 type Bomb struct {
-	state commonbridge.BombState // parser state, set by package demoinfocs
+	state csbridge.BombState // parser state, set by package demoinfocs
 }
 
 // Carrier returns the player carrying the bomb (the CC4's m_hOwnerEntity), nil if nobody carries it.
@@ -294,44 +293,6 @@ type TrajectoryEntry struct {
 	Position r3.Vector
 	FrameID  int
 	Time     time.Duration
-}
-
-// ParseSteamID32 converts a Steam-ID in text format to a 32-bit variant.
-// See https://developer.valvesoftware.com/wiki/SteamID
-func ParseSteamID32(steamID string) (uint32, error) {
-	steamID = strings.TrimSuffix(steamID, "]") // Source 2 has [U:1:397560266] instead of STEAM_0:1:198780133
-
-	arr := strings.Split(steamID, ":")
-
-	if len(arr) != 3 {
-		return 0, fmt.Errorf("SteamID '%s' not well formed", steamID)
-	}
-
-	Y, err := strconv.ParseUint(arr[1], 10, 32)
-	if err != nil {
-		return 0, err
-	}
-
-	Z, err := strconv.ParseUint(arr[2], 10, 32)
-	if err != nil {
-		return 0, err
-	}
-
-	return uint32((Z << 1) + Y), nil
-}
-
-const steamID64IndividualIdentifier = 0x0110000100000000
-
-// ConvertSteamID32To64 converts a Steam-ID in 32-bit format to a 64-bit variant.
-// See https://developer.valvesoftware.com/wiki/SteamID
-func ConvertSteamID32To64(steamID32 uint32) uint64 {
-	return steamID64IndividualIdentifier + uint64(steamID32)
-}
-
-// ConvertSteamID64To32 converts a Steam-ID in 64-bit format to a 32-bit variant.
-// See https://developer.valvesoftware.com/wiki/SteamID
-func ConvertSteamID64To32(steamID64 uint64) uint32 {
-	return uint32(steamID64 - steamID64IndividualIdentifier)
 }
 
 // Color is the type for the various colors constants.

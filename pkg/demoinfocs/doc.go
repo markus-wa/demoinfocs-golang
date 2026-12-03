@@ -15,6 +15,6 @@ Collections returned by the game state are either live or copies:
     Inferno.Fires(), Fires.Active() and sendtables.ServerClasses.All() are new on every call, and the parser never
     updates them. Fires.List() returns that Fires' own slice.
 
-Either way pointer elements (e.g. *common.Player, *sendtables.Entity) are the parser's own objects and keep changing.
+Either way pointer elements (e.g. *cs.Player, *sendtables.Entity) are the parser's own objects and keep changing.
 */
 package demoinfocs

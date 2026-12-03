@@ -4,6 +4,7 @@ One line per breaking change, old → new.
 
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
+- Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
 - `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, option.X(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
 - `demoinfocs.NetMessageCreator` → `option.NetMessageCreator`.
@@ -22,7 +23,7 @@ One line per breaking change, old → new.
 - Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`.
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
-- `common` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
+- `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `option.IgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `option.IgnorePacketEntitiesPanic(true)` no longer does.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
@@ -38,7 +39,7 @@ One line per breaking change, old → new.
 - `sendtablescs2.NewParser(onPanic)` → `sendtables.NewParser()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
-- `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `common.UniqueID` (`uint64`) on all three, `.Uint64()` for the number. IDs stored from v5 won't match.
+- `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
@@ -84,9 +85,10 @@ One line per breaking change, old → new.
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
-- `common.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `common/commontest` (`Teams()`, `Equipment(typ)`), otherwise parse a demo.
+- `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`), otherwise parse a demo.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
+- `Equipment.AmmoType()` → removed (always 0 with CS2 demos).
 - `proj.Thrower` / `proj.Owner` → `proj.Thrower()`.
 - `proj.Entity`, `proj.WeaponInstance`, `proj.Trajectory` → `proj.Entity()`, `proj.WeaponInstance()`, `proj.Trajectory()` (a copy).
 - `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
@@ -98,15 +100,15 @@ One line per breaking change, old → new.
 - `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.
-- `common.ConvertSteamIDTxtTo32(s)` → `common.ParseSteamID32(s)`.
+- `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
 - `SayText.EntIdx` → `SayText.PlayerIndex`.
 - `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
 - `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
 - `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
-- `common.EquipmentIndexMapping[i]` → `common.EquipmentTypeByItemIndex(i)`.
-- `common.KnifeTypeIndexMapping[i]` → `common.KnifeTypeByItemIndex(i)`.
-- `common.KnifeTypes[name]` → `common.MapKnifeType(name)`.
-- `common.KnifeTypeNames[k]` → `k.String()`.
+- `cs.EquipmentIndexMapping[i]` → `cs.EquipmentTypeByItemIndex(i)`.
+- `cs.KnifeTypeIndexMapping[i]` → `cs.KnifeTypeByItemIndex(i)`.
+- `cs.KnifeTypes[name]` → `cs.MapKnifeType(name)`.
+- `cs.KnifeTypeNames[k]` → `k.String()`.
 - `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
 - Registering equipment or knives by adding to those maps → no longer possible.
 - `events.BomsiteUnknown` → `events.BombsiteUnknown`.

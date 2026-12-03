@@ -1,6 +1,6 @@
 # demoinfocs-golang - CS2 Demo Parser
 
-A blazing fast, feature complete and production ready Go library for parsing and analysing of Counter-Strike 2 and Counter-Strike: Global Offensive (CS:GO) demos (aka replays).
+A blazing fast, feature complete and production ready Go library for parsing and analysing of Counter-Strike 2 demos (aka replays).
 
 [![go.dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white&style=flat-square)](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs?tab=doc)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/ci.yml?branch=main&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions)
@@ -26,7 +26,10 @@ See [broadcast example for live CSTV+ parsing](https://github.com/markus-wa/demo
 
 ### CS:GO
 
+v5+ dropped the Source 1 decoder, so they only parse CS2 demos. For CS:GO demos use v3 (CS:GO only) or v4 (CS:GO and CS2):
+
 	go get -u github.com/markus-wa/demoinfocs-golang/v3/pkg/demoinfocs
+	go get -u github.com/markus-wa/demoinfocs-golang/v4/pkg/demoinfocs
 
 ## Table of Contents
 

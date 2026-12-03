@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"fmt"
@@ -33,9 +33,9 @@ func TestEnumStrings(t *testing.T) {
 	}
 }
 
-// Fails when a Button* constant is added to common.go without an entry in buttonNames.
+// Fails when a Button* constant is added to cs.go without an entry in buttonNames.
 func TestButtonBitMask_String_NamesEveryButton(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "common.go", nil, 0)
+	f, err := parser.ParseFile(token.NewFileSet(), "cs.go", nil, 0)
 	require.NoError(t, err)
 
 	checked := 0

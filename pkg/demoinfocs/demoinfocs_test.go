@@ -26,7 +26,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
@@ -83,16 +83,16 @@ func TestDemoInfoCs(t *testing.T) {
 	gs := p.GameState()
 	p.On(func(e events.RoundEnd) {
 		var (
-			winner, loser *common.TeamState
+			winner, loser *cs.TeamState
 			winnerSide    string
 		)
 
 		switch e.Winner { //nolint:exhaustive
-		case common.TeamTerrorists:
+		case cs.TeamTerrorists:
 			winner = gs.TeamTerrorists()
 			loser = gs.TeamCounterTerrorists()
 			winnerSide = "T"
-		case common.TeamCounterTerrorists:
+		case cs.TeamCounterTerrorists:
 			winner = gs.TeamCounterTerrorists()
 			loser = gs.TeamTerrorists()
 			winnerSide = "CT"
@@ -126,7 +126,7 @@ func TestDemoInfoCs(t *testing.T) {
 		assertions.False(abort.Player.IsPlanting(), "Player aborted planting but IsPlanting is true")
 	})
 	// the C4 is only removed after the planted C4 is created (BombPlanted), checked at the end of the frame
-	var planter *common.Player
+	var planter *cs.Player
 
 	p.On(func(planted events.BombPlanted) {
 		planter = planted.Player
@@ -180,8 +180,8 @@ func TestDemoInfoCs(t *testing.T) {
 
 		// the default demo has 10 players (5 Ts + 5 CTs) at match start (this doesn't have to be the case for all demos)
 		assertions.Len(players, 10, "expected 10 players")
-		assertions.Len(participants.TeamMembers(common.TeamTerrorists), 5, "expected 5 terrorists")
-		assertions.Len(participants.TeamMembers(common.TeamCounterTerrorists), 5, "expected 5 CTs")
+		assertions.Len(participants.TeamMembers(cs.TeamTerrorists), 5, "expected 5 terrorists")
+		assertions.Len(participants.TeamMembers(cs.TeamCounterTerrorists), 5, "expected 5 CTs")
 	})
 
 	// Regression test for grenade projectiles not being deleted at the end of the round (issue #42)
@@ -717,7 +717,7 @@ func TestGrenadeProjectileWeaponInstance(t *testing.T) {
 					assert.NotNil(t, wep.Entity(), "WeaponInstance.Entity is nil for a thrown grenade")
 					assert.NotNil(t, wep.Owner(), "WeaponInstance.Owner is nil for a thrown grenade")
 					assert.Same(t, e.Projectile.Thrower(), wep.Owner(), "WeaponInstance.Owner is not the thrower")
-					assert.Equal(t, common.EqClassGrenade, wep.Class(), "WeaponInstance is not a grenade")
+					assert.Equal(t, cs.EqClassGrenade, wep.Class(), "WeaponInstance is not a grenade")
 				}
 			})
 

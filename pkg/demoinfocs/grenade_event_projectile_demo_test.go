@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -42,8 +42,8 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 	p := demoinfocs.NewParser(f)
 
 	counts := make(map[string]int)
-	projectilesByUniqueID := make(map[common.UniqueID]*common.GrenadeProjectile)
-	uniqueIDsPerEvent := make(map[string]map[common.UniqueID]bool)
+	projectilesByUniqueID := make(map[cs.UniqueID]*cs.GrenadeProjectile)
+	uniqueIDsPerEvent := make(map[string]map[cs.UniqueID]bool)
 
 	p.On(func(e events.GrenadeEvent) {
 		base := e.Base()
@@ -62,7 +62,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 				return
 			}
 
-			assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, base.Projectile.WeaponInstance().Type())
+			assert.Contains(t, []cs.EquipmentType{cs.EqMolotov, cs.EqIncendiary}, base.Projectile.WeaponInstance().Type())
 
 		default:
 			if !assert.NotNil(t, base.Projectile, name) {
@@ -87,7 +87,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 		switch e.(type) {
 		case events.HeExplode, events.SmokeStart, events.SmokeExpired:
 			if uniqueIDsPerEvent[name] == nil {
-				uniqueIDsPerEvent[name] = make(map[common.UniqueID]bool)
+				uniqueIDsPerEvent[name] = make(map[cs.UniqueID]bool)
 			}
 
 			assert.False(t, uniqueIDsPerEvent[name][base.Projectile.UniqueID()], "%s dispatched twice for the same projectile", name)
@@ -97,7 +97,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 
 	var infernoEvents, infernoEventsWithProjectile int
 
-	checkInfernoProjectile := func(inf *common.Inferno, proj *common.GrenadeProjectile) {
+	checkInfernoProjectile := func(inf *cs.Inferno, proj *cs.GrenadeProjectile) {
 		infernoEvents++
 
 		if proj == nil {
@@ -106,7 +106,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 
 		infernoEventsWithProjectile++
 
-		assert.Contains(t, []common.EquipmentType{common.EqMolotov, common.EqIncendiary}, proj.WeaponInstance().Type())
+		assert.Contains(t, []cs.EquipmentType{cs.EqMolotov, cs.EqIncendiary}, proj.WeaponInstance().Type())
 		assert.Same(t, inf.Thrower(), proj.Thrower())
 	}
 

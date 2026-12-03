@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"

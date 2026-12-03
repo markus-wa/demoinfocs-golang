@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"errors"
@@ -8,8 +8,9 @@ import (
 
 	"github.com/golang/geo/r3"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -17,7 +18,7 @@ import (
 type Player struct {
 	demoInfoProvider demoInfoProvider // provider for demo info such as tick-rate or current tick
 
-	state commonbridge.PlayerState // parser state, set by package demoinfocs
+	state csbridge.PlayerState // parser state, set by package demoinfocs
 
 	// positionHistory holds the pawn position after the last two entity snapshots ([0] = most recent).
 	// Used by Velocity() to derive the velocity when m_vecVelocity isn't networked.
@@ -266,7 +267,7 @@ func (p *Player) String() string {
 // SteamID32 converts SteamID64 to the 32-bit SteamID variant and returns the result.
 // See https://developer.valvesoftware.com/wiki/SteamID
 func (p *Player) SteamID32() uint32 {
-	return ConvertSteamID64To32(p.state.SteamID64)
+	return steamid.To32(p.state.SteamID64)
 }
 
 // IsAlive returns true if the player is alive.
@@ -376,7 +377,7 @@ func (p *Player) Weapons() []*Equipment {
 		return nil
 	}
 
-	ids := slices.Sorted(commonbridge.PawnWeaponIDs(pawn))
+	ids := slices.Sorted(csbridge.PawnWeaponIDs(pawn))
 	res := make([]*Equipment, 0, len(ids))
 
 	for _, id := range ids {

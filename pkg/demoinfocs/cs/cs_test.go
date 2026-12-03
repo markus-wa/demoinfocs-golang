@@ -1,4 +1,4 @@
-package common
+package cs
 
 import (
 	"testing"
@@ -6,8 +6,8 @@ import (
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -37,7 +37,7 @@ func TestGrenadeProjectile_Thrower_NoProvider(t *testing.T) {
 }
 
 func TestGrenadeProjectile_Trajectory_ReturnsCopy(t *testing.T) {
-	proj := &GrenadeProjectile{state: commonbridge.GrenadeProjectileState{Trajectory: []TrajectoryEntry{{Tick: 1}}}}
+	proj := &GrenadeProjectile{state: csbridge.GrenadeProjectileState{Trajectory: []TrajectoryEntry{{Tick: 1}}}}
 
 	proj.Trajectory()[0].Tick = 2
 
@@ -52,7 +52,7 @@ func TestBomb(t *testing.T) {
 	carrier := playerWithPawnPositionAndProperties(carrierPos, nil)
 	c4 := stfake.NewEntity(1, stfake.Pos(droppedPos), stfake.P("m_hOwnerEntity", carrierPawnHandle))
 	planted := stfake.NewEntity(2, stfake.Pos(plantedPos))
-	bomb := &Bomb{state: commonbridge.BombState{
+	bomb := &Bomb{state: csbridge.BombState{
 		C4:       c4,
 		Provider: demoInfoProviderMock{playersByHandle: map[uint64]*Player{carrierPawnHandle: carrier}},
 	}}
@@ -193,42 +193,6 @@ func TestTeamState_MoneySpentTotal(t *testing.T) {
 	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, demoInfoProviderMock{}, nil)
 
 	assert.Equal(t, 300, state.MoneySpentTotal())
-}
-
-func TestParseSteamID32(t *testing.T) {
-	id, err := ParseSteamID32("STEAM_0:1:26343269")
-
-	assert.Nil(t, err)
-	assert.Equal(t, uint32(52686539), id)
-}
-
-func TestParseSteamID32_Error(t *testing.T) {
-	id, err := ParseSteamID32("STEAM_0:1:a")
-
-	assert.Equal(t, uint32(0), id)
-	assert.NotNil(t, err)
-
-	id, err = ParseSteamID32("STEAM_0:b:21643603")
-
-	assert.Equal(t, uint32(0), id)
-	assert.NotNil(t, err)
-
-	id, err = ParseSteamID32("STEAM_0:b")
-
-	assert.Equal(t, uint32(0), id)
-	assert.NotNil(t, err)
-}
-
-func TestConvertSteamID32To64(t *testing.T) {
-	id := ConvertSteamID32To64(52686539)
-
-	assert.Equal(t, uint64(76561198012952267), id)
-}
-
-func TestConvertSteamID64To32(t *testing.T) {
-	id := ConvertSteamID64To32(76561198012952267)
-
-	assert.Equal(t, uint32(52686539), id)
 }
 
 type fakeProp struct {

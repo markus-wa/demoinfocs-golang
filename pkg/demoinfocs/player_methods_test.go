@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -67,12 +67,12 @@ func TestPlayer_MethodsDontPanic(t *testing.T) {
 		{Name: "m_flViewmodelOffsetZ", ServerClass: "CCSPlayerPawn"},
 	}, missing)
 
-	assert.True(t, callAllMethods(t, commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)))
+	assert.True(t, callAllMethods(t, csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)))
 }
 
-// callAllMethods calls every exported method of pl, passing pl for *common.Player arguments and zero values otherwise.
+// callAllMethods calls every exported method of pl, passing pl for *cs.Player arguments and zero values otherwise.
 // Returns false at the first method that panics.
-func callAllMethods(t *testing.T, pl *common.Player) bool {
+func callAllMethods(t *testing.T, pl *cs.Player) bool {
 	t.Helper()
 
 	v := reflect.ValueOf(pl)

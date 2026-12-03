@@ -14,15 +14,15 @@ import (
 
 	ex "github.com/markus-wa/demoinfocs-golang/v6/examples"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
 type nadePath struct {
-	wep  common.EquipmentType
-	path []common.TrajectoryEntry
-	team common.Team
+	wep  cs.EquipmentType
+	path []cs.TrajectoryEntry
+	team cs.Team
 }
 
 var (
@@ -62,13 +62,13 @@ func main() {
 		mapRadarImg = ex.GetMapRadar(msg.GetMapName())
 	})
 
-	nadeTrajectories := make(map[common.UniqueID]*nadePath) // Trajectories of all destroyed nades
+	nadeTrajectories := make(map[cs.UniqueID]*nadePath) // Trajectories of all destroyed nades
 
 	p.On(func(e events.GrenadeProjectileDestroy) {
 		id := e.Projectile.UniqueID()
 
 		// Sometimes the thrower is nil, in that case we want the team to be unassigned (which is the default value)
-		var team common.Team
+		var team cs.Team
 		if thrower := e.Projectile.Thrower(); thrower != nil {
 			team = thrower.Team()
 		}
@@ -83,7 +83,7 @@ func main() {
 		nadeTrajectories[id].path = e.Projectile.Trajectory()
 	})
 
-	var infernos []*common.Inferno
+	var infernos []*cs.Inferno
 
 	p.On(func(e events.InfernoExpired) {
 		infernos = append(infernos, e.Inferno)
@@ -91,7 +91,7 @@ func main() {
 
 	var (
 		nadeTrajectoriesFirst5Rounds []*nadePath
-		infernosFirst5Rounds         []*common.Inferno
+		infernosFirst5Rounds         []*cs.Inferno
 		round                        = 0
 	)
 
@@ -104,10 +104,10 @@ func main() {
 				nadeTrajectoriesFirst5Rounds = append(nadeTrajectoriesFirst5Rounds, np)
 			}
 
-			nadeTrajectories = make(map[common.UniqueID]*nadePath)
+			nadeTrajectories = make(map[cs.UniqueID]*nadePath)
 
 			// Copy infernos
-			infernosFirst5Rounds = make([]*common.Inferno, len(infernos))
+			infernosFirst5Rounds = make([]*cs.Inferno, len(infernos))
 			copy(infernosFirst5Rounds, infernos)
 		}
 
@@ -139,7 +139,7 @@ func main() {
 	checkError(err)
 }
 
-func drawInfernos(gc *draw2dimg.GraphicContext, infernos []*common.Inferno) {
+func drawInfernos(gc *draw2dimg.GraphicContext, infernos []*cs.Inferno) {
 	// Draw areas first
 	gc.SetFillColor(colorInferno)
 
@@ -183,21 +183,21 @@ func drawTrajectories(gc *draw2dimg.GraphicContext, trajectories []*nadePath) {
 	for _, np := range trajectories {
 		// Set colors
 		switch np.wep { //nolint:exhaustive
-		case common.EqMolotov:
+		case cs.EqMolotov:
 			fallthrough
-		case common.EqIncendiary:
+		case cs.EqIncendiary:
 			gc.SetStrokeColor(colorFireNade)
 
-		case common.EqHE:
+		case cs.EqHE:
 			gc.SetStrokeColor(colorHE)
 
-		case common.EqFlash:
+		case cs.EqFlash:
 			gc.SetStrokeColor(colorFlash)
 
-		case common.EqSmoke:
+		case cs.EqSmoke:
 			gc.SetStrokeColor(colorSmoke)
 
-		case common.EqDecoy:
+		case cs.EqDecoy:
 			gc.SetStrokeColor(colorDecoy)
 
 		default:

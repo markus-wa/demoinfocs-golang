@@ -10,7 +10,7 @@ import (
 
 	ex "github.com/markus-wa/demoinfocs-golang/v6/examples"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -30,7 +30,7 @@ func main() {
 	type Plant struct {
 		time   time.Duration
 		round  int
-		player *common.Player
+		player *cs.Player
 		site   events.Bombsite
 	}
 

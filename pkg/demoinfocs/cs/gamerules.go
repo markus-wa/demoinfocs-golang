@@ -1,4 +1,4 @@
-package common
+package cs
 
 // GamePhase represents a phase of the game (e.g. warmup, first/second half, game over).
 type GamePhase int

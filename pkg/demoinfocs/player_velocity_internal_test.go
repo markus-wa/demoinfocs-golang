@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -22,7 +22,7 @@ type derivedVelocityStats struct {
 	maxSpeed           float64
 }
 
-func (s *derivedVelocityStats) add(pl *common.Player, v r3.Vector) {
+func (s *derivedVelocityStats) add(pl *cs.Player, v r3.Vector) {
 	s.maxSpeed = max(s.maxSpeed, math.Hypot(v.X, v.Y))
 
 	positions := s.positions[pl.EntityID()]

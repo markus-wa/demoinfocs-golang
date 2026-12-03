@@ -10,10 +10,10 @@ import (
 	"github.com/golang/geo/r3"
 	"github.com/markus-wa/go-unassert"
 
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/commonbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -36,14 +36,14 @@ func (p *Parser) bindBomb() {
 	// Track bomb when it is dropped on the ground or being held by a player
 	scC4 := p.stParser.ServerClasses().FindByName("CC4")
 	stOnEntityCreated(scC4, func(bombEntity *st.Entity) {
-		commonbridge.Bomb(bomb).C4 = bombEntity
+		csbridge.Bomb(bomb).C4 = bombEntity
 
 		// the last carrier of this C4, so repeated owner updates with the same value don't dispatch BombPickup again.
 		// Per C4 rather than bomb.Carrier(): the next round's C4 is a new entity, and its first holder gets a BombPickup
 		// even if the same player carried the previous one.
-		var pickedUpBy *common.Player
+		var pickedUpBy *cs.Player
 
-		setCarrier := func(carrier *common.Player) {
+		setCarrier := func(carrier *cs.Player) {
 			if carrier != nil && carrier != pickedUpBy && !p.disableMimicSource1GameEvents {
 				p.eventDispatcher.Dispatch(events.BombPickup{
 					Player: carrier,
@@ -151,15 +151,15 @@ func (p *Parser) bindBomb() {
 	// Track bomb when it has been planted
 	scPlantedC4 := p.stParser.ServerClasses().FindByName("CPlantedC4")
 	stOnEntityCreated(scPlantedC4, func(bombEntity *st.Entity) {
-		commonbridge.Bomb(bomb).PlantedC4 = bombEntity
+		csbridge.Bomb(bomb).PlantedC4 = bombEntity
 		// the planter's CC4 is only destroyed later in the same packet, nobody carries the planted bomb
-		commonbridge.Bomb(bomb).C4 = nil
+		csbridge.Bomb(bomb).C4 = nil
 
 		p.gameState.currentPlanter = nil
 
 		ownerProp := bombEntity.MustPropertyValue("m_hOwnerEntity")
 
-		var planter *common.Player
+		var planter *cs.Player
 
 		findPlanter := func(handle uint64) {
 			planter = p.gameState.Participants().FindByPawnHandle(handle)
@@ -337,7 +337,7 @@ func (p *Parser) bindBomb() {
 // removeBombEntity unsets the destroyed CC4 or CPlantedC4 from the bomb, keeping its position for Bomb.Position().
 func (p *Parser) removeBombEntity(entity *st.Entity) {
 	bomb := &p.gameState.bomb
-	state := commonbridge.Bomb(bomb)
+	state := csbridge.Bomb(bomb)
 
 	if entity != state.C4 && entity != state.PlantedC4 {
 		return
@@ -357,7 +357,7 @@ func (p *Parser) bindTeamStates() {
 		teamVal := entity.MustPropertyValue("m_szTeamname")
 		team := teamVal.String()
 
-		var s *common.TeamState
+		var s *cs.TeamState
 
 		switch team {
 		case "CT":
@@ -374,7 +374,7 @@ func (p *Parser) bindTeamStates() {
 		}
 
 		if s != nil {
-			commonbridge.SetTeamStateEntity(s, entity)
+			csbridge.SetTeamStateEntity(s, entity)
 
 			// Register updates
 			var (
@@ -446,7 +446,7 @@ func (p *Parser) bindPlayers() {
 
 // playerUserID returns the user-ID under which a player with the given raw info is registered
 // (-1 if there is no raw info). Game-event user-IDs only carry the slot in the low byte.
-func playerUserID(rp *common.PlayerInfo) int {
+func playerUserID(rp *cs.PlayerInfo) int {
 	userID := -1
 
 	if rp != nil {
@@ -475,7 +475,7 @@ func playerUserID(rp *common.PlayerInfo) int {
 // Controller prop updates call this once all of the controller's updates in an entity packet are applied
 // (see bindNewPlayerController), so it always sees the controller's complete state - never a half-applied
 // take-over.
-func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Entity) *common.Player {
+func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Entity) *cs.Player {
 	controllerEntityID := controllerEntity.ID()
 	p.gameState.playerControllerEntities[controllerEntityID] = controllerEntity
 
@@ -492,7 +492,7 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 
 	// A different person (or a bot replacing a human & vice versa) took over the slot.
 	// The controller entity is usually re-created when that happens, but may also be updated in place.
-	var replacedInPlace *common.Player
+	var replacedInPlace *cs.Player
 
 	if player != nil && player.SteamID64() != steamID {
 		delete(p.provisionalNames, player)
@@ -513,7 +513,7 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 		p.setPlayerName(player, name, isBot, provisional)
 	}
 
-	state := commonbridge.Player(player)
+	state := csbridge.Player(player)
 
 	if name != "" {
 		state.IsUnknown = false
@@ -542,7 +542,7 @@ func (p *Parser) getOrCreatePlayerFromControllerEntity(controllerEntity *st.Enti
 }
 
 // rawPlayerForController returns the raw player info (userinfo string table) of a controller, if any.
-func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool) *common.PlayerInfo {
+func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool) *cs.PlayerInfo {
 	controllerEntityID := controllerEntity.ID()
 
 	// In regular demos player slots map to controller entities 1:1 (slot N is entity N+1),
@@ -572,9 +572,9 @@ func (p *Parser) rawPlayerForController(controllerEntity *st.Entity, isBot bool)
 	return rp
 }
 
-func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *common.Player {
-	player := commonbridge.NewPlayer(p.demoInfoProvider).(*common.Player)
-	state := commonbridge.Player(player)
+func (p *Parser) newPlayerFromController(steamID uint64, name string, provisional bool) *cs.Player {
+	player := csbridge.NewPlayer(p.demoInfoProvider).(*cs.Player)
+	state := csbridge.Player(player)
 	state.SteamID64 = steamID
 	state.Name = name
 
@@ -588,10 +588,10 @@ func (p *Parser) newPlayerFromController(steamID uint64, name string, provisiona
 }
 
 // takeOverInPlace hands a controller that was taken over in place to its new occupant, player.
-func (p *Parser) takeOverInPlace(player *common.Player, controllerEntity *st.Entity) {
+func (p *Parser) takeOverInPlace(player *cs.Player, controllerEntity *st.Entity) {
 	// the pawn's weapons now belong to the new occupant (see bindPlayerWeapons)
 	for _, wep := range p.gameState.playerWeapons(player) {
-		commonbridge.Equipment(wep).Owner = player
+		csbridge.Equipment(wep).Owner = player
 	}
 
 	p.gameState.updateLastKnownGrenadeWeapons(player)
@@ -603,7 +603,7 @@ func (p *Parser) takeOverInPlace(player *common.Player, controllerEntity *st.Ent
 // playerNameFromController returns the name to use for a controller's player. Some servers create the
 // controller before naming it - with an empty name or the SteamID as a placeholder. The userinfo name is
 // used until the controller has a real one; provisional reports that the name isn't the controller's yet.
-func playerNameFromController(name string, steamID uint64, isBot bool, rp *common.PlayerInfo) (string, bool) {
+func playerNameFromController(name string, steamID uint64, isBot bool, rp *cs.PlayerInfo) (string, bool) {
 	provisional := name == "" || isSteamIDPlaceholderName(name, steamID)
 	if provisional && rp != nil && !isBot && rp.XUID == steamID && rp.Name != "" {
 		return rp.Name, true
@@ -620,8 +620,8 @@ func isSteamIDPlaceholderName(name string, steamID uint64) bool {
 
 // unbindReplacedPlayer detaches a player from a controller that was taken over in place by a different
 // person, so the stale *Player neither stays connected nor reads the new occupant's entity data.
-func (p *Parser) unbindReplacedPlayer(player *common.Player) {
-	state := commonbridge.Player(player)
+func (p *Parser) unbindReplacedPlayer(player *cs.Player) {
+	state := csbridge.Player(player)
 	state.Entity = nil // EntityID is kept for reference
 
 	if !state.ConnectDispatched {
@@ -681,12 +681,12 @@ func (p *Parser) flushPlayerController(controllerEntityID int) {
 	}
 }
 
-func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEntity *st.Entity) {
+func (p *Parser) applyControllerConnectionState(pl *cs.Player, controllerEntity *st.Entity) {
 	state := controllerEntity.MustPropertyValue("m_iConnected").Uint32()
 
 	isDisconnection := state == 8
 	if isDisconnection {
-		commonbridge.Player(pl).ConnectDispatched = false
+		csbridge.Player(pl).ConnectDispatched = false
 
 		p.gameEventHandler.dispatch(events.PlayerDisconnected{
 			Player: pl,
@@ -696,7 +696,7 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 	}
 
 	if state != 0 {
-		commonbridge.Player(pl).ConnectDispatched = false
+		csbridge.Player(pl).ConnectDispatched = false
 
 		return
 	}
@@ -706,13 +706,13 @@ func (p *Parser) applyControllerConnectionState(pl *common.Player, controllerEnt
 
 // connectPlayerIfConnected marks a player as connected and dispatches PlayerConnect / BotConnect
 // if the controller's m_iConnected state says it's connected and the player wasn't before.
-func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntity *st.Entity) {
+func (p *Parser) connectPlayerIfConnected(player *cs.Player, controllerEntity *st.Entity) {
 	state, ok := controllerEntity.PropertyValue("m_iConnected")
-	if !ok || commonbridge.Player(player).ConnectDispatched || state.Uint32() != 0 {
+	if !ok || csbridge.Player(player).ConnectDispatched || state.Uint32() != 0 {
 		return
 	}
 
-	commonbridge.Player(player).ConnectDispatched = true
+	csbridge.Player(player).ConnectDispatched = true
 
 	if player.SteamID64() != 0 {
 		p.eventDispatcher.Dispatch(events.PlayerConnect{Player: player})
@@ -726,13 +726,13 @@ func (p *Parser) connectPlayerIfConnected(player *common.Player, controllerEntit
 //
 // provisional means the name isn't the controller's real name yet (userinfo fallback or SteamID
 // placeholder): it never replaces a real name, and replacing it isn't a name change.
-func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provisional bool) {
+func (p *Parser) setPlayerName(player *cs.Player, name string, isBot, provisional bool) {
 	_, wasProvisional := p.provisionalNames[player]
 	if !provisional {
 		delete(p.provisionalNames, player)
 	}
 
-	state := commonbridge.Player(player)
+	state := csbridge.Player(player)
 
 	if name == "" || state.Name == name {
 		return
@@ -765,7 +765,7 @@ func (p *Parser) setPlayerName(player *common.Player, name string, isBot, provis
 
 // matchRawPlayerToController returns the raw player info at the given slot if it belongs to
 // the given controller entity: humans by XUID, bots by name (both from controller props).
-func (p *Parser) matchRawPlayerToController(slot int, isBot bool, controllerEntity *st.Entity) *common.PlayerInfo {
+func (p *Parser) matchRawPlayerToController(slot int, isBot bool, controllerEntity *st.Entity) *cs.PlayerInfo {
 	r := p.rawPlayers[slot]
 	if r == nil {
 		return nil
@@ -786,7 +786,7 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 	pl := p.getOrCreatePlayerFromControllerEntity(controllerEntity)
 
 	// the player bound to this controller may be replaced if a different person takes over the slot
-	currentPlayer := func() *common.Player {
+	currentPlayer := func() *cs.Player {
 		if current := p.gameState.playersByEntityID[controllerEntity.ID()]; current != nil {
 			return current
 		}
@@ -817,7 +817,7 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
-		commonbridge.Player(pl).ConnectDispatched = false
+		csbridge.Player(pl).ConnectDispatched = false
 
 		if d := p.dirtyControllers[controllerEntity.ID()]; d != nil && d.entity == controllerEntity {
 			delete(p.dirtyControllers, controllerEntity.ID())
@@ -839,7 +839,7 @@ func (p *Parser) bindNewPlayerController(controllerEntity *st.Entity) {
 func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	var prevControllerHandle uint64
 
-	getPlayerFromPawnEntity := func(pawnEntity *st.Entity) *common.Player {
+	getPlayerFromPawnEntity := func(pawnEntity *st.Entity) *cs.Player {
 		controllerProp, hasProp := pawnEntity.PropertyValue("m_hController")
 		if !hasProp {
 			return nil
@@ -862,7 +862,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		pl := p.getOrCreatePlayerFromControllerEntity(controllerEntity)
 
 		// the controller's player may be replaced by an in-place take-over while the pawn lives on
-		p.bindPlayerWeapons(pawnEntity, func() *common.Player {
+		p.bindPlayerWeapons(pawnEntity, func() *cs.Player {
 			if current := p.gameState.playersByEntityID[controllerEntityID]; current != nil {
 				return current
 			}
@@ -878,9 +878,9 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		}
 
 		if val.Float() == 0 {
-			commonbridge.Player(pl).FlashTick = 0
+			csbridge.Player(pl).FlashTick = 0
 		} else {
-			commonbridge.Player(pl).FlashTick = p.gameState.ingameTick
+			csbridge.Player(pl).FlashTick = p.gameState.ingameTick
 		}
 
 		if val.Float() > 0 && len(p.gameState.flyingFlashbangs) > 0 {
@@ -920,7 +920,7 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			}
 
 			state := val.Uint64()
-			commonbridge.Player(pl).ButtonsPressedState = state
+			csbridge.Player(pl).ButtonsPressedState = state
 
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       pl,
@@ -932,8 +932,8 @@ func (p *Parser) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 // bindPlayerWeapons keeps gs.weapons current for the pawn's weapon slots (m_hMyWeapons), which Player.Weapons() and
 // the parser's weapon lookups (GameState.playerWeapons()) read, and sets the weapons' owner to currentPlayer().
-func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *common.Player) {
-	getWep := func(wepSlotPropertyValue st.PropertyValue) *common.Equipment {
+func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *cs.Player) {
+	getWep := func(wepSlotPropertyValue st.PropertyValue) *cs.Equipment {
 		handle := wepSlotPropertyValue.Uint64()
 		entityID := int(handle & constants.EntityHandleIndexMaskSource2)
 		wep := p.gameState.weapons[entityID]
@@ -946,7 +946,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created
-			wep = commonbridge.NewEquipment(p.demoInfoProvider, nil, int(common.EqUnknown), p.nextUniqueID().Uint64()).(*common.Equipment)
+			wep = csbridge.NewEquipment(p.demoInfoProvider, nil, int(cs.EqUnknown), uint64(p.nextUniqueID())).(*cs.Equipment)
 			p.gameState.weapons[entityID] = wep
 		}
 
@@ -959,7 +959,7 @@ func (p *Parser) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *
 				return
 			}
 
-			commonbridge.Equipment(getWep(val)).Owner = currentPlayer()
+			csbridge.Equipment(getWep(val)).Owner = currentPlayer()
 
 			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
 			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
@@ -1010,23 +1010,23 @@ func (p *Parser) bindWeapons() {
 // It does NOT track the location of grenades lying on the ground, i.e. that were dropped by dead players.
 // equipmentTypeFromProjectileClass resolves a grenade type from the projectile entity's server
 // class. Used as a fallback when the model hash isn't yet in equipmentTypePerModel.
-func equipmentTypeFromProjectileClass(className string) common.EquipmentType {
+func equipmentTypeFromProjectileClass(className string) cs.EquipmentType {
 	switch className {
 	case "CFlashbangProjectile":
-		return common.EqFlash
+		return cs.EqFlash
 	case "CHEGrenadeProjectile":
-		return common.EqHE
+		return cs.EqHE
 	case "CSmokeGrenadeProjectile":
-		return common.EqSmoke
+		return cs.EqSmoke
 	case "CDecoyProjectile":
-		return common.EqDecoy
+		return cs.EqDecoy
 	case "CMolotovProjectile":
 		// Molotov and incendiary share this projectile class and are only distinguishable by model,
 		// so this fallback can't tell them apart - default to molotov.
-		return common.EqMolotov
+		return cs.EqMolotov
 	}
 
-	return common.EqUnknown
+	return cs.EqUnknown
 }
 
 //nolint:funlen,gocognit
@@ -1035,19 +1035,19 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 
 	id := p.nextUniqueID()
 
-	var thrower *common.Player
+	var thrower *cs.Player
 
 	if ownerEntVal := entity.MustPropertyValue("m_hOwnerEntity"); ownerEntVal.Any != nil {
 		thrower = p.demoInfoProvider.FindPlayerByPawnHandle(ownerEntVal.Handle())
 	}
 
-	proj := commonbridge.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, id.Uint64()).(*common.GrenadeProjectile)
+	proj := csbridge.NewGrenadeProjectile(p.demoInfoProvider, entity, thrower, uint64(id)).(*cs.GrenadeProjectile)
 	p.gameState.grenadeProjectiles[entityID] = proj
 
 	addTrajectoryEntry := func() {
-		state := commonbridge.GrenadeProjectile(proj)
-		trajectory, _ := state.Trajectory.([]common.TrajectoryEntry)
-		trajectory = append(trajectory, common.TrajectoryEntry{
+		state := csbridge.GrenadeProjectile(proj)
+		trajectory, _ := state.Trajectory.([]cs.TrajectoryEntry)
+		trajectory = append(trajectory, cs.TrajectoryEntry{
 			Tick:     p.gameState.ingameTick,
 			Position: proj.Position(),
 			FrameID:  p.CurrentFrame(),
@@ -1056,7 +1056,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		state.Trajectory = trajectory
 	}
 
-	var wep common.EquipmentType
+	var wep cs.EquipmentType
 
 	stOnCreateFinished(entity, func() { //nolint:wsl
 		modelVal := entity.MustPropertyValue("CBodyComponent.m_hModel")
@@ -1073,12 +1073,12 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 				wep = equipmentTypeFromProjectileClass(entity.ServerClass().Name())
 
 				switch wep { //nolint:exhaustive // only the two warning cases are of interest
-				case common.EqUnknown:
+				case cs.EqUnknown:
 					p.eventDispatcher.Dispatch(events.ParserWarn{
 						Message: fmt.Sprintf("unknown grenade model %d", model),
 						Type:    events.WarnTypeUnknownGrenadeModel,
 					})
-				case common.EqMolotov:
+				case cs.EqMolotov:
 					// CMolotovProjectile is shared by molotov and incendiary; the class alone can't
 					// tell them apart, so EqMolotov here is a best-effort guess - warn so consumers
 					// know WeaponInstance.Type may be wrong for this projectile.
@@ -1092,16 +1092,16 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 
 		// copy the weapon so it doesn't get overwritten by a new entity in parser.weapons
 		wepCopy := *p.thrownGrenadeWeapon(proj.Thrower(), throwerPawnID(entity), wep)
-		wepState := commonbridge.Equipment(&wepCopy)
+		wepState := csbridge.Equipment(&wepCopy)
 		wepState.OriginalString = ""
 		wepState.Projectile = proj // its Owner() is the thrower
-		commonbridge.GrenadeProjectile(proj).WeaponInstance = &wepCopy
+		csbridge.GrenadeProjectile(proj).WeaponInstance = &wepCopy
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
 		p.gameEventHandler.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
 
-		if proj.WeaponInstance().Type() == common.EqFlash {
+		if proj.WeaponInstance().Type() == cs.EqFlash {
 			p.gameState.flyingFlashbangs = append(p.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
 			})
@@ -1125,10 +1125,10 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		addTrajectoryEntry()
 
 		// a replaced projectile (e.g. round restart) didn't detonate
-		if wep == common.EqFlash && !p.disableMimicSource1GameEvents && !isEntityReplaced(entity) {
+		if wep == cs.EqFlash && !p.disableMimicSource1GameEvents && !isEntityReplaced(entity) {
 			p.gameEventHandler.dispatch(events.FlashExplode{
 				GrenadeEventBase: events.GrenadeEventBase{
-					GrenadeType:     common.EqFlash,
+					GrenadeType:     cs.EqFlash,
 					Grenade:         proj.WeaponInstance(),
 					Projectile:      proj,
 					Position:        proj.Position(),
@@ -1160,7 +1160,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 		}
 
 		if thrower := p.demoInfoProvider.FindPlayerByPawnHandle(val.Handle()); thrower != nil {
-			commonbridge.GrenadeProjectile(proj).Thrower = thrower
+			csbridge.GrenadeProjectile(proj).Thrower = thrower
 		}
 	})
 
@@ -1187,7 +1187,7 @@ func (p *Parser) bindGrenadeProjectiles(entity *st.Entity) {
 
 // thrownGrenadeWeapon returns the weapon instance of the grenade of the given type that the pawn (-1 if unknown)
 // of the thrower (may be nil) just threw.
-func (p *Parser) thrownGrenadeWeapon(thrower *common.Player, pawnID int, wepType common.EquipmentType) *common.Equipment {
+func (p *Parser) thrownGrenadeWeapon(thrower *cs.Player, pawnID int, wepType cs.EquipmentType) *cs.Equipment {
 	// always taken, even if unused, so UniqueIDs don't depend on which weapon is found
 	id := p.nextUniqueID()
 
@@ -1228,7 +1228,7 @@ func throwerPawnID(entity *st.Entity) int {
 }
 
 // Separate function because we also use it in round_officially_ended (issue #42)
-func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
+func (p *Parser) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 	// If the grenade projectile entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
 	if _, exists := p.gameState.grenadeProjectiles[proj.Entity().ID()]; !exists {
@@ -1246,14 +1246,14 @@ func (p *Parser) nadeProjectileDestroyed(proj *common.GrenadeProjectile) {
 	replaced := isEntityReplaced(proj.Entity())
 	wepType := proj.WeaponInstance().Type()
 
-	if wepType == common.EqFlash && !replaced {
+	if wepType == cs.EqFlash && !replaced {
 		p.gameState.lastFlash.projectileByPlayer[proj.Thrower()] = proj
 	}
 
 	// We delete from the Owner.ThrownGrenades (only if not inferno or smoke, because they will be deleted when they expire)
-	isInferno := wepType == common.EqMolotov || wepType == common.EqIncendiary
-	isSmoke := wepType == common.EqSmoke
-	isDecoy := wepType == common.EqDecoy
+	isInferno := wepType == cs.EqMolotov || wepType == cs.EqIncendiary
+	isSmoke := wepType == cs.EqSmoke
+	isDecoy := wepType == cs.EqDecoy
 
 	if replaced || (!isInferno && !isSmoke && !isDecoy) {
 		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance())
@@ -1335,9 +1335,9 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 	}
 
 	itemIndex := itemIndexVal.Uint64()
-	wepType, _ := common.EquipmentTypeByItemIndex(itemIndex)
+	wepType, _ := cs.EquipmentTypeByItemIndex(itemIndex)
 
-	if wepType == common.EqUnknown {
+	if wepType == cs.EqUnknown {
 		// Dispatch on the event dispatcher (the one On binds to) so consumers can
 		// actually receive and filter this warning, rather than the msg dispatcher.
 		p.eventDispatcher.Dispatch(events.ParserWarn{
@@ -1351,10 +1351,10 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 	equipment, exists := p.gameState.weapons[entityID]
 	if exists {
-		state := commonbridge.Equipment(equipment)
+		state := csbridge.Equipment(equipment)
 		state.Entity, state.Type = entity, int(wepType)
 	} else {
-		equipment = commonbridge.NewEquipment(p.demoInfoProvider, entity, int(wepType), p.nextUniqueID().Uint64()).(*common.Equipment)
+		equipment = csbridge.NewEquipment(p.demoInfoProvider, entity, int(wepType), uint64(p.nextUniqueID())).(*cs.Equipment)
 		p.gameState.weapons[entityID] = equipment
 	}
 
@@ -1409,7 +1409,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 	// Detect weapon firing, we don't use m_iClip1 because it would not work with weapons such as the knife (no ammo).
 	// WeaponFire events for grenades are dispatched when the grenade's projectile is created.
-	if equipment.Class() != common.EqClassGrenade && !p.disableMimicSource1GameEvents {
+	if equipment.Class() != cs.EqClassGrenade && !p.disableMimicSource1GameEvents {
 		stOnUpdate(entity.Property("m_fLastShotTime"), func(val st.PropertyValue) {
 			if val.Any == nil {
 				return
@@ -1417,7 +1417,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 
 			ownerHandleVal := entity.MustPropertyValue("m_hOwnerEntity")
 
-			var shooter *common.Player
+			var shooter *cs.Player
 
 			if ownerHandleVal.Any != nil {
 				shooter = p.GameState().Participants().FindByPawnHandle(ownerHandleVal.Handle())
@@ -1436,7 +1436,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 		})
 	}
 
-	if equipment.Class() == common.EqClassGrenade {
+	if equipment.Class() == cs.EqClassGrenade {
 		p.bindGrenadeThrowPriming(entity, equipment)
 	}
 }
@@ -1451,7 +1451,7 @@ func (p *Parser) bindWeapon(entity *st.Entity) {
 // reset when the projectile is created) are ignored. The handlers also fire with the initial value, which may be
 // stale on an entity first seen mid-throw (mid-demo start, PVS re-entry) - that record is harmless, see
 // primeGrenadeThrow.
-func (p *Parser) bindGrenadeThrowPriming(entity *st.Entity, equipment *common.Equipment) {
+func (p *Parser) bindGrenadeThrowPriming(entity *st.Entity, equipment *cs.Equipment) {
 	ownerPawnID := func() int {
 		ownerVal, ok := entity.PropertyValue("m_hOwnerEntity")
 		if !ok || ownerVal.Any == nil {
@@ -1518,7 +1518,7 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 
 	thrower := p.gameState.Participants().FindByPawnHandle(throwerHandle)
 
-	inf := commonbridge.NewInferno(p.demoInfoProvider, entity, thrower, p.nextUniqueID().Uint64()).(*common.Inferno)
+	inf := csbridge.NewInferno(p.demoInfoProvider, entity, thrower, uint64(p.nextUniqueID())).(*cs.Inferno)
 	p.gameState.infernos[entity.ID()] = inf
 
 	p.linkInfernoProjectile(pendingInfernoLink{
@@ -1543,7 +1543,7 @@ func (p *Parser) bindNewInferno(entity *st.Entity) {
 }
 
 // Separate function because we also use it in round_officially_ended (issue #42)
-func (p *Parser) infernoExpired(inf *common.Inferno) {
+func (p *Parser) infernoExpired(inf *cs.Inferno) {
 	// If the inferno entity is destroyed AFTER round_officially_ended
 	// we already executed this code when we received that event.
 	if _, exists := p.gameState.infernos[inf.Entity().ID()]; !exists {
@@ -1564,25 +1564,25 @@ func (p *Parser) infernoExpired(inf *common.Inferno) {
 	if proj != nil && proj.WeaponInstance() != nil {
 		p.gameEventHandler.removeThrownGrenade(proj.WeaponInstance())
 	} else {
-		p.gameEventHandler.deleteThrownGrenade(inf.Thrower(), common.EqIncendiary)
+		p.gameEventHandler.deleteThrownGrenade(inf.Thrower(), cs.EqIncendiary)
 	}
 }
 
 func (p *Parser) bindHostages() {
 	stOnEntityCreated(p.stParser.ServerClasses().FindByName("CHostage"), func(entity *st.Entity) {
 		entityID := entity.ID()
-		p.gameState.hostages[entityID] = commonbridge.NewHostage(p.demoInfoProvider, entity).(*common.Hostage)
+		p.gameState.hostages[entityID] = csbridge.NewHostage(p.demoInfoProvider, entity).(*cs.Hostage)
 
 		stOnDestroy(entity, func() {
 			delete(p.gameState.hostages, entityID)
 		})
 
-		var state common.HostageState
+		var state cs.HostageState
 
 		stOnUpdate(entity.Property("m_nHostageState"), func(val st.PropertyValue) {
 			oldState := state
 
-			state = common.HostageState(val.Int())
+			state = cs.HostageState(val.Int())
 			if oldState != state {
 				p.eventDispatcher.Dispatch(events.HostageStateChanged{OldState: oldState, NewState: state, Hostage: p.gameState.hostages[entityID]})
 			}

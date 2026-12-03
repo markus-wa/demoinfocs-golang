@@ -38,9 +38,9 @@ It calls the handler directly with the events a demo would produce.
 
 ```go
 func TestKillCollector(t *testing.T) {
-	kill1 := kill(common.EqAK47)
-	kill2 := kill(common.EqScout)
-	kill3 := kill(common.EqAUG)
+	kill1 := kill(cs.EqAK47)
+	kill2 := kill(cs.EqScout)
+	kill3 := kill(cs.EqAUG)
 
 	var c killCollector
 
@@ -51,17 +51,17 @@ func TestKillCollector(t *testing.T) {
 	assert.Equal(t, []events.Kill{kill1, kill2, kill3}, c.kills)
 }
 
-func kill(wep common.EquipmentType) events.Kill {
+func kill(wep cs.EquipmentType) events.Kill {
 	return events.Kill{
-		Killer: new(common.Player),
-		Weapon: commontest.Equipment(wep),
-		Victim: new(common.Player),
+		Killer: new(cs.Player),
+		Weapon: cstest.Equipment(wep),
+		Victim: new(cs.Player),
 	}
 }
 ```
 
-[`commontest`](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common/commontest) provides test doubles with some state, e.g. `commontest.Equipment(wep)` of a given type or `commontest.Teams()`.
-Where a handler only passes a value along, the zero value is enough, e.g. `new(common.Player)`.
+[`cstest`](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest) provides test doubles with some state, e.g. `cstest.Equipment(wep)` of a given type or `cstest.Teams()`.
+Where a handler only passes a value along, the zero value is enough, e.g. `new(cs.Player)`.
 For richer state, such as players with names and teams, parse a demo.
 
 ## Testing the error path

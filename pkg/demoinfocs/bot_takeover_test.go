@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -26,7 +26,7 @@ func TestBotTakeOver_Weapons(t *testing.T) {
 	p := demoinfocs.NewParser(f)
 
 	// driverOf returns the human controlling the bot, nil if pl isn't a bot being controlled
-	driverOf := func(pl *common.Player) *common.Player {
+	driverOf := func(pl *cs.Player) *cs.Player {
 		for _, h := range p.GameState().Participants().All() {
 			if h != pl && h.IsControllingBot() && h.ControlledBot() == pl {
 				return h
@@ -35,21 +35,21 @@ func TestBotTakeOver_Weapons(t *testing.T) {
 
 		return nil
 	}
-	inTakeOver := func(pl *common.Player) bool {
+	inTakeOver := func(pl *cs.Player) bool {
 		return pl != nil && (pl.IsControllingBot() || driverOf(pl) != nil)
 	}
 
 	checked := map[string]int{}
 
 	// the event's weapon must be one of the named player's, compared by entity: thrown grenades are copies
-	assertHasWeapon := func(kind string, pl *common.Player, wep *common.Equipment) {
+	assertHasWeapon := func(kind string, pl *cs.Player, wep *cs.Equipment) {
 		if !inTakeOver(pl) || wep == nil || wep.Entity() == nil {
 			return
 		}
 
 		checked[kind]++
 
-		assert.True(t, slices.ContainsFunc(pl.Weapons(), func(w *common.Equipment) bool { return w.Entity() == wep.Entity() }),
+		assert.True(t, slices.ContainsFunc(pl.Weapons(), func(w *cs.Equipment) bool { return w.Entity() == wep.Entity() }),
 			"%s: %s's weapons %v lack %s", kind, pl, pl.Weapons(), wep)
 	}
 

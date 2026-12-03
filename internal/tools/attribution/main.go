@@ -27,7 +27,7 @@ import (
 	"os"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -40,7 +40,7 @@ func main() {
 	out := bufio.NewWriter(os.Stdout)
 
 	err := demoinfocs.ParseFile(context.Background(), os.Args[1], func(p *demoinfocs.Parser) error {
-		line := func(kind string, pl *common.Player, wep *common.Equipment) {
+		line := func(kind string, pl *cs.Player, wep *cs.Equipment) {
 			fmt.Fprintf(out, "%d\t%s\t%s\t%s\n", p.GameState().IngameTick(), kind, pl, weapon(wep))
 		}
 
@@ -64,7 +64,7 @@ func main() {
 	}
 }
 
-func weapon(wep *common.Equipment) string {
+func weapon(wep *cs.Equipment) string {
 	if wep == nil {
 		return "-"
 	}
