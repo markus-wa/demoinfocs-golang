@@ -1067,6 +1067,50 @@ func TestPlayer_HasHelmet(t *testing.T) {
 	assert.True(t, pl.HasHelmet())
 }
 
+func weaponPurchaseProps(defsAndCounts ...uint64) []fakeProp {
+	n := len(defsAndCounts) / 2
+	props := make([]fakeProp, 0, 1+2*n)
+	props = append(props, fakeProp{propName: constants.PlayerWeaponPurchasesProp, value: st.PropertyValue{Any: make([]any, n)}})
+
+	for i := range n {
+		el := constants.PlayerWeaponPurchaseProps[i]
+		props = append(props,
+			fakeProp{propName: el.ItemDefIndex, value: st.PropertyValue{Any: defsAndCounts[2*i]}},
+			fakeProp{propName: el.Count, value: st.PropertyValue{Any: defsAndCounts[2*i+1]}},
+		)
+	}
+
+	return props
+}
+
+func TestPlayer_WeaponPurchases(t *testing.T) {
+	// kevlar, kevlar + helmet x2, AK-47 x3, AWP refunded, unknown index
+	pl := playerWithPawnProperties(weaponPurchaseProps(50, 1, 51, 2, 7, 3, 9, 0, 9999, 1))
+
+	assert.Equal(t, map[EquipmentType]int{EqKevlar: 1, EqHelmet: 2, EqAK47: 3, EqUnknown: 1}, pl.WeaponPurchases())
+}
+
+func TestPlayer_WeaponPurchases_Empty(t *testing.T) {
+	pl := playerWithPawnProperties(weaponPurchaseProps())
+
+	assert.Empty(t, pl.WeaponPurchases())
+	assert.NotNil(t, pl.WeaponPurchases())
+}
+
+func TestPlayer_WeaponPurchases_NoData(t *testing.T) {
+	assert.Nil(t, new(Player).WeaponPurchases(), "no pawn")
+
+	var missing []string
+
+	pl := playerWithPawnProperties(nil)
+	dip := pl.demoInfoProvider.(demoInfoProviderMock)
+	dip.missingProps = &missing
+	pl.demoInfoProvider = dip
+
+	assert.Nil(t, pl.WeaponPurchases(), "pawn without the property")
+	assert.Equal(t, []string{constants.PlayerWeaponPurchasesProp}, missing)
+}
+
 func TestPlayer_IsControllingBot_NilEntity(t *testing.T) {
 	pl := new(Player)
 

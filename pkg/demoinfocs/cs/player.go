@@ -1045,6 +1045,49 @@ func (p *Player) MoneySpentThisRound() int {
 	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
 }
 
+// WeaponPurchases returns how often the player bought each item (weapons, grenades, armor, defuse kit) in the
+// current match, net of refunds. Only purchases count: items picked up, including ones a teammate bought and
+// dropped, don't. Item Kevlar + Helmet (EqHelmet) counts both full purchases and helmet upgrades.
+// The counts are kept on the player's pawn: they reset when the match restarts and when the player gets a new pawn
+// (e.g. after reconnecting), and restoring a round backup sets them to the backup's counts.
+// To get one round's purchases, compare a call at the round end with a baseline from the round start, taken again
+// after any restart or restore during the round. If the player gets a new pawn during the round, diff each pawn's
+// counts separately and add them up.
+// Items with an unknown definition index are counted as EqUnknown.
+// Returns a new map on every call, nil if the player has no pawn or the pawn lacks the property.
+func (p *Player) WeaponPurchases() map[EquipmentType]int {
+	pawn := p.PlayerPawnEntity()
+	if pawn == nil {
+		return nil
+	}
+
+	purchases, ok := pawn.PropertyValue(constants.PlayerWeaponPurchasesProp)
+	if !ok {
+		if p.demoInfoProvider != nil {
+			p.demoInfoProvider.PropertyMissing(pawn, constants.PlayerWeaponPurchasesProp)
+		}
+
+		return nil
+	}
+
+	arr, _ := purchases.Any.([]any)
+	res := make(map[EquipmentType]int, len(arr))
+
+	for _, el := range constants.PlayerWeaponPurchaseProps[:min(len(arr), len(constants.PlayerWeaponPurchaseProps))] {
+		def := getUint64(p.demoInfoProvider, pawn, el.ItemDefIndex)
+		count := getUint64(p.demoInfoProvider, pawn, el.Count)
+
+		if count == 0 {
+			continue
+		}
+
+		eq, _ := EquipmentTypeByItemIndex(def)
+		res[eq] += int(count) //#nosec G115
+	}
+
+	return res
+}
+
 // LastPlaceName returns the string value of the player's position.
 func (p *Player) LastPlaceName() string {
 	return getString(p.demoInfoProvider, p.PlayerPawnEntity(), "m_szLastPlaceName")
