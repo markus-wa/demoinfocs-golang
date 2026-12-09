@@ -414,6 +414,13 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 			return fmt.Errorf("size %d of net-message of type %d exceeds the remaining %d bytes of the packet", size, t, remainingBits>>3) //nolint:err113 // only used as cause of a DecodeError
 		}
 
+		if t == int32(msg.SVC_Messages_svc_UserCmds) && p.config.UserCmdParsing == UserCmdParsingDisabled {
+			// The parser doesn't use them, and there are about 10 per tick: skip them without copying or decoding.
+			skipBitsInSteps(size, r.Skip)
+
+			continue
+		}
+
 		bp := getMsgBuf(int(size))
 		p.pendingMsgBufs = append(p.pendingMsgBufs, bp)
 
@@ -437,7 +444,7 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 			// replaying them would duplicate the following packet stream.
 			// They only seed the decoder of players that have no command yet, see handleFullPacketUserCommands().
 			// The seed is optional: if the message can't be decoded, the live stream re-establishes the baseline.
-			if p.config.UserCmdParsing != UserCmdParsingDisabled {
+			if p.config.UserCmdParsing.reconstructsUserCmds() {
 				commands := new(msg.CSVCMsg_UserCommands)
 
 				if proto.Unmarshal(m.buf, commands) == nil {
@@ -591,7 +598,7 @@ func (p *Parser) seedUserCmd(cmd *msg.CMsgServerUserCmd) {
 
 //nolint:gocognit,nestif,funlen
 func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
-	if p.config.UserCmdParsing == UserCmdParsingDisabled {
+	if !p.config.UserCmdParsing.reconstructsUserCmds() {
 		return
 	}
 
