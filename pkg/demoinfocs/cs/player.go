@@ -2,6 +2,7 @@ package cs
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -1043,6 +1044,50 @@ func (p *Player) MoneySpentTotal() int {
 // MoneySpentThisRound returns the amount of money the player has spent in the current round.
 func (p *Player) MoneySpentThisRound() int {
 	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iCashSpentThisRound")
+}
+
+// purchasesProp is the player pawn's array of purchases, one element per item definition index.
+const purchasesProp = "m_pActionTrackingServices.m_weaponPurchasesThisMatch.m_weaponPurchases"
+
+// purchaseProps are the property names of purchasesProp's elements.
+// shortcut: elements past 64 are ignored, CS2 has fewer purchasable items; grow it if that changes.
+var purchaseProps = func() (names [64]struct{ itemDefIndex, count string }) {
+	for i := range names {
+		names[i].itemDefIndex = fmt.Sprintf("%s.%04d.m_nItemDefIndex", purchasesProp, i)
+		names[i].count = fmt.Sprintf("%s.%04d.m_nCount", purchasesProp, i)
+	}
+
+	return names
+}()
+
+// Purchases returns how often the player bought each item (weapons, grenades, armor, defuse kit), net of refunds.
+// Picked-up items don't count, including ones a teammate bought and dropped. Buying Kevlar + Helmet and upgrading
+// to a helmet both count as EqHelmet. Unknown item definition indexes count as EqUnknown.
+// The counts are cumulative and kept on the player's pawn: they reset on a match restart and when the player gets
+// a new pawn (e.g. on reconnect), and restoring a round backup sets them to the backup's counts.
+// Diff two calls, e.g. at RoundStart and RoundEnd, to get the purchases in between.
+// Returns a new map on every call, nil if the player has no pawn or the pawn lacks the property.
+func (p *Player) Purchases() map[EquipmentType]int {
+	pawn := p.PlayerPawnEntity()
+
+	arr := get(p.demoInfoProvider, pawn, purchasesProp, st.PropertyValue.Array)
+	if arr == nil {
+		return nil
+	}
+
+	res := make(map[EquipmentType]int, len(arr))
+
+	for _, el := range purchaseProps[:min(len(arr), len(purchaseProps))] {
+		count := getUint64(p.demoInfoProvider, pawn, el.count)
+		if count == 0 {
+			continue
+		}
+
+		eq, _ := EquipmentTypeByItemIndex(getUint64(p.demoInfoProvider, pawn, el.itemDefIndex))
+		res[eq] += int(count) //#nosec G115
+	}
+
+	return res
 }
 
 // LastPlaceName returns the string value of the player's position.

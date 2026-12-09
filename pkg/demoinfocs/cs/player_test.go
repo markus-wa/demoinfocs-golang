@@ -1067,6 +1067,49 @@ func TestPlayer_HasHelmet(t *testing.T) {
 	assert.True(t, pl.HasHelmet())
 }
 
+// purchaseFakeProps returns the props of a purchases array with one {item definition index, count} element per pair.
+func purchaseFakeProps(defCounts [][2]uint64) []fakeProp {
+	props := make([]fakeProp, 0, 1+2*len(defCounts))
+	props = append(props, fakeProp{propName: purchasesProp, value: st.PropertyValue{Any: make([]any, len(defCounts))}})
+
+	for i, dc := range defCounts {
+		props = append(props,
+			fakeProp{propName: purchaseProps[i].itemDefIndex, value: st.PropertyValue{Any: dc[0]}},
+			fakeProp{propName: purchaseProps[i].count, value: st.PropertyValue{Any: dc[1]}},
+		)
+	}
+
+	return props
+}
+
+func TestPlayer_Purchases(t *testing.T) {
+	// kevlar, kevlar + helmet x2, AK-47 x3, AWP refunded, unknown index
+	pl := playerWithPawnProperties(purchaseFakeProps([][2]uint64{{50, 1}, {51, 2}, {7, 3}, {9, 0}, {9999, 1}}))
+
+	assert.Equal(t, map[EquipmentType]int{EqKevlar: 1, EqHelmet: 2, EqAK47: 3, EqUnknown: 1}, pl.Purchases())
+}
+
+func TestPlayer_Purchases_Empty(t *testing.T) {
+	pl := playerWithPawnProperties(purchaseFakeProps(nil))
+
+	assert.Empty(t, pl.Purchases())
+	assert.NotNil(t, pl.Purchases())
+}
+
+func TestPlayer_Purchases_NoData(t *testing.T) {
+	assert.Nil(t, new(Player).Purchases(), "no pawn")
+
+	var missing []string
+
+	pl := playerWithPawnProperties(nil)
+	dip := pl.demoInfoProvider.(demoInfoProviderMock)
+	dip.missingProps = &missing
+	pl.demoInfoProvider = dip
+
+	assert.Nil(t, pl.Purchases(), "pawn without the property")
+	assert.Equal(t, []string{purchasesProp}, missing)
+}
+
 func TestPlayer_IsControllingBot_NilEntity(t *testing.T) {
 	pl := new(Player)
 
