@@ -29,18 +29,3 @@ var PlayerWeaponSlotProps = func() (names [64]string) {
 
 	return names
 }()
-
-// PlayerWeaponPurchasesProp is the player pawn's array of the current match's purchases, one element per item
-// definition index.
-const PlayerWeaponPurchasesProp = "m_pActionTrackingServices.m_weaponPurchasesThisMatch.m_weaponPurchases"
-
-// PlayerWeaponPurchaseProps are the property names of the elements of PlayerWeaponPurchasesProp.
-// It has one element per purchasable item, fewer than 64.
-var PlayerWeaponPurchaseProps = func() (names [64]struct{ ItemDefIndex, Count string }) {
-	for i := range names {
-		names[i].ItemDefIndex = fmt.Sprintf("%s.%04d.m_nItemDefIndex", PlayerWeaponPurchasesProp, i)
-		names[i].Count = fmt.Sprintf("%s.%04d.m_nCount", PlayerWeaponPurchasesProp, i)
-	}
-
-	return names
-}()

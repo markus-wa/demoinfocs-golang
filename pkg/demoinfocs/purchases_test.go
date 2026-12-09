@@ -11,9 +11,9 @@ import (
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
-// TestWeaponPurchases asserts that a player's purchases in a round (WeaponPurchases() at the round end minus at the
+// TestPurchases asserts that a player's purchases in a round (Purchases() at the round end minus at the
 // round start) are non-empty exactly when the player spent money in that round, and pins the demo's totals.
-func TestWeaponPurchases(t *testing.T) {
+func TestPurchases(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping test due to -short flag")
 	}
@@ -36,7 +36,7 @@ func TestWeaponPurchases(t *testing.T) {
 		clear(start)
 
 		for _, pl := range p.GameState().Participants().Playing() {
-			start[pl.SteamID64()] = pl.WeaponPurchases()
+			start[pl.SteamID64()] = pl.Purchases()
 		}
 	})
 
@@ -49,7 +49,7 @@ func TestWeaponPurchases(t *testing.T) {
 
 			n := 0
 
-			for eq, count := range pl.WeaponPurchases() {
+			for eq, count := range pl.Purchases() {
 				d := max(count-before[eq], 0)
 				n += d
 				byType[eq] += d
