@@ -50,10 +50,12 @@ type userCmdParseResult struct {
 	commands      []events.UserCmd
 	buttonUpdates []uint64
 	warns         []events.ParserWarn
+	netMessages   int
 }
 
 // parseUserCmdDemo parses a demo of the given frames with a player in userCmdTestSlot.
-// It collects UserCmd and PlayerButtonsStateUpdate events, and the warnings of both dispatchers.
+// It collects UserCmd and PlayerButtonsStateUpdate events, the warnings of both dispatchers,
+// and counts the CSVCMsg_UserCommands dispatched to net-message handlers.
 func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) userCmdParseResult {
 	t.Helper()
 
@@ -71,6 +73,7 @@ func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) u
 	p.On(func(e events.PlayerButtonsStateUpdate) { res.buttonUpdates = append(res.buttonUpdates, e.ButtonsState) })
 	p.On(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
+	p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 
@@ -200,18 +203,31 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 	}
 }
 
-func TestFullPacketUserCmd_Disabled(t *testing.T) {
-	res := parseUserCmdDemo(t, UserCmdParsingDisabled,
-		fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
-		packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, buttonsDelta(8)))),
-	)
+// Without reconstruction no command is decoded, and a full packet's commands aren't dispatched.
+// UserCmdParsingNetMessagesOnly still dispatches the live CSVCMsg_UserCommands to net-message handlers.
+func TestUserCmd_NoReconstruction(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode            UserCmdParsingMode
+		wantNetMessages int
+	}{
+		"disabled":          {UserCmdParsingDisabled, 0},
+		"net-messages only": {UserCmdParsingNetMessagesOnly, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := parseUserCmdDemo(t, tc.mode,
+				fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
+				packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, buttonsDelta(8)))),
+			)
 
-	assert.Empty(t, res.warns)
-	assert.Empty(t, res.commands)
-	assert.Empty(t, res.buttonUpdates)
+			assert.Empty(t, res.warns)
+			assert.Empty(t, res.commands)
+			assert.Empty(t, res.buttonUpdates)
+			assert.Equal(t, tc.wantNetMessages, res.netMessages)
+		})
+	}
 }
 
-// With user-command parsing disabled, live svc_UserCmds are skipped before they are unmarshalled:
+// With user-command parsing disabled, live svc_UserCmds are skipped without decoding:
 // net-message handlers don't receive them, and a corrupt one doesn't fail the parse.
 func TestUserCmd_DisabledSkipsLiveMessages(t *testing.T) {
 	corrupt := nestedMessage{t: int32(msg.SVC_Messages_svc_UserCmds), data: []byte{0xff}}

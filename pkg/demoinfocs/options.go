@@ -75,9 +75,17 @@ const (
 	// UserCmdParsingFull reconstructs and dispatches complete UserCmd events.
 	UserCmdParsingFull
 	// UserCmdParsingDisabled skips user-command parsing and preserves legacy properties.
-	// svc_UserCmds in demo packets are skipped before they are decoded, so OnNetMessage handlers don't receive them.
+	// The CSVCMsg_UserCommands of demo packets aren't decoded, so OnNetMessage handlers don't receive them.
 	UserCmdParsingDisabled
+	// UserCmdParsingNetMessagesOnly is UserCmdParsingDisabled, except that the CSVCMsg_UserCommands of demo packets
+	// are decoded and dispatched to OnNetMessage handlers.
+	UserCmdParsingNetMessagesOnly
 )
+
+// reconstructsUserCmds reports whether the mode decodes the commands of CSVCMsg_UserCommands.
+func (m UserCmdParsingMode) reconstructsUserCmds() bool {
+	return m == UserCmdParsingButtonsOnly || m == UserCmdParsingFull
+}
 
 // WithMsgQueueBufferSize sets the size of the internal net-message queue.
 // For large demos, fast i/o and slow CPUs higher numbers are suggested and vice versa.
