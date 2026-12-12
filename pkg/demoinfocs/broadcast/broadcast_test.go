@@ -80,6 +80,22 @@ func TestReader(t *testing.T) {
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
+func TestNewReader_PercentEncodedBaseURL(t *testing.T) {
+	t.Parallel()
+
+	srv := newBroadcastServer(t)
+
+	// Both /bc and /%62c decode to the same path on the server.
+	r, err := broadcast.NewReader(t.Context(), srv.URL+"/%62c")
+	require.NoError(t, err)
+
+	const want = "start-full-"
+	b := make([]byte, len(want))
+	_, err = io.ReadFull(r, b)
+	require.NoError(t, err)
+	assert.Equal(t, want, string(b))
+}
+
 type recordingTransport struct {
 	mu    sync.Mutex
 	paths []string
