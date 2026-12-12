@@ -255,12 +255,12 @@ func NewReader(ctx context.Context, baseURL string, opts ...Option) (*Reader, er
 		return nil, fmt.Errorf("failed to join base url and token redirect: %w", err)
 	}
 
-	err = r.fetchInto(fmt.Sprintf(baseURL+"/%d/start", s.SignupFragment))
+	err = r.fetchInto(fmt.Sprintf("%s/%d/start", baseURL, s.SignupFragment))
 	if err != nil {
 		return nil, err
 	}
 
-	err = r.fetchInto(fmt.Sprintf(baseURL+"/%d/full", s.Fragment))
+	err = r.fetchInto(fmt.Sprintf("%s/%d/full", baseURL, s.Fragment))
 	if err != nil {
 		return nil, err
 	}
