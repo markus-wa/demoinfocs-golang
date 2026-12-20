@@ -58,7 +58,7 @@ var callbackMethods = []callbackMethod{
 		register: func(_ *parser, e *Entity, f func()) func() { return e.OnDestroy(f) },
 		fire: func(p *parser, e *Entity) {
 			e.active = true // so it can be destroyed more than once
-			syntheticDestroy(e, p)
+			syntheticDestroy(e, p, false)
 		},
 		handlers: func(_ *parser, e *Entity) int { return len(e.onDestroy) },
 	},

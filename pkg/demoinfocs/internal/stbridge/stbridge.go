@@ -123,9 +123,9 @@ var (
 	// parser is the entity's *sendtables.parser (may be nil).
 	Set func(entity, parser any, names []string, values []any, fire, finish bool)
 
-	// Destroy deletes the entity like an entity packet does.
+	// Destroy deletes the entity like an entity packet does, with replaced like one that creates a new entity at its index.
 	// parser is the entity's *sendtables.parser (may be nil).
-	Destroy func(entity, parser any)
+	Destroy func(entity, parser any, replaced bool)
 
 	// Leave makes the entity leave the PVS without being deleted, like an entity packet does.
 	// parser is the entity's *sendtables.parser (may be nil).

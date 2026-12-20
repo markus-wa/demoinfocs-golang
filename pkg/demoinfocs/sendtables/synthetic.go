@@ -25,8 +25,8 @@ func init() {
 	stbridge.Set = func(entity, p any, names []string, values []any, fire, finish bool) {
 		syntheticSet(entity.(*Entity), parserOrNil(p), names, values, fire, finish)
 	}
-	stbridge.Destroy = func(entity, p any) {
-		syntheticDestroy(entity.(*Entity), parserOrNil(p))
+	stbridge.Destroy = func(entity, p any, replaced bool) {
+		syntheticDestroy(entity.(*Entity), parserOrNil(p), replaced)
 	}
 	stbridge.Leave = func(entity, p any) {
 		syntheticLeave(entity.(*Entity), parserOrNil(p))
@@ -212,12 +212,14 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 	fireSyntheticEntityHandlers(p, e, op)
 }
 
-// syntheticDestroy mirrors parser.OnPacketEntities for a deleted entity.
-func syntheticDestroy(e *Entity, p *parser) {
+// syntheticDestroy mirrors parser.OnPacketEntities for a deleted entity,
+// with replaced for one whose index is reused for a new entity (see Entity.Replaced()).
+func syntheticDestroy(e *Entity, p *parser, replaced bool) {
 	if !e.active {
 		return // entity has already been destroyed
 	}
 
+	e.replaced = replaced
 	e.destroy()
 	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft|stbridge.EntityOpDeleted)
 }

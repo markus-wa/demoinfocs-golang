@@ -99,12 +99,12 @@ func TestGuards_OnDestroy(t *testing.T) {
 	p, e := newGuardTestEntity()
 	e.OnDestroy(userCallbackThatPanics)
 
-	requireTagged(t, recoverPanic(func() { syntheticDestroy(e, p) }))
+	requireTagged(t, recoverPanic(func() { syntheticDestroy(e, p, false) }))
 
 	p, e = newGuardTestEntity()
 	e.addOnDestroy(userCallbackThatPanics)
 
-	requireUntagged(t, recoverPanic(func() { syntheticDestroy(e, p) }))
+	requireUntagged(t, recoverPanic(func() { syntheticDestroy(e, p, false) }))
 }
 
 func TestGuards_OnCreateFinished(t *testing.T) {
