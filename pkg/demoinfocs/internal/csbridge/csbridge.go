@@ -125,8 +125,8 @@ func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
 				continue
 			}
 
-			id := int(handle.Handle() & constants.EntityHandleIndexMaskSource2)
-			if id == constants.EntityHandleIndexMaskSource2 || slices.Contains(seen[:nSeen], id) {
+			id := handle.Handle().EntityID()
+			if id < 0 || id == constants.InvalidEntityIndexSource2 || slices.Contains(seen[:nSeen], id) {
 				continue
 			}
 

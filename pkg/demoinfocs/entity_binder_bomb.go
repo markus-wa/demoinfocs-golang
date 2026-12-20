@@ -72,14 +72,14 @@ func (b *entityBinder) bindBomb() {
 			if val.Bool() { //nolint:nestif
 				planterHandle := bombEntity.MustPropertyValue("m_hOwnerEntity").Handle()
 
-				pawnEntity := b.gameState.entities[entityIDFromHandle(planterHandle)]
+				pawnEntity := b.gameState.entities[planterHandle.EntityID()]
 				if pawnEntity == nil {
 					return
 				}
 
 				ctlHandle := pawnEntity.MustPropertyValue("m_hController").Handle()
 
-				ctlEntity := b.gameState.entities[entityIDFromHandle(ctlHandle)]
+				ctlEntity := b.gameState.entities[ctlHandle.EntityID()]
 				if ctlEntity == nil {
 					return
 				}
@@ -144,7 +144,7 @@ func (b *entityBinder) bindBomb() {
 
 		var planter *cs.Player
 
-		findPlanter := func(handle uint64) {
+		findPlanter := func(handle st.Handle) {
 			planter = b.gameState.Participants().FindByPawnHandle(handle)
 		}
 

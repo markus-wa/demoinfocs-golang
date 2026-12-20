@@ -9,6 +9,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func TestNewGameState(t *testing.T) {
@@ -174,7 +175,7 @@ func TestParticipants_FindByHandle(t *testing.T) {
 
 	ptcps := Participants{
 		playersByEntityID: map[int]*cs.Player{
-			3000 & constants.EntityHandleIndexMaskSource2: pl,
+			3000: pl,
 		},
 	}
 
@@ -188,7 +189,7 @@ func TestParticipants_FindByHandle(t *testing.T) {
 func TestGameState_EntityByHandle_Serial(t *testing.T) {
 	const id = 7
 
-	handle := func(serial int) uint64 { return uint64(serial)<<constants.MaxEdictBitsSource2 | id }
+	handle := func(serial int) st.Handle { return st.Handle(serial)<<constants.MaxEdictBitsSource2 | id }
 
 	gs := newGameState(demoInfoProvider{})
 	entity := stfake.New(stfake.Spec{ID: id, Serial: 1029}) // handle serial 1029 & 1023 = 5
@@ -199,11 +200,18 @@ func TestGameState_EntityByHandle_Serial(t *testing.T) {
 	assert.Nil(t, gs.EntityByHandle(constants.InvalidEntityHandleSource2))
 }
 
+// Game events have a 15-bit index field before the serial, networked handles a 14-bit one.
+func TestNetworkedHandleFromGameEvent(t *testing.T) {
+	assert.Equal(t, st.Handle(5<<14|7), networkedHandleFromGameEvent(5<<15|7))
+	assert.Equal(t, st.Handle(0xFFFFFF), networkedHandleFromGameEvent(0xFFFFFFFF), "invalid")
+	assert.Equal(t, st.Handle(511<<14|0x3FFF), networkedHandleFromGameEvent(0xFFFFFF), "the networked layout's invalid handle isn't special")
+}
+
 func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {
 	pl := newPlayerOnTeam(cs.TeamTerrorists)
 	ptcps := Participants{
 		playersByEntityID: map[int]*cs.Player{
-			constants.InvalidEntityHandleSource2 & constants.EntityHandleIndexMaskSource2: pl,
+			0x3FFF: pl, // the index bits of the invalid handle
 		},
 	}
 

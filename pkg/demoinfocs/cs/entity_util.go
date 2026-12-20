@@ -40,6 +40,10 @@ func getUint64(dip demoInfoProvider, entity *st.Entity, propName string) uint64 
 	return get(dip, entity, propName, st.PropertyValue.Uint64)
 }
 
+func getHandle(dip demoInfoProvider, entity *st.Entity, propName string) st.Handle {
+	return get(dip, entity, propName, st.PropertyValue.Handle)
+}
+
 func getFloat(dip demoInfoProvider, entity *st.Entity, propName string) float32 {
 	return get(dip, entity, propName, st.PropertyValue.Float)
 }
@@ -88,7 +92,7 @@ func getBoolIfExists(entity *st.Entity, propName string) bool {
 
 // playerByHandleProp returns the player that find returns for the entity handle in the entity's prop,
 // nil if the entity is nil, the prop is missing or has no value, or the handle is invalid (e.g. dropped weapons).
-func playerByHandleProp(entity *st.Entity, prop string, find func(handle uint64) *Player) *Player {
+func playerByHandleProp(entity *st.Entity, prop string, find func(handle st.Handle) *Player) *Player {
 	if entity == nil {
 		return nil
 	}
@@ -103,5 +107,5 @@ func playerByHandleProp(entity *st.Entity, prop string, find func(handle uint64)
 		return nil
 	}
 
-	return find(handle)
+	return find(st.Handle(handle))
 }

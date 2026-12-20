@@ -61,10 +61,10 @@ func (hostage *Hostage) Health() int {
 // Leader returns the possible player leading the hostage.
 // Returns nil if the hostage is not following a player.
 func (hostage *Hostage) Leader() *Player {
-	leaderHandle := getUint64(hostage.demoInfoProvider, hostage.entity, "m_leader")
+	leaderHandle := getHandle(hostage.demoInfoProvider, hostage.entity, "m_leader")
 	if leaderHandle != constants.InvalidEntityHandleSource2 {
 		return hostage.demoInfoProvider.FindPlayerByPawnHandle(leaderHandle)
 	}
 
-	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getUint64(hostage.demoInfoProvider, hostage.entity, "m_hHostageGrabber"))
+	return hostage.demoInfoProvider.FindPlayerByPawnHandle(getHandle(hostage.demoInfoProvider, hostage.entity, "m_hHostageGrabber"))
 }
