@@ -3,6 +3,8 @@ package sendtables
 import (
 	"fmt"
 	"strings"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
 
 // fpNameTreeCache is kept as fallback for rare deep/large field paths.
@@ -20,7 +22,7 @@ type ServerClass struct {
 	name            string
 	serializer      *serializer
 	polyCount       int // size of the per-entity polySerializers slice needed by entities of this class; 0 if no polymorphic pointer fields are reachable
-	createdHandlers []EntityCreatedHandler
+	createdHandlers []*EntityCreatedHandler
 	fpNameCache     *fpNameTreeCache
 	// fpFlatCache provides O(1) lookup for the common case: depth ≤ 3 and
 	// all path components ≤ 16383. Paths outside this range fall back to
@@ -47,18 +49,18 @@ func (c *ServerClass) PropertyEntries() []string {
 // OnEntityCreated registers a function to be called when a new entity is created from this server-class.
 // It isn't called again when an entity re-enters the PVS, see Entity.OnEnterPVS.
 //
-// The returned function unregisters the handler, see Property.OnUpdate(). The wrapper that stays registered adds up
-// if you register and unregister repeatedly, since a server-class lives for the whole parse.
+// The returned function unregisters the handler, see Property.OnUpdate().
 func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) (unregister func()) {
-	guarded, unregister := guardHandler(handler)
-	c.onEntityCreated(guarded)
+	return registerHandler(&c.createdHandlers, func(e *Entity) {
+		defer panics.GuardUser()
 
-	return unregister
+		handler(e)
+	}, func(*Entity) {})
 }
 
 // onEntityCreated is OnEntityCreated without tagging the handler's panics as user-code panics.
 func (c *ServerClass) onEntityCreated(handler EntityCreatedHandler) {
-	c.createdHandlers = append(c.createdHandlers, handler)
+	c.createdHandlers = append(c.createdHandlers, &handler)
 }
 
 // String returns a human readable representation of the server-class and its fields.

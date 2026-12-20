@@ -139,11 +139,11 @@ func syntheticCreate(e *Entity, p *parser) {
 	}
 
 	for _, h := range createdHandlers {
-		h(e)
+		(*h)(e)
 	}
 
 	for _, f := range e.onCreateFinished {
-		f()
+		(*f)()
 	}
 
 	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpCreated|stbridge.EntityOpEntered)
