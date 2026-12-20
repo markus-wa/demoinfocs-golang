@@ -59,7 +59,7 @@ func TestReadPaths_AnyCapacity(t *testing.T) {
 	}
 
 	want := read(&fieldUpdates{})
-	require.Len(t, want, 6, "3 fields, one below the last, and the path of each parent")
+	require.Len(t, want, 5, "3 fields, one below the last, and its path")
 
 	for free := range 20 {
 		assert.Equal(t, want, read(&fieldUpdates{updates: make([]fieldUpdate, 100, 100+free)}), "%d free slots", free)
@@ -104,4 +104,7 @@ func TestUnreadPath(t *testing.T) {
 	}
 
 	assert.Equal(t, []int32{4, 5, 2}, u.unreadPath())
+
+	u.first = 5
+	assert.Equal(t, []int32{3}, u.unreadPath(), "the paths of the entity before don't count")
 }

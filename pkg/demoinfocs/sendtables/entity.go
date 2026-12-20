@@ -979,9 +979,9 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 	}
 
 	var (
-		fp       *fieldPath
-		state    *fieldState  // holds the values of the fields next to fp
-		handlers *handlerNode // the node above those of these fields
+		fp       = &fieldPath{}
+		state    = e.state          // holds the values of the fields next to fp
+		handlers = e.handlersOf(fp) // the node above those of these fields
 	)
 
 	for i := range updates {

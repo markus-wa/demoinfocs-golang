@@ -13,6 +13,8 @@ type fieldUpdates struct {
 	paths   []fieldPath
 	vectors [][3]float32
 	others  []any
+
+	first int // index of the first update of the entity that was decoded last
 }
 
 // fieldUpdate is the update of a field, without pointers to keep it cheap.
@@ -20,7 +22,8 @@ type fieldUpdate struct {
 	// value has the bits of a number (see cell), the size of a collection or the position of another value in fieldUpdates.
 	value uint64
 	// index is the last component of the field's path.
-	// The other ones are those of the last path with kindPath: successive updates mostly have the same.
+	// The other ones are those of the last path with kindPath, as successive updates mostly have the same.
+	// Before the first one, the updates are those of the entity's own fields.
 	index uint32
 	kind  valueKind
 }
@@ -51,7 +54,7 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		buf, pos  = r.buf, r.pos
 		fp        fieldPath
 		last      = -1 // last component of fp, only up to date there when fp is added
-		newParent = true
+		newParent bool
 	)
 
 	for {
@@ -137,14 +140,18 @@ func (u *fieldUpdates) readPaths(r *reader) {
 //
 // If the data is corrupt, it panics and leaves updates without a value, see dropUnread().
 func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) {
-	first := len(u.updates)
+	u.first = len(u.updates)
 
 	u.readPaths(r)
 
+	if len(u.updates) == u.first {
+		return // the only case in which ser may be nil
+	}
+
 	var (
-		level    fieldLevel
+		level    = fieldLevel{fields: ser.fields}
 		buf, pos = r.buf, r.pos
-		updates  = u.updates[first:]
+		updates  = u.updates[u.first:]
 	)
 
 	for i := range updates {
@@ -205,15 +212,15 @@ func (u *fieldUpdates) dropUnread(first int) {
 
 // unreadPath returns the path of the first field whose value wasn't decoded, for messages.
 func (u *fieldUpdates) unreadPath() []int32 {
-	var parent uint64
+	var fp fieldPath
 
-	for _, up := range u.updates {
+	for _, up := range u.updates[u.first:] {
 		if up.kind == kindPath {
-			parent = up.value
+			fp = u.paths[up.value]
 		}
 
 		if up.kind == kindUnread {
-			fp := u.paths[parent].sibling(int32(up.index))
+			fp = fp.sibling(int32(up.index))
 
 			return fp.components()
 		}
