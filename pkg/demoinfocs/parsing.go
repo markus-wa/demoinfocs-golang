@@ -741,8 +741,12 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 	// Iterates the underlying map directly: no snapshot allocation or sorting
 	// is needed because updateLastKnownGrenadeWeapons only reads the player
 	// and mutates parser-owned cache state, and map order doesn't matter here.
-	for _, pl := range p.gameState.participantsRaw() {
-		p.gameState.updateLastKnownGrenadeWeapons(pl)
+	if p.gameState.inventoriesChanged {
+		p.gameState.inventoriesChanged = false
+
+		for _, pl := range p.gameState.participantsRaw() {
+			p.gameState.updateLastKnownGrenadeWeapons(pl)
+		}
 	}
 
 	p.currentFrame.Add(1)

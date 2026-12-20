@@ -9,6 +9,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -693,7 +694,45 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	assert.Same(t, a, p.gameState.lastKnownGrenadeWeapon(pl, cs.EqFlash))
 }
 
-// updateLastKnownGrenadeWeapons runs every frame for every player, so it mustn't allocate once the player's cache
+// The cache is only updated at the end of frames in which something it depends on changed (inventoriesChanged).
+func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
+	const otherPawnID = 10
+
+	for name, update := range map[string]func(gt *thrownGrenadeTest, controller *st.Entity){
+		"active weapon": func(gt *thrownGrenadeTest, _ *st.Entity) {
+			stfake.Update(gt.pawn, stfake.P(constants.ActiveWeaponProp, uint64(testFlashB)))
+		},
+		"slot": func(gt *thrownGrenadeTest, _ *st.Entity) { gt.setSlot(3, constants.InvalidEntityHandleSource2) },
+		"array length": func(gt *thrownGrenadeTest, _ *st.Entity) { // A is in slot 4, beyond the new length
+			gt.setSlot(3, testFlashB)
+			gt.setSlot(4, testFlashA)
+			gt.setInventorySize(4)
+		},
+		"weapon destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
+			stfake.Destroy(gt.weapons[testFlashA])
+			require.NoError(t, gt.p.onEntity(gt.weapons[testFlashA], stbridge.EntityOpDeletedLeft))
+		},
+		"acting pawn": func(gt *thrownGrenadeTest, controller *st.Entity) {
+			stfake.Set(newTestPawn(gt.p, otherPawnID), stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)))
+			stfake.Update(controller, stfake.P("m_hPawn", uint64(otherPawnID)))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gt := newThrownGrenadeTest(t)
+			gt.p.entityBinder.markInventoriesChangedOnUpdate(gt.pl.Entity(), "m_hPawn", "m_hPlayerPawn")
+			gt.setSlot(3, testFlashA)
+			gt.setSlot(4, testFlashB)
+			gt.p.handleFrameParsed(frameParsedToken)
+			require.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+
+			update(gt, gt.pl.Entity())
+			gt.p.handleFrameParsed(frameParsedToken)
+			assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+		})
+	}
+}
+
+// updateLastKnownGrenadeWeapons runs often, for every player, so it mustn't allocate once the player's cache
 // exists - also not with several of a type, where it reads the active weapon.
 //
 //nolint:paralleltest // AllocsPerRun

@@ -111,6 +111,8 @@ func (b *entityBinder) getOrCreatePlayerFromControllerEntity(controllerEntity *s
 		b.gameState.playersByUserID[userID] = player
 	}
 
+	b.gameState.markInventoriesChanged()
+
 	if replacedInPlace != nil {
 		b.takeOverInPlace(player, controllerEntity)
 	}
@@ -392,6 +394,8 @@ func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 		b.markPlayerControllerDirty(controllerEntity).connectionChanged = true
 	})
 
+	b.markInventoriesChangedOnUpdate(controllerEntity, "m_hPawn", "m_hPlayerPawn") // Player.actingPawn()
+
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
 		csPlayer(pl).ConnectDispatched = false
@@ -548,10 +552,23 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
 			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
 			b.gameState.updateLastKnownGrenadeWeapons(currentPlayer())
+			b.gameState.markInventoriesChanged()
 		}
 
 		property := pawnEntity.Property(slot)
 		updateWeapon(property.Value())
 		stOnUpdate(property, updateWeapon)
+	}
+
+	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponsProp, constants.ActiveWeaponProp)
+}
+
+// markInventoriesChangedOnUpdate calls markInventoriesChanged() on updates of the entity's properties props,
+// those it doesn't have are ignored.
+func (b *entityBinder) markInventoriesChangedOnUpdate(entity *st.Entity, props ...string) {
+	for _, name := range props {
+		if prop := entity.Property(name); prop != nil {
+			stOnUpdate(prop, func(st.PropertyValue) { b.gameState.markInventoriesChanged() })
+		}
 	}
 }
