@@ -511,10 +511,12 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			state := val.Uint64()
 			csPlayer(pl).ButtonsPressedState = state
 
-			b.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
-				Player:       pl,
-				ButtonsState: cs.ButtonBitMask(state),
-			})
+			if b.eventDispatcher.HasHandlers[events.PlayerButtonsStateUpdate]() {
+				b.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
+					Player:       pl,
+					ButtonsState: cs.ButtonBitMask(state),
+				})
+			}
 		})
 	}
 }

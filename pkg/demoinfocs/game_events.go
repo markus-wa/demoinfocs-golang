@@ -30,6 +30,19 @@ func (p *Parser) handleGameEventList(gel *msg.CMsgSource1LegacyGameEventList) {
 	}
 }
 
+// brokenGameEvent returns why ge doesn't match its descriptor desc, or "" if it does.
+func brokenGameEvent(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) string {
+	switch {
+	case desc == nil:
+		return fmt.Sprintf("skipped game-event with unknown ID %d", ge.GetEventid())
+	case len(ge.GetKeys()) < len(desc.GetKeys()):
+		return fmt.Sprintf("skipped game-event %q with %d keys, its descriptor has %d",
+			desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys()))
+	}
+
+	return ""
+}
+
 func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 	if p.aborted() {
 		return
@@ -55,23 +68,17 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 
 	desc := p.gameEventDescs[ge.GetEventid()]
 
-	var broken string
-
-	switch {
-	case desc == nil:
-		broken = fmt.Sprintf("skipped game-event with unknown ID %d", ge.GetEventid())
-	case len(ge.GetKeys()) < len(desc.GetKeys()):
-		broken = fmt.Sprintf("skipped game-event %q with %d keys, its descriptor has %d",
-			desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys()))
-	}
-
-	if broken != "" {
+	if broken := brokenGameEvent(desc, ge); broken != "" {
 		p.eventDispatcher.Dispatch(events.ParserWarn{Type: events.WarnTypeBrokenGameEvent, Message: broken})
 
 		return
 	}
 
 	debugGameEvent(desc, ge)
+
+	if !p.isGameEventUsed(desc, ge) {
+		return
+	}
 
 	data := mapGameEventData(desc, ge)
 
@@ -93,6 +100,30 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 		Name: desc.GetName(),
 		Data: data,
 	})
+}
+
+// isGameEventUsed returns false for game events that do nothing because nothing handles the events they're dispatched as.
+// Of those with an own event it only knows the frequent ones: player_sound makes up most game events of many demos.
+func (p *Parser) isGameEventUsed(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) bool {
+	handler, eventKnown := p.gameEventHandler.gameEventNameToHandler[desc.GetName()]
+	isValid := eventKnown && len(ge.Keys) >= len(desc.Keys)
+
+	if !isValid || p.eventDispatcher.HasHandlers[events.GenericGameEvent]() {
+		return true
+	}
+
+	if len(p.gameState.playersByUserID) == 0 {
+		return handler != nil // delayed (see delayIfNoPlayers), there may be a handler by then
+	}
+
+	switch desc.GetName() {
+	case "player_sound":
+		return p.eventDispatcher.HasHandlers[events.PlayerSound]()
+	case "player_footstep":
+		return p.eventDispatcher.HasHandlers[events.Footstep]()
+	}
+
+	return handler != nil
 }
 
 // victimTickHealthDamage records the victim's last reported health within a single game tick, so a
