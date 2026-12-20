@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
@@ -138,19 +138,7 @@ func TestFinishParsing_ReadError(t *testing.T) {
 	assert.EqualError(t, err, "reading demo: "+io.ErrClosedPipe.Error())
 }
 
-type consumerCodePanicMock struct {
-	value any
-}
-
-func (ucp consumerCodePanicMock) String() string {
-	return fmt.Sprint(ucp.value)
-}
-
-func (ucp consumerCodePanicMock) Value() any {
-	return ucp.value
-}
-
-func TestFinishParsing_ConsumerCodePanic(t *testing.T) {
+func TestFinishParsing_UserPanic(t *testing.T) {
 	defer func() {
 		pe, ok := recover().(*PanicError)
 		if assert.True(t, ok, "expected *PanicError") {
@@ -158,7 +146,7 @@ func TestFinishParsing_ConsumerCodePanic(t *testing.T) {
 		}
 	}()
 
-	_ = finishParsingWith(t, consumerCodePanicMock{value: 1})
+	_ = finishParsingWith(t, panics.Capture(1))
 
 	assert.Fail(t, "expected panic")
 }
@@ -182,26 +170,22 @@ func TestParser_SetError_Multiple(t *testing.T) {
 	assert.Same(t, err, errorOf(&p.abort))
 }
 
+// Close() ends the message-handling goroutine, also if the demo wasn't parsed to the end.
 func TestParser_Close(t *testing.T) {
-	p := new(Parser)
-	q := make(chan any, 1)
+	p := NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
 
-	p.msgDispatcher = new(dp.Dispatcher)
-	p.msgDispatcher.AddQueues(q)
+	require.NoError(t, p.Close(), "before parsing")
 
-	called := false
-	p.msgDispatcher.RegisterHandler(func(any) {
-		called = true
-	})
+	p = NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
 
-	err := p.Close()
-	assert.NoError(t, err)
+	more, err := p.ParseNextFrame()
+	require.NoError(t, err)
+	assert.True(t, more)
 
-	q <- "this should not trigger the handler"
+	require.NoError(t, p.Close())
+	<-p.queue.done
 
-	p.msgDispatcher.SyncAllQueues()
-
-	assert.False(t, called)
+	assert.NoError(t, p.Close(), "closed twice")
 }
 
 // TestParser_SetError_UnregistersHandlers ensures that recording a fatal error
@@ -210,7 +194,7 @@ func TestParser_Close(t *testing.T) {
 func TestParser_SetError_UnregistersHandlers(t *testing.T) {
 	p := new(Parser)
 
-	p.msgDispatcher = new(dp.Dispatcher)
+	p.msgDispatcher = new(dispatch.Dispatcher)
 	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 
@@ -226,11 +210,7 @@ func TestParser_SetError_UnregistersHandlers(t *testing.T) {
 
 	p.setError(errors.New("fatal"))
 
-	q := make(chan any, 1)
-	p.msgDispatcher.AddQueues(q)
 	p.msgDispatcher.Dispatch("msg backlog")
-	p.msgDispatcher.SyncAllQueues()
-
 	p.eventDispatcher.Dispatch("event backlog")
 
 	assert.Zero(t, atomic.LoadInt32(&msgCalls))

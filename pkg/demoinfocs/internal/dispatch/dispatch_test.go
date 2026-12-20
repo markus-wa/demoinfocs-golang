@@ -125,6 +125,14 @@ func TestDispatch_Panic(t *testing.T) {
 	d.Dispatch(object{})
 }
 
+func TestDispatch_InternalPanicIsNotTagged(t *testing.T) {
+	var d Dispatcher
+
+	d.RegisterInternalHandler(func(object) { panic("boom") })
+
+	assert.PanicsWithValue(t, "boom", func() { d.Dispatch(object{}) })
+}
+
 // Run with -race.
 func TestDispatch_Concurrent(t *testing.T) {
 	var (

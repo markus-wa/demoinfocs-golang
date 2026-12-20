@@ -65,7 +65,7 @@ func TestNewParser_AppliesOptions(t *testing.T) {
 	)
 	defer p.Close()
 
-	assert.NotNil(t, p.msgQueue, "sequential parsing should init the queue right away")
+	assert.Zero(t, p.config.MsgQueueBufferSize)
 	assert.True(t, p.eagerVelocityTracking)
 	assert.Equal(t, []byte("key"), p.decryptionKey)
 	assert.Equal(t, demoFormatFile, p.config.Format)

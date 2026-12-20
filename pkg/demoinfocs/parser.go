@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
 	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
@@ -81,9 +80,9 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	msgQueue                        chan any       // Queue of net-messages
-	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
-	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
+	queue                           *frameQueue          // Frames read from the demo, nil until parseHeader()
+	msgDispatcher                   *dispatch.Dispatcher // Net-message dispatcher
+	decryptionKey                   []byte               // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	entityBinder                    entityBinder
 	eventDispatcher                 *dispatch.Dispatcher
@@ -119,7 +118,7 @@ type Parser struct {
 	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
 	pendingMessagesCache []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
 	pendingMsgBufs       []*[]byte                                                // Pool entries backing pendingMessagesCache's buffers, returned to msgBufPool when the packet is done
-	pendingMsgs          []any                                                    // The decoded net-messages (and warnings) of the current packet, see decodeDemoPacket()
+	pendingMsgs          []any                                                    // The frame message, decoded net-messages and warnings of the current packet, see decodeDemoPacket()
 	snappyScratch        []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
 	largeFrameBuf        []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
 	largestPayload       int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
@@ -297,7 +296,7 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 		p.userCmdsHandled.Store(true)
 	}
 
-	id := p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
+	return p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
 		if p.aborted() {
 			return
@@ -305,8 +304,6 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 
 		h(m)
 	})
-
-	return func() { p.msgDispatcher.UnregisterHandler(id) }
 }
 
 // Close closes any open resources used by the Parser (go routines, file handles).
@@ -319,7 +316,7 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 // To stop parsing early, cancel the context passed to ParseToEnd(), wait for it to return and then call Close()
 // (with ParseNextFrame(), stop calling it, then call Close()).
 func (p *Parser) Close() error {
-	p.msgDispatcher.RemoveAllQueues()
+	p.queue.close()
 
 	// Release the reused frame buffers (up to maxRetainedBuffer each), callers may keep the Parser around.
 	p.largeFrameBuf = nil
@@ -376,7 +373,7 @@ func (p *Parser) setError(err error) {
 	p.abort.setError(err)
 }
 
-// handlePanic is the PanicHandler of the message dispatcher, it's called on the message-handling goroutine.
+// handlePanic handles a panic of a handler, it's called on the message-handling goroutine.
 // Handler panics are recorded via setPanic(), anything else is a decoding failure.
 // It must never panic, otherwise the message-handling goroutine dies and parsing deadlocks.
 func (p *Parser) handlePanic(r any) {
@@ -491,9 +488,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.ignorePacketEntitiesPanic = cfg.IgnorePacketEntitiesPanic
 	p.decryptionKey = cfg.NetMessageDecryptionKey
 
-	// Only the message dispatcher has a queue, events are dispatched synchronously
-	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them).
-	p.msgDispatcher = dp.NewDispatcherWithConfig(dp.Config{PanicHandler: p.handlePanic})
+	p.msgDispatcher = new(dispatch.Dispatcher)
 	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 
@@ -516,17 +511,11 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleDemoFileHeader)
 	registerInternal(&p, p.handleClassInfo)
 	registerInternal(&p, p.handleStringTables)
-	registerInternal(&p, p.handleFrameParsed)
 	registerInternal(&p, p.handleQueuedParserWarn)
-	registerInternal(&p, p.gameState.handleIngameTickNumber)
 	registerInternal(&p, p.handleUserCommands)
 	registerInternal(&p, p.handleQueuedUserCmds)
 	registerInternal(&p, p.handleFullPacketUserCommands)
 	registerInternal(&p, p.handlePacketEntities)
-
-	if cfg.MsgQueueBufferSize >= 0 {
-		p.initMsgQueue(cfg.MsgQueueBufferSize)
-	}
 
 	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,
@@ -551,11 +540,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	}
 
 	return &p
-}
-
-func (p *Parser) initMsgQueue(buf int) {
-	p.msgQueue = make(chan any, buf)
-	p.msgDispatcher.AddQueues(p.msgQueue)
 }
 
 type demoInfoProvider struct {

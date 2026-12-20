@@ -22,16 +22,16 @@ func newInternalHandlerTestParser(t *testing.T) *Parser {
 	p := NewParser(bytes.NewReader(make([]byte, 1024)))
 	t.Cleanup(func() { _ = p.Close() })
 
-	p.initMsgQueue(1)
+	p.queue = newFrameQueue(1, p.handleFrames)
 
 	return p
 }
 
 // dispatchQueued dispatches a message via the message queue (= the message-handling goroutine, like during parsing).
 func dispatchQueued(p *Parser) {
-	p.msgQueue <- &internalHandlerTestMsg{}
+	p.queueFrame(0, false, &internalHandlerTestMsg{})
 
-	p.msgDispatcher.SyncAllQueues()
+	p.queue.sync()
 }
 
 // A panic of an internal handler is a decoding failure, the handlers after it aren't called.

@@ -46,6 +46,13 @@ func (d *Dispatcher) RegisterHandler[T any](h func(T)) (unregister func()) {
 	})
 }
 
+// RegisterInternalHandler is RegisterHandler() for handlers of the library itself: their panics aren't tagged.
+func (d *Dispatcher) RegisterInternalHandler[T any](h func(T)) {
+	d.register(reflect.TypeFor[T](), func(object any) {
+		h(assign[T](object))
+	})
+}
+
 // assign returns object as T, its type must be assignable to T.
 func assign[T any](object any) T {
 	if o, ok := object.(T); ok {

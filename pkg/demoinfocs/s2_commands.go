@@ -359,20 +359,20 @@ func remainingBits(r *bitread.BitReader, totalBits uint64) uint64 {
 
 // decodeDemoPacket decodes the net-messages of pack, the packet of frame (a DEM_Packet or DEM_FullPacket),
 // it's called on the parsing goroutine.
-// If the packet can be decoded completely, frame and the net-messages are queued (see queueFrame()).
-// Otherwise nothing is queued, so the caller can skip the frame as a whole.
+// If the packet can be decoded completely, frame, the string tables of full packets and the net-messages
+// (and warnings) are queued. Otherwise nothing is queued, so the caller can skip the frame as a whole.
 //
 // It has its own recover boundary because it reads pack.Data with a nested bit reader:
 // if that runs out of data (corrupt sizes), it panics with io.EOF / io.ErrUnexpectedEOF, which must not be
 // mistaken for the end of the demo stream. Such failures are returned as error.
 //
 //nolint:funlen
-func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, isFullPacket bool) (err error) {
+func (p *Parser) decodeDemoPacket(tick ingameTickNumber, frame proto.Message, pack *msg.CDemoPacket, isFullPacket bool) (err error) {
 	defer panics.RecoverDecode(&err)
 
 	p.pendingMessagesCache = p.pendingMessagesCache[:0]
 	p.pendingMsgBufs = p.pendingMsgBufs[:0]
-	p.pendingMsgs = p.pendingMsgs[:0]
+	p.pendingMsgs = append(p.pendingMsgs[:0], frame)
 
 	// All buffers are consumed by the unmarshal loop below, and the decoded messages are queued (or dropped)
 	// by the time it returns: make sure the buffers go back to the pool and nothing keeps the messages
@@ -386,10 +386,14 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 		clear(p.pendingMsgs)
 	}()
 
+	if m, ok := frame.(*msg.CDemoFullPacket); ok {
+		p.pendingMsgs = append(p.pendingMsgs, m.StringTable)
+	}
+
 	b := pack.GetData()
 
 	if len(b) == 0 {
-		p.queueFrame(frame)
+		p.queueFrame(tick, true, p.pendingMsgs...)
 
 		return nil
 	}
@@ -477,23 +481,9 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 		p.pendingMsgs = append(p.pendingMsgs, msg)
 	}
 
-	p.queueFrame(frame)
+	p.queueFrame(tick, true, p.pendingMsgs...)
 
 	return nil
-}
-
-// queueFrame queues the frame message m (a DEM_Packet or DEM_FullPacket), followed by the string tables of full packets
-// and the net-messages (and warnings) decoded from its packet (p.pendingMsgs).
-func (p *Parser) queueFrame(m proto.Message) {
-	p.msgQueue <- m
-
-	if m, ok := m.(*msg.CDemoFullPacket); ok {
-		p.msgQueue <- m.StringTable
-	}
-
-	for _, nm := range p.pendingMsgs {
-		p.msgQueue <- nm
-	}
 }
 
 func (p *Parser) handleFileInfo(msg *msg.CDemoFileInfo) {
