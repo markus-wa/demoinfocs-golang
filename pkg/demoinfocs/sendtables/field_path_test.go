@@ -25,18 +25,23 @@ func TestFieldPathCodes(t *testing.T) {
 			want := fpHuffCode{op: uint8(op), bits: uint8(w.n - 64)}
 			x := newReader(w.buf).peek()
 
-			assert.Equal(t, want, longFieldPathOp(x), o.name)
+			assert.Equal(t, want, fieldPathCode(x), o.name)
 
-			if want.bits > fpHuffBits {
-				want = fpHuffCode{op: fpOpLong}
+			switch run := fpRuns[x&(1<<fpRunBits-1)]; {
+			case want.bits > fpRunBits:
+				assert.Equal(t, fpRun{op: fpOpNone}, run, o.name)
+				assert.Equal(t, want, fpLongCodes[x>>fpLongPrefixBits&uint64(len(fpLongCodes)-1)], o.name)
+			case op > fpOpPlusFour:
+				assert.Equal(t, fpRun{op: want.op, bits: want.bits}, run, o.name)
+			default:
+				assert.Positive(t, run.count, o.name)
+				assert.Equal(t, uint8(op-fpOpPlusOne+1), run.last[0], o.name)
 			}
-
-			assert.Equal(t, want, fpHuffLUT[x&(1<<fpHuffBits-1)], o.name)
 		}
 	}
 }
 
-// refFieldPaths reads field paths like readFieldPaths, one bit and one path at a time.
+// refFieldPaths reads field paths like readPaths, one bit and one path at a time.
 func refFieldPaths(r *reader) (paths []fieldPath) {
 	fp := newFieldPath()
 
@@ -69,6 +74,10 @@ func refFieldPaths(r *reader) (paths []fieldPath) {
 			_ = fp.path[fp.last] // panics if all components were popped
 		}
 
+		if z := fp.path[fp.last]; z > maxFieldIndex {
+			validateFieldIndex(z, fp)
+		}
+
 		paths = append(paths, *fp)
 	}
 }
@@ -77,16 +86,12 @@ func refFieldPaths(r *reader) (paths []fieldPath) {
 func (u *fieldUpdates) expand() (paths []fieldPath) {
 	var fp fieldPath
 
-	next := 0
-
-	for _, index := range u.index {
-		if index&newParent != 0 {
-			fp = u.paths[next]
-			next++
+	for _, up := range u.updates {
+		if up.kind == kindPath {
+			fp = u.paths[up.value]
+		} else {
+			paths = append(paths, fp.sibling(int(up.index)))
 		}
-
-		fp.path[fp.last] = int(index &^ newParent)
-		paths = append(paths, fp)
 	}
 
 	return paths
@@ -119,7 +124,7 @@ func TestReadFieldPaths_MatchesReference(t *testing.T) {
 		var want []fieldPath
 
 		wantPanic := recoverPanic(func() { want = refFieldPaths(newReader(w.buf)) })
-		gotPanic := recoverPanic(func() { readFieldPaths(newReader(w.buf), &u) })
+		gotPanic := recoverPanic(func() { u.reset(); u.readPaths(newReader(w.buf)) })
 
 		require.Equal(t, wantPanic == nil, gotPanic == nil, "seed %d: %v vs. %v", seed, wantPanic, gotPanic)
 
@@ -128,9 +133,8 @@ func TestReadFieldPaths_MatchesReference(t *testing.T) {
 		}
 
 		for i := range want {
-			if z := &want[i].path[want[i].last]; *z < 0 || *z > maxFieldIndex {
-				*z = maxFieldIndex + 1
-			}
+			z := &want[i].path[want[i].last]
+			*z = int(uint32(*z)) // as in fieldUpdate.index
 		}
 
 		require.Equal(t, want, u.expand(), "seed %d", seed)
@@ -141,31 +145,34 @@ func TestReadFieldPaths_MatchesReference(t *testing.T) {
 	assert.Greater(t, decoded, 10_000)
 }
 
-// An entity update may have exactly maxFieldPaths paths.
-func TestReadFieldPaths_MaxFieldPaths(t *testing.T) {
+// An entity update may have maxFieldUpdates updates, except for the last few: readPaths() needs room to add 6 at once.
+func TestReadPaths_MaxFieldUpdates(t *testing.T) {
 	t.Parallel()
 
-	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+	read := func(paths int) (updates int, panicked any) {
+		var u fieldUpdates
 
-	read := func(n int) (u fieldUpdates, panicked any) {
 		w := &bitWriter{}
-		for range n {
-			w.bits(plusOne, plusOneBits)
-		}
-
+		w.inRangePaths(t, paths, 60_000)
 		w.fieldPathOp(t, "FieldPathEncodeFinish")
 
-		panicked = recoverPanic(func() { readFieldPaths(newReader(w.buf), &u) })
+		panicked = recoverPanic(func() { u.readPaths(newReader(w.buf)) })
 
-		return u, panicked
+		return len(u.updates), panicked
 	}
 
-	u, panicked := read(maxFieldPaths)
-	assert.Nil(t, panicked)
-	assert.Len(t, u.index, maxFieldPaths)
+	const (
+		room    = 6
+		parents = 1 + maxFieldUpdates/60_000 // the first path and each jump back to index 0 add one for the new parent
+		paths   = maxFieldUpdates - room - parents
+	)
 
-	_, panicked = read(maxFieldPaths + 1)
-	assert.Contains(t, panicked, "more than 65536 field paths")
+	updates, panicked := read(paths)
+	assert.Nil(t, panicked)
+	assert.Equal(t, maxFieldUpdates-room, updates)
+
+	_, panicked = read(paths + room + 1)
+	assert.Contains(t, panicked, "limit of 1048576 field updates")
 }
 
 // Every operation that apply() handles changes the path and reads its operands as expected.
@@ -221,7 +228,7 @@ func TestFieldPathApply(t *testing.T) {
 		{fpOpNonTopoComplexPack4Bits, []operand{yes, bits(9, 4), no, yes, bits(0, 4)}, pathOf(12, 20, 23)},
 	}
 
-	// readFieldPaths handles PlusOne to PlusN and FieldPathEncodeFinish
+	// readPaths handles PlusOne to PlusN and FieldPathEncodeFinish
 	assert.Len(t, tests, len(fieldPathTable)-6)
 
 	for _, test := range tests {
