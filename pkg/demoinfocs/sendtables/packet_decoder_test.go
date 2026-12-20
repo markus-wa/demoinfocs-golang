@@ -182,7 +182,7 @@ func TestDecodePacketEntities_BaselineBudget(t *testing.T) {
 
 	decoded, _ := p.DecodePacketEntities(nil, entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})).(*decodedPackets)
 	assert.Contains(t, decoded.packets[0].failure, exceeded)
-	assert.Empty(t, decoded.entities[0].baseline.updates)
+	assert.Empty(t, decoded.creates[0].baseline.updates)
 	assertBudgetExceeded(t, p.ApplyPacketEntities(decoded), exceeded)
 
 	// Baselines count together.

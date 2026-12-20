@@ -330,7 +330,7 @@ func TestPVS_ReentryResetsPolymorphicTypes(t *testing.T) {
 
 	budget := newEntityBudget()
 
-	e.reenter(&decodedPackets{}, &decodedEntity{}, &budget)
+	e.reenter(&decodedPackets{}, &decodedEntity{}, &decodedCreate{}, &budget)
 
 	assert.Nil(t, e.polySerializers[0])
 	assert.Nil(t, e.Property("m_pMode.m_aField"))

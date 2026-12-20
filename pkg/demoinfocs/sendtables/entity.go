@@ -743,7 +743,7 @@ func (e *Entity) handlerValue(name string) any {
 // The state of e is set anew, like that of a new entity. Update handlers don't fire meanwhile: they'd see the baseline's values
 // before the sent ones. fireReentry() fires them for the changed values once the parser's entity handlers ran.
 // The caller refunded e's live budget before.
-func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, budget *entityBudget) *reentry {
+func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, create *decodedCreate, budget *entityBudget) *reentry {
 	re := &reentry{values: make([]any, len(e.handlerLog))}
 
 	for i, h := range e.handlerLog {
@@ -771,6 +771,7 @@ func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, budget *entityBu
 
 	defer func() { e.hasHandlers = hasHandlers }()
 
+	e.applyBaseline(create.baseline, budget)
 	e.applyDecoded(d, ent, budget)
 
 	e.active = true
@@ -954,14 +955,17 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	return fp
 }
 
-// applyDecoded applies ent, the next entity of d, to the fields of e.
-// If ent couldn't be decoded completely, it panics afterwards.
-func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *entityBudget) {
-	if b := ent.baseline; b != nil {
+// applyBaseline applies b, the instance baseline of e's class if it has one, to the fields of e.
+func (e *Entity) applyBaseline(b *decodedBaseline, budget *entityBudget) {
+	if b != nil {
 		budget.spendBaseline(b.size, e.class.classId)
 		e.apply(b.updates, &b.fieldUpdates, budget)
 	}
+}
 
+// applyDecoded applies ent, the next entity of d, to the fields of e.
+// If ent couldn't be decoded completely, it panics afterwards.
+func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *entityBudget) {
 	updates := d.updates[d.appliedUpdates:ent.endUpdate]
 	d.appliedUpdates = int(ent.endUpdate)
 
@@ -1288,7 +1292,7 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 
 		// The decoder knows all entities. One can only be missing here (or be the one before) if applying an earlier message
 		// failed and parsing went on, see demoinfocs.WithIgnorePacketEntitiesPanic().
-		if ent.cmd != entityCreate && (e == nil || e.class != ent.class) {
+		if ent.cmd != entityCreate && (e == nil || e.class.classId != ent.classID) {
 			_panicf("unable to find existing entity %d", ent.index)
 		}
 
@@ -1298,9 +1302,9 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 			// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
 			// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
 			// (e.g. a weapon's unique id, #601).
-			old := e
+			old, create := e, d.nextCreate()
 			if old != nil {
-				if old.active && old.serial != ent.serial {
+				if old.active && old.serial != create.serial {
 					old.replaced = true
 					old.destroy()
 
@@ -1312,11 +1316,11 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 
 			// The same serial means the same entity re-enters the PVS, also if no leave op was sent for it
 			// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
-			if old != nil && old.active && old.serial == ent.serial && old.class == ent.class {
-				re = old.reenter(d, ent, &p.entityBudget)
+			if old != nil && old.active && old.serial == create.serial && old.class == create.class {
+				re = old.reenter(d, ent, create, &p.entityBudget)
 				op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 			} else {
-				e = p.createEntity(d, ent)
+				e = p.createEntity(d, ent, create)
 				op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
 			}
 		case entityUpdate:
@@ -1386,16 +1390,17 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 
 // createEntity creates the entity of ent, which is in d, and fires the class's created-handlers
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
-func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity) *Entity {
-	e := newEntity(ent.index, ent.serial, ent.class)
+func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *decodedCreate) *Entity {
+	e := newEntity(ent.index, create.serial, create.class)
 	p.entities.set(ent.index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 
+	e.applyBaseline(create.baseline, &p.entityBudget)
 	e.applyDecoded(d, ent, &p.entityBudget)
 
 	// Fire created-handlers so update-handlers can be registered
-	for _, h := range ent.class.createdHandlers {
+	for _, h := range create.class.createdHandlers {
 		(*h)(e)
 	}
 
