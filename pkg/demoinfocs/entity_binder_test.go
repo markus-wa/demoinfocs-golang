@@ -4,13 +4,13 @@ import (
 	"testing"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -43,7 +43,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 	}
 	h.stParser.OnEntity(p.onEntity)
 
-	dispatcher := new(dp.Dispatcher)
+	dispatcher := new(dispatch.Dispatcher)
 	dispatcher.RegisterHandler(func(e any) { h.dispatched = append(h.dispatched, e) })
 
 	var lastID cs.UniqueID

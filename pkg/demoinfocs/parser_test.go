@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	dispatch "github.com/markus-wa/godispatch"
+	dp "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
 
@@ -242,7 +243,7 @@ func TestParseToEnd_NoGoroutineAfterwards(t *testing.T) {
 func TestParser_SetError_UnregistersHandlers(t *testing.T) {
 	p := new(Parser)
 
-	p.msgDispatcher = new(dispatch.Dispatcher)
+	p.msgDispatcher = new(dp.Dispatcher)
 	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 
