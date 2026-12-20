@@ -112,7 +112,7 @@ func (p *Parser) parseHeader() error {
 
 func msgQueueSize(ticks int) int {
 	const (
-		msgQueueMinSize = 50000
+		msgQueueMinSize = 20000
 		msgQueueMaxSize = 500000
 	)
 

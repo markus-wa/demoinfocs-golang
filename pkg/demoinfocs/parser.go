@@ -121,7 +121,8 @@ type Parser struct {
 	largeFrameBuf        []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
 	largestPayload       int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
 	userCmdStates        map[int32]*userCmdPlayerState                            // Per-player command-number ring reconstructed from full + delta updates
-	userCmdButtonStates  map[int32]*userCmdButtonPlayerState                      // Per-player command-number ring containing buttonstate1 only
+	userCmdButtonStates  map[int32]*userCmdButtonPlayerState                      // Per-player buttonstate1 of the current command, see UserCmdParsingButtonsOnly
+	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see pendUserCmdButtons()
 	hasUserCmdMessages   bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
 	lastUniqueID         uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
 }
@@ -276,6 +277,10 @@ Net-messages are delivered by pointer: M is a message type from package msg, e.g
 See also: On
 */
 func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
+	if _, ok := any((*msg.CSVCMsg_UserCommands)(nil)).(M); ok {
+		p.userCmdsHandled.Store(true)
+	}
+
 	id := p.msgDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
 
 	return func() { p.msgDispatcher.UnregisterHandler(id) }
@@ -491,6 +496,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleQueuedParserWarn)
 	registerInternal(&p, p.gameState.handleIngameTickNumber)
 	registerInternal(&p, p.handleUserCommands)
+	registerInternal(&p, p.handleQueuedUserCmds)
 	registerInternal(&p, p.handleFullPacketUserCommands)
 
 	if cfg.MsgQueueBufferSize >= 0 {
