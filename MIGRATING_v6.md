@@ -55,6 +55,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
+- `pl.FlashbangCount()` `uint64` → `int`.
 - `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`, `Player(Name(…), Team(…), Health(…), SteamID64(…))`), otherwise parse a demo.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `Equipment.AmmoType()` → removed (always 0 with CS2 demos).

@@ -296,7 +296,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, []*Equipment{ak47}, pl.Weapons())
 			assert.Same(t, ak47, pl.ActiveWeapon())
-			assert.Equal(t, uint64(2), pl.FlashbangCount())
+			assert.Equal(t, 2, pl.FlashbangCount())
 			assert.Equal(t, 4500*time.Millisecond, pl.FlashDuration())
 			assert.True(t, pl.IsDefusing())
 			assert.True(t, pl.IsPlanting())

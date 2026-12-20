@@ -386,7 +386,7 @@ func (p *Player) Weapons() []*Equipment {
 }
 
 // FlashbangCount returns the amount of flashbangs the player currently has in his inventory.
-func (p *Player) FlashbangCount() uint64 {
+func (p *Player) FlashbangCount() int {
 	pawn := p.actingPawn()
 	if pawn == nil {
 		return 0
@@ -397,7 +397,7 @@ func (p *Player) FlashbangCount() uint64 {
 		return 0
 	}
 
-	return flashCountProp.Uint64()
+	return int(flashCountProp.Uint64()) //#nosec G115
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
