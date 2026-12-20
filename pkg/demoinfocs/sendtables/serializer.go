@@ -112,10 +112,8 @@ func (s *serializer) rebuildFieldIndexes() {
 // send_node — e.g. CCSPlayerPawn declares m_vecX/m_vecY/m_vecZ twice, once
 // under m_vecVelocity and once under m_vecViewOffset, so name-based lookups
 // would otherwise resolve to whichever was registered last and shadow the
-// other. Affected fields are renamed to sendNode+"."+varName; that is the
-// canonical name used for generated names, while the bare varName remains
-// available as a deprecated lookup alias resolving to the same declaration
-// it resolved to before the rename.
+// other. Affected fields are renamed to sendNode+"."+varName, the only name
+// they can be looked up by; the bare varName doesn't resolve to them any more.
 //
 // Field objects are shared between serializers (a class serializer re-lists
 // its parents' fields), so renames are applied globally after a full detection

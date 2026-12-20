@@ -110,6 +110,9 @@ var (
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
 	ArrayLen func(entity any, prop string) (n int, found bool)
 
+	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
+	HasProperty func(class any, prop string) bool
+
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())
 
