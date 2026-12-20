@@ -402,7 +402,7 @@ func (p *Player) FlashbangCount() int {
 		return 0
 	}
 
-	return int(flashCountProp.Uint64()) //#nosec G115
+	return int(flashCountProp.Uint64())
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
