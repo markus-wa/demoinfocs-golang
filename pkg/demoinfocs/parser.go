@@ -251,7 +251,7 @@ On panics if E is a pointer type, since such a handler would never be called.
 
 Example:
 
-	p.On(func(e events.WeaponFired) {
+	p.On(func(e events.WeaponFire) {
 		fmt.Printf("%s fired their %s\n", e.Shooter.Name(), e.Weapon)
 	})
 

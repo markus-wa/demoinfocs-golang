@@ -122,5 +122,5 @@ func (v PropertyValue) Bool() bool {
 // PropertyUpdateHandler is the interface for handlers that are interested in property changes.
 type PropertyUpdateHandler func(PropertyValue)
 
-// EntityCreatedHandler is the interface for handlers that are interested in EntityCreatedEvents.
+// EntityCreatedHandler is the type of handlers for created entities, see ServerClass.OnEntityCreated().
 type EntityCreatedHandler func(*Entity)

@@ -276,7 +276,7 @@ func (p *Player) IsAlive() bool {
 }
 
 // IsBlinded returns true if the player is currently flashed.
-// It takes into account when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into account when the player was flashed, Parser.TickRate() and GameState.IngameTick().
 func (p *Player) IsBlinded() bool {
 	return p.FlashDurationRemaining() > 0
 }
@@ -308,7 +308,7 @@ func (p *Player) networkedFlashDuration() time.Duration {
 }
 
 // FlashDurationRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
-// It takes into consideration the flash's full duration, when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into consideration the flash's full duration, when the player was flashed, Parser.TickRate() and GameState.IngameTick().
 func (p *Player) FlashDurationRemaining() time.Duration {
 	// In case the demo header is broken
 	tickRate := p.demoInfoProvider.TickRate()
@@ -586,7 +586,7 @@ func (p *Player) EquipmentValueCurrent() int {
 
 // EquipmentValueRoundStart returns the value of equipment in the player's inventory at the time of the round start.
 // This is before the player has bought any new items in the freeze time.
-// See also Player.EquipmentValueFreezetimeEnd().
+// See also Player.EquipmentValueFreezeTimeEnd().
 func (p *Player) EquipmentValueRoundStart() int {
 	return int(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
 }

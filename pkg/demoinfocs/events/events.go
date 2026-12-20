@@ -297,7 +297,7 @@ type GrenadeProjectileBounce struct {
 }
 
 // GrenadeProjectileThrow signals that a nade has just been thrown.
-// This is different from the WeaponFired because it's sent out when the projectile entity is created.
+// This is different from WeaponFire because it's sent out when the projectile entity is created.
 type GrenadeProjectileThrow struct {
 	Projectile *cs.GrenadeProjectile
 }
@@ -665,7 +665,7 @@ type ItemDrop struct {
 type DataTablesParsed struct{}
 
 // StringTableCreated signals that a string table was created via net message.
-// Can be useful for figuring out when player-info is available via Parser.GameState().[Playing]Participants().
+// Can be useful for figuring out when player-info is available via Parser.GameState().Participants().
 // E.g. after the table 'userinfo' has been created the player-data should be available after the next FrameDone.
 // The reason it's not immediately available is because we need to do some post-processing to prep that data after a tick has finished.
 type StringTableCreated struct {
@@ -768,7 +768,7 @@ type InfernoFireOut struct {
 // Note: this fires when the CInferno entity is destroyed - roughly the entity's lifetime (~20s) or
 // round end - NOT when the fire actually goes out. For the true flame-out / smoke-extinguish moment
 // use InfernoFireOut instead.
-// This is different from the FireGrenadeExpire event because it's sent out when the inferno entity is destroyed instead of on the game-event.
+// This is different from the FireGrenadeExpired event because it's sent out when the inferno entity is destroyed instead of on the game-event.
 //
 // Infernos left over at round_officially_ended expire in ascending entity-ID order, after the leftover projectiles,
 // which isn't the order they were started in (entity IDs are reused).
@@ -799,7 +799,7 @@ type GamePhaseChanged struct {
 }
 
 // TeamSideSwitch signals that teams are switching sides, i.e. swapping between T and CT.
-// TeamSideSwitch is usually dispatched in the beginning of a round, just after OnRoundStart.
+// TeamSideSwitch is usually dispatched in the beginning of a round, just after RoundStart.
 type TeamSideSwitch struct {
 }
 
@@ -851,7 +851,7 @@ type UserCmd struct {
 }
 
 // ConVarsUpdated signals that ConVars/CVars have been updated.
-// See GameState.ConVars().
+// See GameRules.ConVars().
 type ConVarsUpdated struct {
 	UpdatedConVars map[string]string
 }
