@@ -45,7 +45,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
 - `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()` (v6.0.0-rc.3: `pl.FlashDuration()`), `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
+- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
 - `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
 - `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
 - `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState` (`uint64`) → `pl.ButtonsPressedState()`, `PlayerButtonsStateUpdate.ButtonsState` (`cs.ButtonBitMask`); `uint64(mask)` for the number.
@@ -129,7 +129,6 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
-- (v6.0.0-rc.3: `pl.FlashDuration()` in conversions and comparisons that still compile, e.g. `float64(pl.FlashDuration())` or `pl.FlashDuration() > 0`: seconds, still set after the flash ended) → nanoseconds, 0 when not blinded.
 - `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → exact.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
