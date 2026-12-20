@@ -85,7 +85,7 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		}
 
 		if newParent && run.count != 0 {
-			fp.path[fp.last] = last + int(run.last[0])
+			fp.path[fp.last] = int32(last + int(run.last[0]))
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
 			u.paths = append(u.paths, fp)
 			newParent = false
@@ -122,15 +122,15 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		default:
 			r.skip(pos - r.pos)
 
-			fp.path[fp.last] = last
+			fp.path[fp.last] = int32(last)
 			fp.apply(int(op), r)
-			last = fp.path[fp.last]
+			last = int(fp.path[fp.last])
 			pos = r.pos
 			newParent = true
 		}
 
 		if newParent {
-			fp.path[fp.last] = last
+			fp.path[fp.last] = int32(last)
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
 			u.paths = append(u.paths, fp)
 			newParent = false
@@ -144,7 +144,7 @@ func (u *fieldUpdates) readPaths(r *reader) {
 
 // failFieldIndex panics for the last component z of fp, which is out of range, see readPaths().
 func failFieldIndex(fp *fieldPath, z int) {
-	fp.path[fp.last] = z
+	fp.path[fp.last] = int32(z)
 	validateFieldIndex(z, fp)
 }
 
@@ -228,7 +228,7 @@ func (u *fieldUpdates) dropUnread(first int) {
 }
 
 // unreadPath returns the path of the first field whose value wasn't decoded, for messages.
-func (u *fieldUpdates) unreadPath() []int {
+func (u *fieldUpdates) unreadPath() []int32 {
 	var parent uint64
 
 	for _, up := range u.updates {
@@ -237,7 +237,7 @@ func (u *fieldUpdates) unreadPath() []int {
 		}
 
 		if up.kind == kindUnread {
-			fp := u.paths[parent].sibling(int(up.index))
+			fp := u.paths[parent].sibling(int32(up.index))
 
 			return fp.components()
 		}

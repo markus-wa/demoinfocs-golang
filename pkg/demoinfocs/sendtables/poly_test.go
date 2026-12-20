@@ -269,7 +269,7 @@ func TestPolyHandlerOrderRegistrationStable(t *testing.T) {
 	})
 
 	// Both handlers resolve to the same field path.
-	assert.Len(t, e.handlersOf(polySubPath()).at(polySubPath().path[1]).handlers, 2)
+	assert.Len(t, e.handlersOf(polySubPath()).at(int(polySubPath().path[1])).handlers, 2)
 
 	// Registration order is preserved before any rebuild has run.
 	e.state.set(polySubPath(), int32(1))

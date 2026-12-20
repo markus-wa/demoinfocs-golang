@@ -34,7 +34,7 @@ func (s *serializer) fieldIndexes() map[string]int {
 	return s.indexes
 }
 
-func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []string {
+func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int32, ps []*serializer) []string {
 	return s.fields[fp.path[pos]].getNameForFieldPath(fp, pos+1, ps)
 }
 
@@ -42,7 +42,7 @@ func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int, ps []*serialize
 func (s *serializer) levelOf(fp *fieldPath, ps []*serializer) fieldLevel {
 	level := fieldLevel{fields: s.fields}
 	for _, z := range fp.path[:fp.last] {
-		level = level.field(z).below(fp, ps)
+		level = level.field(int(z)).below(fp, ps)
 	}
 
 	return level
@@ -52,7 +52,7 @@ func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*seria
 	indexes := s.fieldIndexes()
 
 	if i, ok := indexes[name]; ok {
-		fp.path[fp.last] = i
+		fp.path[fp.last] = int32(i)
 		return true
 	}
 
@@ -63,7 +63,7 @@ func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*seria
 		nameBeforeDot := name[:dotIndex]
 		if i, ok := indexes[nameBeforeDot]; ok {
 			last := fp.last
-			fp.path[fp.last] = i
+			fp.path[fp.last] = int32(i)
 			fp.last++
 
 			if s.fields[i].getFieldPathForName(fp, name[dotIndex+1:], ps) {
@@ -88,7 +88,7 @@ func (s *serializer) getFieldPaths(fp *fieldPath, state *fieldState, ps []*seria
 	results := make([]fieldPath, 0, 4)
 
 	for i, f := range s.fields {
-		fp.path[fp.last] = i
+		fp.path[fp.last] = int32(i)
 		results = append(results, f.getFieldPaths(fp, state, ps)...)
 	}
 
