@@ -90,6 +90,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `HostageHurt.Player` → `HostageHurt.Attacker`.
 - `BulletDamage.IsNoScope` / `IsAttackerInAir` → `BulletDamage.NoScope` / `AttackerInAir`.
 - `BulletDamage.DamageDirX` / `DamageDirY` / `DamageDirZ` (`float32`) → `BulletDamage.DamageDir` (`r3.Vector`).
+- `Property.OnUpdate`, `ServerClass.OnEntityCreated`, `Entity.OnCreateFinished`, `OnDestroy`, `OnEnterPVS`, `OnLeavePVS`, `OnPositionUpdate`, `OnUpdateFinished`: no result → `unregister func()`, like `Parser.On`. Calls compile unchanged; only code that stores the method as a value or declares it in an interface breaks.
 - `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).
 
 ## Results change

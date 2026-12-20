@@ -3,8 +3,6 @@ package sendtables
 import (
 	"fmt"
 	"strings"
-
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
 
 // fpNameTreeCache is kept as fallback for rare deep/large field paths.
@@ -48,12 +46,14 @@ func (c *ServerClass) PropertyEntries() []string {
 
 // OnEntityCreated registers a function to be called when a new entity is created from this server-class.
 // It isn't called again when an entity re-enters the PVS, see Entity.OnEnterPVS.
-func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) {
-	c.onEntityCreated(func(e *Entity) {
-		defer panics.GuardUser()
+//
+// The returned function unregisters the handler, see Property.OnUpdate(). The wrapper that stays registered adds up
+// if you register and unregister repeatedly, since a server-class lives for the whole parse.
+func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) (unregister func()) {
+	guarded, unregister := guardHandler(handler)
+	c.onEntityCreated(guarded)
 
-		handler(e)
-	})
+	return unregister
 }
 
 // onEntityCreated is OnEntityCreated without tagging the handler's panics as user-code panics.
