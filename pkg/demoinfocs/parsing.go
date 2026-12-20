@@ -771,6 +771,7 @@ func (p *Parser) handleFrameParsed() {
 	// and mutates parser-owned cache state, and map order doesn't matter here.
 	if p.gameState.inventoriesChanged {
 		p.gameState.inventoriesChanged = false
+		p.gameState.activeGrenadeMatters = false
 
 		for _, pl := range p.gameState.participantsRaw() {
 			p.gameState.updateLastKnownGrenadeWeapons(pl)

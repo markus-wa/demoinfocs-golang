@@ -51,6 +51,7 @@ type GameState struct {
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                    // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*cs.Player]map[cs.EquipmentType]*cs.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
 	inventoriesChanged           bool                                                // Whether lastKnownGrenadeWeapons may be outdated, see markInventoriesChanged
+	activeGrenadeMatters         bool                                                // Whether a player has several grenades of a type, see markActiveWeaponChanged
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -448,6 +449,8 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 	active := gs.activeWeapon(pl)
 
 	for _, pick := range picks {
+		gs.activeGrenadeMatters = gs.activeGrenadeMatters || pick.several
+
 		wepType := pick.lowest.Type()
 		perType[wepType] = pick.weapon(active, func(wep *cs.Equipment) bool { return wep.Type() == wepType })
 	}
@@ -455,9 +458,18 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 
 // markInventoriesChanged makes the parser update lastKnownGrenadeWeapons at the end of the frame, for all players.
 // It has to be called when anything changes that updateLastKnownGrenadeWeapons() reads: the known players and
-// entities, the players' acting pawns, and the pawns' weapon slots, weapons and active weapon.
+// entities, the players' acting pawns, and the pawns' weapon slots and weapons.
+// For the pawns' active weapon, use markActiveWeaponChanged().
 func (gs *GameState) markInventoriesChanged() {
 	gs.inventoriesChanged = true
+}
+
+// markActiveWeaponChanged is markInventoriesChanged() for a pawn's active weapon. It's by far the most frequent
+// change, but it only decides between several grenades of a type, which players rarely have.
+func (gs *GameState) markActiveWeaponChanged() {
+	if gs.activeGrenadeMatters {
+		gs.markInventoriesChanged()
+	}
 }
 
 // activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.

@@ -769,6 +769,38 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 	}
 }
 
+// The active weapon only decides between several grenades of a type (see weaponPick),
+// so its frequent updates don't refresh the cache as long as no player has several.
+func TestLastKnownGrenadeWeapon_ActiveWeaponMattersWithSeveralOfAType(t *testing.T) {
+	gt := newThrownGrenadeTest(t)
+	gt.p.entityBinder.bindNewPlayerPawn(gt.pawn)
+
+	setActive := func(wep int) {
+		stfake.Update(gt.pawn, stfake.P(constants.ActiveWeaponProp, uint64(wep)))
+	}
+
+	gt.setSlot(3, testFlashA)
+	gt.p.handleFrameParsed()
+
+	setActive(testFlashA)
+	assert.False(t, gt.p.gameState.inventoriesChanged, "one flashbang")
+
+	gt.setSlot(4, testFlashB)
+	setActive(testFlashB)
+	gt.p.handleFrameParsed()
+	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+
+	setActive(testMolotov)
+	assert.True(t, gt.p.gameState.inventoriesChanged, "two flashbangs")
+	gt.p.handleFrameParsed()
+	assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+
+	gt.setSlot(4, constants.InvalidEntityHandleSource2)
+	gt.p.handleFrameParsed()
+	setActive(testFlashA)
+	assert.False(t, gt.p.gameState.inventoriesChanged, "one flashbang again")
+}
+
 // updateLastKnownGrenadeWeapons runs often, for every player, so it mustn't allocate once the player's cache
 // exists - also not with several of a type, where it reads the active weapon.
 //
