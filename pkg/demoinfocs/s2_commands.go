@@ -503,8 +503,8 @@ type fullPacketUserCommands []*msgs2.CMsgServerUserCmd
 // Without a seed, a player's commands can't be decoded until the live stream sends one of them in full,
 // which can take minutes after the start of the demo.
 //
-// In the demos measured so far, a full packet's command is the player's current live command,
-// but that isn't guaranteed, so it never replaces a command the decoder already has.
+// A full packet's command is often the player's current live command, but it can be thousands of commands ahead
+// (seen in a FACEIT demo), so it never replaces a command the decoder already has.
 // No events are dispatched for it, the live stream still dispatches every command.
 // If a live command can't be decoded against the seed, the seed is dropped, see dropSeed().
 func (p *parser) handleFullPacketUserCommands(commands fullPacketUserCommands) {

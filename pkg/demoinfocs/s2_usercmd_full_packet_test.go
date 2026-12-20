@@ -235,6 +235,25 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 	}
 }
 
+// Once a live full command was decoded, the decoder isn't based on the seed anymore:
+// a live command that can't be decoded doesn't drop the live baseline.
+func TestFullPacketUserCmd_LiveFullCommandReplacesSeed(t *testing.T) {
+	for name, mode := range userCmdDecodingModes {
+		t.Run(name, func(t *testing.T) {
+			res := parseUserCmdDemo(t, mode,
+				fullPacketFrame(t, packetData(userCmds(t, fullUserCmd(t, 100, baseline())))),
+				packetFrame(t, userCmds(t, fullUserCmd(t, 101, baseline()))),
+				packetFrame(t, userCmds(t, deltaUserCmd(102, []byte{0xff}))),
+				packetFrame(t, userCmds(t, deltaUserCmd(103, buttonsDelta(8)))),
+			)
+
+			require.Len(t, res.warns, 1)
+			assert.EqualValues(t, events.WarnTypeUserCommandDeltaDecodeFailed, res.warns[0].Type)
+			assert.Equal(t, []uint64{512, 8}, res.buttonUpdates, "103 is decoded against the live command 101")
+		})
+	}
+}
+
 func TestFullPacketUserCmd_Disabled(t *testing.T) {
 	res := parseUserCmdDemo(t, UserCmdParsingDisabled,
 		fullPacketFrame(t, packetData(userCmds(t, fullUserCmd(t, 100, baseline())))),
