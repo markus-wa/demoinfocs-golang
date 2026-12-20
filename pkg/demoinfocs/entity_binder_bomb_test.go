@@ -24,7 +24,7 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 		p.gameState.entities = make(map[int]*st.Entity)
 
 		// Simulate the scenario where pawnEntity lookup returns nil
-		// entityIDFromHandle with a valid handle but no entity in the map
+		// Handle.EntityID with a valid handle but no entity in the map
 		pawnEntityID := 42
 		_ = pawnEntityID // Entity not added to map - simulates missing entity
 

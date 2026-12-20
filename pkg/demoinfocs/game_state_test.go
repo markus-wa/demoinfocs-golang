@@ -204,6 +204,7 @@ func TestGameState_EntityByHandle_Serial(t *testing.T) {
 func TestNetworkedHandleFromGameEvent(t *testing.T) {
 	assert.Equal(t, st.Handle(5<<14|7), networkedHandleFromGameEvent(5<<15|7))
 	assert.Equal(t, st.Handle(0xFFFFFF), networkedHandleFromGameEvent(0xFFFFFFFF), "invalid")
+	assert.Equal(t, st.Handle(511<<14|0x3FFF), networkedHandleFromGameEvent(0xFFFFFF), "the networked layout's invalid handle isn't special")
 }
 
 func TestParticipants_FindByHandle_InvalidEntityHandle(t *testing.T) {

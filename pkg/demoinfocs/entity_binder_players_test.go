@@ -129,15 +129,18 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	assert.Equal(t, cs.EqUSP, newWeapon.Type())
 }
 
-// A slot with the invalid handle references no weapon, its placeholder in GameState.Weapons() keeps the key 16383.
+// A slot whose handle has the invalid handle's index references no weapon, its placeholder in GameState.Weapons()
+// has the key 16383.
 func TestBindPlayerWeapons_InvalidHandle(t *testing.T) {
-	p := newParser()
-	pl, setSlot0 := bindFakePawnWeapons(p)
+	for _, handle := range []uint64{constants.InvalidEntityHandleSource2, 5<<14 | 16383, 0xFFFFFFFF} {
+		p := newParser()
+		pl, setSlot0 := bindFakePawnWeapons(p)
 
-	setSlot0(constants.InvalidEntityHandleSource2)
+		setSlot0(handle)
 
-	assert.Empty(t, pl.Weapons())
-	assert.Equal(t, []int{16383}, slices.Collect(maps.Keys(p.gameState.Weapons())))
+		assert.Empty(t, pl.Weapons(), "%#x", handle)
+		assert.Equal(t, []int{16383}, slices.Collect(maps.Keys(p.gameState.Weapons())), "%#x", handle)
+	}
 }
 
 func TestEntityBinder_BindPlayers(t *testing.T) {

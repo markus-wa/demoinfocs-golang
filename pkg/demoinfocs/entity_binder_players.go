@@ -507,9 +507,6 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	}
 }
 
-// emptySlotWeaponID is the key in GameState.Weapons() of the placeholder for slots with the invalid handle.
-const emptySlotWeaponID = 1<<constants.MaxEdictBitsSource2 - 1
-
 // bindPlayerWeapons keeps gs.weapons current for the pawn's weapon slots (m_hMyWeapons), which Player.Weapons() and
 // the parser's weapon lookups (GameState.playerWeapons()) read, and sets the weapons' owner to currentPlayer().
 func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *cs.Player) {
@@ -518,7 +515,7 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 
 		entityID := handle.EntityID()
 		if entityID < 0 {
-			entityID = emptySlotWeaponID
+			entityID = constants.InvalidEntityIndexSource2
 		}
 
 		wep := b.gameState.weapons[entityID]

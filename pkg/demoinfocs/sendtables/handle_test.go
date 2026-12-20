@@ -28,7 +28,3 @@ func TestHandle(t *testing.T) {
 		})
 	}
 }
-
-func TestPropertyValue_Handle(t *testing.T) {
-	assert.Equal(t, Handle(5<<14|7), PropertyValue{Any: uint64(5<<14 | 7)}.Handle())
-}

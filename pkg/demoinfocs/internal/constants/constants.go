@@ -12,6 +12,9 @@ const (
 	InvalidEntityHandleSource2   = (1 << EntityHandleBitsSource2) - 1
 )
 
+// InvalidEntityIndexSource2 is the entity index in InvalidEntityHandleSource2.
+const InvalidEntityIndexSource2 = (1 << MaxEdictBitsSource2) - 1
+
 // NetworkProtocolAnimGraph2 is the network protocol version (demo header patch version) of the CS2
 // "AnimGraph 2" update (28/07/2025). Demos recorded since then network the player pawn velocity
 // (m_vecVelocity.m_vec* properties); older demos declare these properties, but don't populate them on GOTV

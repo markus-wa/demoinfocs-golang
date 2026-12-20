@@ -299,7 +299,7 @@ const entityHandleSerialMask = 1<<constants.EntityHandleSerialNumberBits - 1
 func networkedHandleFromGameEvent(handle uint64) st.Handle {
 	const indexBits = 15
 
-	index := uint64(st.Handle(handle).EntityID()) // the lower bits in both layouts
+	index := handle % (1 << constants.MaxEdictBitsSource2)
 	serial := handle >> indexBits & entityHandleSerialMask
 
 	return st.Handle(serial<<constants.MaxEdictBitsSource2 | index)

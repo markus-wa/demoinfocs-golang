@@ -189,7 +189,7 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
-	// FindPlayerByControllerHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
+	// FindPlayerByControllerHandle. Handle.EntityID(2) == 2, entityIDFromHandle(1) == 1.
 	csPlayer(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
 	csPlayer(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 

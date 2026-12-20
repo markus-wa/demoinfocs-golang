@@ -136,7 +136,7 @@ func (geh gameEventHandler) playerByUserIDOrPawn(data map[string]*msg.CMsgSource
 	}
 
 	if player == nil && data["userid_pawn"] != nil {
-		player = geh.gameState().Participants().FindByPawnHandle(networkedHandleFromGameEvent(uint64(data["userid_pawn"].GetValLong())))
+		player = geh.gameState().Participants().FindByPawnHandle(st.Handle(data["userid_pawn"].GetValLong()))
 	}
 
 	return player
@@ -475,7 +475,7 @@ func (geh gameEventHandler) playerDeath(data map[string]*msg.CMsgSource1LegacyGa
 	wepType = geh.attackerWeaponType(wepType, victimUserID)
 	if killer == nil && data["attacker_pawn"] != nil {
 		// CS2 only, fallback to pawn handle if the killer was not found by its user ID
-		killer = geh.parser.gameState.Participants().FindByPawnHandle(networkedHandleFromGameEvent(uint64(data["attacker_pawn"].GetValLong())))
+		killer = geh.parser.gameState.Participants().FindByPawnHandle(st.Handle(data["attacker_pawn"].GetValLong()))
 	}
 
 	geh.dispatch(events.Kill{
@@ -524,7 +524,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	if attacker == nil && data["attacker_pawn"] != nil {
 		// CS2 only, fallback to the pawn handle if the attacker was not found by its user ID.
 		// Mirrors player_death, so hurts and kills resolve the same attacker (see #156, #172).
-		attacker = geh.parser.gameState.Participants().FindByPawnHandle(networkedHandleFromGameEvent(uint64(data["attacker_pawn"].GetValLong())))
+		attacker = geh.parser.gameState.Participants().FindByPawnHandle(st.Handle(data["attacker_pawn"].GetValLong()))
 	}
 
 	rawWeapon := data["weapon"].GetValString()
