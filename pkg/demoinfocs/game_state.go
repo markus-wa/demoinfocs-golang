@@ -98,7 +98,7 @@ type infernoFireState struct {
 // Exactly one of projectile / infernoEntityID is set.
 type pendingInfernoLink struct {
 	frame           int
-	ownerHandle     uint64
+	ownerHandle     st.Handle
 	projectile      *cs.GrenadeProjectile
 	infernoEntityID int
 }
@@ -293,36 +293,24 @@ func isNewerSerial(a, b int) bool {
 
 const entityHandleSerialMask = 1<<constants.EntityHandleSerialNumberBits - 1
 
-// handleSerial returns the serial number in an entity handle, the entity's serial truncated to
-// constants.EntityHandleSerialNumberBits bits.
-func handleSerial(handle uint64) int {
-	return int(handle >> constants.MaxEdictBitsSource2)
-}
-
 // networkedHandleFromGameEvent converts an entity handle from a game event (e.g. userid_pawn) to the networked
 // layout EntityByHandle takes. Game events carry the full handle: a 15-bit index field (networked entities
 // only use its lower constants.MaxEdictBitsSource2 bits), then the serial number.
-func networkedHandleFromGameEvent(handle uint64) uint64 {
+func networkedHandleFromGameEvent(handle uint64) st.Handle {
 	const indexBits = 15
 
-	return handle&constants.EntityHandleIndexMaskSource2 |
-		(handle>>indexBits&entityHandleSerialMask)<<constants.MaxEdictBitsSource2
-}
+	index := uint64(st.Handle(handle).EntityID()) // the lower bits in both layouts
+	serial := handle >> indexBits & entityHandleSerialMask
 
-func entityIDFromHandle(handle uint64) int {
-	if handle == constants.InvalidEntityHandleSource2 {
-		return -1
-	}
-
-	return int(handle & constants.EntityHandleIndexMaskSource2)
+	return st.Handle(serial<<constants.MaxEdictBitsSource2 | index)
 }
 
 // EntityByHandle returns the entity corresponding to the given handle.
 // Returns nil if the handle is invalid or its entity doesn't exist anymore
 // (the entity at the handle's index has a different serial number).
-func (gs *GameState) EntityByHandle(handle uint64) *st.Entity {
-	entity := gs.entities[entityIDFromHandle(handle)]
-	if entity == nil || entity.SerialNum()&entityHandleSerialMask != handleSerial(handle) {
+func (gs *GameState) EntityByHandle(handle st.Handle) *st.Entity {
+	entity := gs.entities[handle.EntityID()]
+	if entity == nil || entity.SerialNum()&entityHandleSerialMask != handle.SerialNum() {
 		return nil
 	}
 
@@ -723,8 +711,8 @@ func (ptcp Participants) TeamMembers(team cs.Team) []*cs.Player {
 // This works only for Source 2 demos.
 //
 // Returns nil if not found.
-func (ptcp Participants) FindByPawnHandle(handle uint64) *cs.Player {
-	entityID := entityIDFromHandle(handle)
+func (ptcp Participants) FindByPawnHandle(handle st.Handle) *cs.Player {
+	entityID := handle.EntityID()
 
 	for _, player := range ptcp.All() {
 		pawnEntity := player.PlayerPawnEntity()
@@ -745,8 +733,8 @@ func (ptcp Participants) FindByPawnHandle(handle uint64) *cs.Player {
 // The entity-handle is often used in entity-properties when referencing other entities such as a weapon's owner.
 //
 // Returns nil if not found or if handle == invalidEntityHandle (used when referencing no entity).
-func (ptcp Participants) FindByControllerHandle(handle uint64) *cs.Player {
-	return ptcp.playersByEntityID[entityIDFromHandle(handle)]
+func (ptcp Participants) FindByControllerHandle(handle st.Handle) *cs.Player {
+	return ptcp.playersByEntityID[handle.EntityID()]
 }
 
 func (ptcp Participants) initializeSliceFromByUserID() ([]*cs.Player, map[int]*cs.Player) {

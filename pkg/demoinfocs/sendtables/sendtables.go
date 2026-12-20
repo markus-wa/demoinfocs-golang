@@ -8,7 +8,27 @@ import (
 	"fmt"
 
 	"github.com/golang/geo/r3"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 )
+
+// Handle is a networked entity handle, as entity properties store it to reference another entity (e.g. m_hOwnerEntity):
+// a 14-bit entity index, then the entity's serial number. See demoinfocs.GameState.EntityByHandle.
+type Handle uint64
+
+// EntityID returns the ID of the entity the handle refers to (see Entity.ID()), -1 for the handle that refers to none.
+func (h Handle) EntityID() int {
+	if h == constants.InvalidEntityHandleSource2 {
+		return -1
+	}
+
+	return int(h & constants.EntityHandleIndexMaskSource2)
+}
+
+// SerialNum returns the serial number in the handle, the lower 10 bits of Entity.SerialNum().
+func (h Handle) SerialNum() int {
+	return int(h >> constants.MaxEdictBitsSource2)
+}
 
 // PropertyValue stores parsed & decoded send-table values.
 // For instance player health, location etc.
@@ -60,8 +80,9 @@ func (v PropertyValue) Uint32() uint32 {
 	return v.Any.(uint32)
 }
 
-func (v PropertyValue) Handle() uint64 {
-	return v.Uint64()
+// Handle returns the value as an entity handle, for properties that reference an entity.
+func (v PropertyValue) Handle() Handle {
+	return Handle(v.Uint64())
 }
 
 func (v PropertyValue) Float() float32 {

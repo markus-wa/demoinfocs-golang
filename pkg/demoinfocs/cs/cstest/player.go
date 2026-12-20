@@ -104,8 +104,8 @@ type demoInfo struct {
 	teamState        *cs.TeamState
 }
 
-func (d *demoInfo) FindEntityByHandle(handle uint64) *st.Entity {
-	return d.FindEntityByID(int(handle))
+func (d *demoInfo) FindEntityByHandle(handle st.Handle) *st.Entity {
+	return d.FindEntityByID(int(handle)) // not EntityID(): the IDs of lastEntityID can exceed its 14 bits
 }
 
 func (d *demoInfo) FindEntityByID(id int) *st.Entity {
@@ -130,15 +130,15 @@ func (d *demoInfo) TeamState(team cs.Team) *cs.TeamState {
 	}
 }
 
-func (*demoInfo) IngameTick() int                                { return 0 }
-func (*demoInfo) TickRate() float64                              { return 0 }
-func (*demoInfo) FindPlayerByControllerHandle(uint64) *cs.Player { return nil }
-func (*demoInfo) FindPlayerByPawnHandle(uint64) *cs.Player       { return nil }
-func (*demoInfo) FindWeaponByEntityID(int) *cs.Equipment         { return nil }
-func (*demoInfo) NetworkProtocol() int                           { return 0 }
-func (*demoInfo) RecordingPlayerSlot() int                       { return -1 }
-func (*demoInfo) EagerVelocityTracking() bool                    { return false }
-func (*demoInfo) SnapshotTick() int                              { return -1 }
-func (*demoInfo) ProcessingSnapshot() bool                       { return false }
-func (*demoInfo) TrackFramePosition(func() (keep bool), bool)    {}
-func (*demoInfo) PropertyMissing(*st.Entity, string)             {}
+func (*demoInfo) IngameTick() int                                   { return 0 }
+func (*demoInfo) TickRate() float64                                 { return 0 }
+func (*demoInfo) FindPlayerByControllerHandle(st.Handle) *cs.Player { return nil }
+func (*demoInfo) FindPlayerByPawnHandle(st.Handle) *cs.Player       { return nil }
+func (*demoInfo) FindWeaponByEntityID(int) *cs.Equipment            { return nil }
+func (*demoInfo) NetworkProtocol() int                              { return 0 }
+func (*demoInfo) RecordingPlayerSlot() int                          { return -1 }
+func (*demoInfo) EagerVelocityTracking() bool                       { return false }
+func (*demoInfo) SnapshotTick() int                                 { return -1 }
+func (*demoInfo) ProcessingSnapshot() bool                          { return false }
+func (*demoInfo) TrackFramePosition(func() (keep bool), bool)       {}
+func (*demoInfo) PropertyMissing(*st.Entity, string)                {}

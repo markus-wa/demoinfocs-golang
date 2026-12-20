@@ -414,7 +414,7 @@ func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 
 //nolint:funlen
 func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
-	var prevControllerHandle uint64
+	var prevControllerHandle st.Handle
 
 	getPlayerFromPawnEntity := func(pawnEntity *st.Entity) *cs.Player {
 		controllerProp, hasProp := pawnEntity.PropertyValue("m_hController")
@@ -433,7 +433,7 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 		prevControllerHandle = controllerHandle
 
-		controllerEntityID := int(controllerHandle & constants.EntityHandleIndexMaskSource2)
+		controllerEntityID := controllerHandle.EntityID()
 		controllerEntity := b.gameState.playerControllerEntities[controllerEntityID]
 
 		pl := b.getOrCreatePlayerFromControllerEntity(controllerEntity)
@@ -507,19 +507,27 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	}
 }
 
+// emptySlotWeaponID is the key in GameState.Weapons() of the placeholder for slots with the invalid handle.
+const emptySlotWeaponID = 1<<constants.MaxEdictBitsSource2 - 1
+
 // bindPlayerWeapons keeps gs.weapons current for the pawn's weapon slots (m_hMyWeapons), which Player.Weapons() and
 // the parser's weapon lookups (GameState.playerWeapons()) read, and sets the weapons' owner to currentPlayer().
 func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer func() *cs.Player) {
 	getWep := func(wepSlotPropertyValue st.PropertyValue) *cs.Equipment {
-		handle := wepSlotPropertyValue.Uint64()
-		entityID := int(handle & constants.EntityHandleIndexMaskSource2)
+		handle := wepSlotPropertyValue.Handle()
+
+		entityID := handle.EntityID()
+		if entityID < 0 {
+			entityID = emptySlotWeaponID
+		}
+
 		wep := b.gameState.weapons[entityID]
 
 		// If the index is re-used for a new weapon (see sendtables.Entity.Replaced()), the map may still hold the
 		// previous weapon when the pawn gets the new one before the new weapon entity is created in the same packet.
 		// The other way around (new weapon created first) the pawn may still reference the previous serial in
 		// slots that haven't been updated yet, so only a newer serial makes the entry stale.
-		isStale := wep != nil && wep.Entity() != nil && isNewerSerial(handleSerial(handle), wep.Entity().SerialNum())
+		isStale := wep != nil && wep.Entity() != nil && isNewerSerial(handle.SerialNum(), wep.Entity().SerialNum())
 
 		if wep == nil || isStale {
 			// sometimes a weapon is assigned to a player before the weapon entity is created

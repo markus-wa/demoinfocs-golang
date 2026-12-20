@@ -257,7 +257,7 @@ func (b *entityBinder) thrownGrenadeWeapon(thrower *cs.Player, pawnID int, wepTy
 func throwerPawnID(entity *st.Entity) int {
 	for _, prop := range [2]string{"m_hOwnerEntity", "m_hThrower"} {
 		if val, ok := entity.PropertyValue(prop); ok && val.Any != nil {
-			if id := entityIDFromHandle(val.Handle()); id >= 0 {
+			if id := val.Handle().EntityID(); id >= 0 {
 				return id
 			}
 		}
@@ -497,7 +497,7 @@ func (b *entityBinder) bindGrenadeThrowPriming(entity *st.Entity, equipment *cs.
 			return -1
 		}
 
-		return entityIDFromHandle(ownerVal.Handle())
+		return ownerVal.Handle().EntityID()
 	}
 
 	// the pawn the weapon was primed for, -1 if none

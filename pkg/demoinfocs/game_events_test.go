@@ -15,6 +15,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 // See #90
@@ -405,7 +406,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		p.gameState.infernos[infernoID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 100)
 		p.gameState.pendingInfernoLinks = []pendingInfernoLink{{
 			frame:           p.CurrentFrame(),
-			ownerHandle:     ownerHandle,
+			ownerHandle:     st.Handle(ownerHandle),
 			infernoEntityID: infernoID,
 		}}
 

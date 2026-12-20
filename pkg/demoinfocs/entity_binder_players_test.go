@@ -1,6 +1,8 @@
 package demoinfocs
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -125,6 +127,17 @@ func TestBindPlayerWeapons_ReplacingEntityCreatedBeforeInventoryUpdate(t *testin
 	assert.Equal(t, []*cs.Equipment{newWeapon}, pl.Weapons())
 	assert.Same(t, newEntity, newWeapon.Entity())
 	assert.Equal(t, cs.EqUSP, newWeapon.Type())
+}
+
+// A slot with the invalid handle references no weapon, its placeholder in GameState.Weapons() keeps the key 16383.
+func TestBindPlayerWeapons_InvalidHandle(t *testing.T) {
+	p := newParser()
+	pl, setSlot0 := bindFakePawnWeapons(p)
+
+	setSlot0(constants.InvalidEntityHandleSource2)
+
+	assert.Empty(t, pl.Weapons())
+	assert.Equal(t, []int{16383}, slices.Collect(maps.Keys(p.gameState.Weapons())))
 }
 
 func TestEntityBinder_BindPlayers(t *testing.T) {

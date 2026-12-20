@@ -61,6 +61,7 @@ One line per breaking change, old → new, in two groups:
 - `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
 - `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
+- Entity handles: `uint64` → `sendtables.Handle` in `PropertyValue.Handle()`, `GameState.EntityByHandle(h)`, `Participants.FindByPawnHandle(h)` and `FindByControllerHandle(h)`. Pass `val.Handle()` instead of `val.Uint64()`, convert a number with `sendtables.Handle(n)`; `h & 0x3fff` → `h.EntityID()` (-1 for the invalid handle), `h >> 14` → `h.SerialNum()`.
 - `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.

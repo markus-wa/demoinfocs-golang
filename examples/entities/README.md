@@ -814,13 +814,13 @@ This example prints the life-cycle of all AWPs during the game - i.e. who picked
 p.On(func(events.DataTablesParsed) {
 	p.ServerClasses().FindByName("CWeaponAWP").OnEntityCreated(func(ent *st.Entity) {
 		ent.Property("m_hOwnerEntity").OnUpdate(func(val st.PropertyValue) {
-			x := p.GameState().Participants().FindByPawnHandle(val.Uint64())
+			x := p.GameState().Participants().FindByPawnHandle(val.Handle())
 			if x != nil {
 				var prev string
-				prevHandle := ent.Property("m_hPrevOwner").Value().Uint64()
+				prevHandle := ent.Property("m_hPrevOwner").Value().Handle()
 				prevPlayer := p.GameState().Participants().FindByPawnHandle(prevHandle)
 				if prevPlayer != nil {
-					if prevHandle != val.Uint64() {
+					if prevHandle != val.Handle() {
 						prev = prevPlayer.Name() + "'s"
 					} else {
 						prev = "his dropped"

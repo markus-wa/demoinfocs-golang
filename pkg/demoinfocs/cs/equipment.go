@@ -394,7 +394,7 @@ func (e *Equipment) Owner() *Player {
 		return owner
 	}
 
-	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle uint64) *Player {
+	return playerByHandleProp(e.state.Entity, "m_hOwnerEntity", func(pawnHandle st.Handle) *Player {
 		// the pawn's controller is the human player while they control a bot
 		pawn := e.demoInfoProvider.FindEntityByHandle(pawnHandle)
 		if controller := playerByHandleProp(pawn, "m_hController", e.demoInfoProvider.FindPlayerByControllerHandle); controller != nil {

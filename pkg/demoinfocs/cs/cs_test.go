@@ -259,8 +259,8 @@ func (p demoInfoProviderMock) NetworkProtocol() int {
 	return p.networkProtocol
 }
 
-func (p demoInfoProviderMock) FindEntityByHandle(handle uint64) *st.Entity {
-	return p.entitiesByHandle[handle]
+func (p demoInfoProviderMock) FindEntityByHandle(handle st.Handle) *st.Entity {
+	return p.entitiesByHandle[uint64(handle)]
 }
 
 // FindEntityByID uses entitiesByHandle as well, handles of the fake entities have serial 0.
@@ -276,12 +276,12 @@ func (p demoInfoProviderMock) IngameTick() int {
 	return p.ingameTick
 }
 
-func (p demoInfoProviderMock) FindPlayerByControllerHandle(handle uint64) *Player {
-	return p.playersByHandle[handle]
+func (p demoInfoProviderMock) FindPlayerByControllerHandle(handle st.Handle) *Player {
+	return p.playersByHandle[uint64(handle)]
 }
 
-func (p demoInfoProviderMock) FindPlayerByPawnHandle(handle uint64) *Player {
-	return p.playersByHandle[handle]
+func (p demoInfoProviderMock) FindPlayerByPawnHandle(handle st.Handle) *Player {
+	return p.playersByHandle[uint64(handle)]
 }
 
 func (p demoInfoProviderMock) FindWeaponByEntityID(id int) *Equipment {
