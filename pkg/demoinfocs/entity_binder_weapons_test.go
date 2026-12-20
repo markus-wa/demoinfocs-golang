@@ -92,6 +92,62 @@ func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	assert.Empty(t, h.gameState.thrownGrenades[pl][cs.EqFlash])
 }
 
+// A weapon is refunded if its owner's money increases in the tick in which it's destroyed.
+func TestEntityBinder_ItemRefund(t *testing.T) {
+	const moneyProp = "m_pInGameMoneyServices.m_iAccount"
+
+	for name, tc := range map[string]struct {
+		money  int32
+		ticks  int // between the change of the money and the destruction
+		refund bool
+	}{
+		"refunded":        {money: 1000, refund: true},
+		"money decreased": {money: 100},
+		"not in the tick": {money: 1000, ticks: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newBinderHarness("CInferno")
+			h.binder.bindWeapons()
+			h.gameState.ingameTick = 4
+
+			p := newParser()
+			p.gameState = h.gameState
+			stfake.Set(newTestPawn(p, 2), stfake.P("m_bInBuyZone", true))
+			pl := newTestPlayer(p, 1, 2, 1)
+			stfake.Set(pl.Entity(), stfake.P(moneyProp, int32(500)))
+
+			weapons := make([]*st.Entity, 2)
+			for i := range weapons {
+				weapons[i] = stfake.NewEntity(testFlashA+i,
+					stfake.P("m_iItemDefinitionIndex", testItemFlash),
+					stfake.P("CBodyComponent.m_hModel", testItemFlash),
+					stfake.P("m_hOwnerEntity", nil),
+					stfake.P("m_bPinPulled", false),
+					stfake.P("m_fThrowTime", float32(0)),
+				)
+				h.binder.bindWeapon(weapons[i])
+				stfake.Update(weapons[i], stfake.P("m_hOwnerEntity", uint64(2)))
+			}
+
+			wep := h.gameState.weapons[testFlashB]
+
+			stfake.Update(pl.Entity(), stfake.P(moneyProp, tc.money))
+			h.gameState.ingameTick += tc.ticks
+			stfake.Destroy(weapons[1])
+
+			if tc.refund {
+				assert.Equal(t, []events.ItemRefund{{Player: pl, Weapon: wep}}, dispatchedOf[events.ItemRefund](h.dispatched))
+			} else {
+				assert.Empty(t, dispatchedOf[events.ItemRefund](h.dispatched))
+			}
+
+			assert.Len(t, h.gameState.refundWatches[pl.Entity()], 1, "the other weapon")
+			stfake.Destroy(pl.Entity())
+			assert.Empty(t, h.gameState.refundWatches)
+		})
+	}
+}
+
 func TestEntityBinder_BindNewInferno(t *testing.T) {
 	h, pl, _ := newWeaponsHarness(t)
 
