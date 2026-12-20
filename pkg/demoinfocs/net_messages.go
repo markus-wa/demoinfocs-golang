@@ -128,7 +128,7 @@ func (p *Parser) handleServerRankUpdate(msg *msg.CCSUsrMsg_ServerRankUpdate) {
 		}
 
 		p.eventDispatcher.Dispatch(events.RankUpdate{
-			SteamID32:  v.GetAccountId(),
+			SteamID32:  steamID32,
 			RankOld:    int(v.GetRankOld()),
 			RankNew:    int(v.GetRankNew()),
 			WinCount:   int(v.GetNumWins()),

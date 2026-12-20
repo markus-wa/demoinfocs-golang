@@ -581,7 +581,7 @@ type ChatMessage struct {
 // RankUpdate signals the new rank. Not sure if this
 // only occurs if the rank changed.
 type RankUpdate struct {
-	SteamID32  int32 // 32-bit variant of the SteamID. See https://developer.valvesoftware.com/wiki/SteamID
+	SteamID32  uint32 // 32-bit variant of the SteamID. See https://developer.valvesoftware.com/wiki/SteamID
 	RankChange float32
 	RankOld    int
 	RankNew    int
@@ -592,7 +592,7 @@ type RankUpdate struct {
 // SteamID64 converts SteamID32 to the 64-bit SteamID variant and returns the result.
 // See https://developer.valvesoftware.com/wiki/SteamID
 func (ru RankUpdate) SteamID64() uint64 {
-	return steamid.To64(uint32(ru.SteamID32))
+	return steamid.To64(ru.SteamID32)
 }
 
 // OtherDeath signals that there has occurred a death of something that is not a player.

@@ -71,6 +71,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.
 - `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
+- `RankUpdate.SteamID32` `int32`, negative for account IDs from 2³¹ → `uint32`, like `Player.SteamID32()`.
 - `SayText.EntIdx` → `SayText.PlayerIndex`.
 - `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
 - `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
