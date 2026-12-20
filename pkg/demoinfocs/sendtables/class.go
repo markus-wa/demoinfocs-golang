@@ -41,8 +41,8 @@ func (c *ServerClass) Name() string {
 	return c.name
 }
 
-// PropertyEntries returns the names of all property-entries on this server-class.
-func (c *ServerClass) PropertyEntries() []string {
+// PropertyNames returns the names of all properties of this server-class.
+func (c *ServerClass) PropertyNames() []string {
 	return c.collectFieldsEntries(c.serializer.fields, "")
 }
 

@@ -33,6 +33,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
+- `ServerClass.PropertyEntries()` → `ServerClass.PropertyNames()`.
 - `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
 - `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.

@@ -585,15 +585,15 @@ func TestPolyStateSlotSemantics(t *testing.T) {
 	assert.True(t, isFS, "expected *fieldState, got %T", val)
 }
 
-// TestPolyPropertyEntries asserts that PropertyEntries enumerates the
+// TestPolyPropertyNames asserts that PropertyNames enumerates the
 // sub-fields of every polymorphic alternative, not just the default serializer,
 // so schema inspection sees all types a polymorphic pointer could activate.
-func TestPolyPropertyEntries(t *testing.T) {
+func TestPolyPropertyNames(t *testing.T) {
 	t.Parallel()
 
 	cls, _, _ := polyTestClass(t)
 
-	assert.Equal(t, []string{"m_iHealth", "CModeA.m_aField", "CModeB.m_bField"}, cls.PropertyEntries())
+	assert.Equal(t, []string{"m_iHealth", "CModeA.m_aField", "CModeB.m_bField"}, cls.PropertyNames())
 }
 
 // On a re-entry, update handlers are passed values read by name (handlerValue, see fireReentry).
