@@ -883,7 +883,7 @@ func TestBombDropped_PlayerFromUserIDPawn(t *testing.T) {
 		"entindex":    {ValLong: proto.Int32(586)},
 	})
 
-	assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: 586}}, got)
+	assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: 586}}, got)
 }
 
 // CS2's bomb_pickup has no userid, only userid_pawn.
@@ -901,7 +901,7 @@ func TestBombPickup_PlayerFromUserIDPawn(t *testing.T) {
 		"userid_pawn": {ValLong: proto.Int32(int32(testBombPawnHandle))},
 	})
 
-	assert.Equal(t, []events.BombPickup{{Player: pl}}, got)
+	assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, got)
 }
 
 // Inferno fire properties without a value hold the default (not burning), e.g. the flag of an
@@ -949,4 +949,57 @@ func TestProcessInfernoFireOut_MissingFireCount(t *testing.T) {
 
 	assert.NotPanics(t, p.processInfernoFireOut)
 	assert.False(t, p.gameState.infernoFireStates[infernoID].wasBurning)
+}
+
+func TestBombEvents_Site(t *testing.T) {
+	const siteIndex = 7
+
+	p := NewParser(rand.Reader)
+	p.disableMimicSource1GameEvents = true
+	p.entityBinder.bombsiteB.index = siteIndex
+
+	var got []events.BombEvent
+	p.On(func(e events.BombEvent) {
+		got = append(got, e)
+	})
+
+	data := map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {ValShort: proto.Int32(siteIndex)},
+	}
+	p.gameEventHandler.bombBeginPlant(data)
+	p.gameEventHandler.bombPlanted(data)
+	p.gameEventHandler.bombDefused(data)
+	p.gameEventHandler.bombExploded(data)
+
+	assert.Equal(t, []events.BombEvent{
+		events.BombPlantBegin{Site: events.BombsiteB},
+		events.BombPlanted{Site: events.BombsiteB},
+		events.BombDefused{Site: events.BombsiteB},
+		events.BombExplode{Site: events.BombsiteB},
+	}, got)
+}
+
+func TestBulletDamage(t *testing.T) {
+	p := NewParser(rand.Reader)
+
+	var got []events.BulletDamage
+	p.On(func(e events.BulletDamage) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"damage_dir_x": {ValFloat: proto.Float32(0.1)},
+		"damage_dir_y": {ValFloat: proto.Float32(-0.5)},
+		"damage_dir_z": {ValFloat: proto.Float32(0.25)},
+		"no_scope":     {ValBool: proto.Bool(true)},
+	})
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"in_air": {ValBool: proto.Bool(true)},
+	})
+
+	assert.Equal(t, []events.BulletDamage{
+		// the nearest float32 to 0.1 is 0.100000001490116119384765625
+		{DamageDir: r3.Vector{X: 0.100000001490116119384765625, Y: -0.5, Z: 0.25}, NoScope: true},
+		{AttackerInAir: true},
+	}, got)
 }

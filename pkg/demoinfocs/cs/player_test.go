@@ -222,7 +222,9 @@ func TestPlayerFlashed_FlashDuration_Over(t *testing.T) {
 }
 
 func TestPlayer_FlashDuration(t *testing.T) {
-	assert.Equal(t, float32(2.3), flashedPlayer(128, 0, 2.3, 0).FlashDuration())
+	// m_flFlashDuration is a float32, the nearest one to 2.3 is 2.2999999523162841796875
+	assert.Equal(t, 2299999952*time.Nanosecond, flashedPlayer(128, 0, 2.3, 0).FlashDuration())
+	assert.Zero(t, flashedPlayer(128, 128*3, 2.3, 0).FlashDuration(), "flash is over")
 	assert.Zero(t, playerAtTick(0).FlashDuration(), "no pawn")
 }
 
@@ -241,7 +243,7 @@ func TestPlayer_FlashDuration_Dead(t *testing.T) {
 		}},
 	}
 
-	assert.Equal(t, float32(2.3), pl.FlashDuration())
+	assert.Equal(t, 2299999952*time.Nanosecond, pl.FlashDuration())
 	assert.True(t, pl.IsBlinded())
 }
 
@@ -295,7 +297,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 			assert.Equal(t, []*Equipment{ak47}, pl.Weapons())
 			assert.Same(t, ak47, pl.ActiveWeapon())
 			assert.Equal(t, uint64(2), pl.FlashbangCount())
-			assert.Equal(t, float32(4.5), pl.FlashDuration())
+			assert.Equal(t, 4500*time.Millisecond, pl.FlashDuration())
 			assert.True(t, pl.IsDefusing())
 			assert.True(t, pl.IsPlanting())
 			assert.True(t, pl.IsReloading())
@@ -303,46 +305,35 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 	}
 }
 
-func TestPlayer_FlashDurationTime_Default(t *testing.T) {
-	pl := playerAtTick(0)
-
-	assert.Equal(t, time.Duration(0), pl.FlashDurationTime())
-}
-
-func TestPlayer_FlashDurationTime(t *testing.T) {
-	pl := flashedPlayer(128, 0, 2.3, 0)
-
-	assert.Equal(t, 2300*time.Millisecond, pl.FlashDurationTime())
-}
-
-func TestPlayer_FlashDurationTimeRemaining_Default(t *testing.T) {
+func TestPlayer_FlashDurationRemaining_Default(t *testing.T) {
 	pl := newPlayer(mockDemoInfoProvider(0, 128))
 
-	assert.Equal(t, time.Duration(0), pl.FlashDurationTimeRemaining())
+	assert.Equal(t, time.Duration(0), pl.FlashDurationRemaining())
 }
 
-func TestPlayer_FlashDurationTimeRemaining(t *testing.T) {
+func TestPlayer_FlashDurationRemaining(t *testing.T) {
 	pl := flashedPlayer(128, 32*5, 3, 128)
 
-	assert.Equal(t, 2750*time.Millisecond, pl.FlashDurationTimeRemaining())
+	assert.Equal(t, 2750*time.Millisecond, pl.FlashDurationRemaining())
 }
 
-func TestPlayer_FlashDurationTimeRemaining_Zero(t *testing.T) {
+func TestPlayer_FlashDurationRemaining_Zero(t *testing.T) {
 	pl := flashedPlayer(128, 128*4, 3, 128)
 
-	assert.Equal(t, time.Duration(0), pl.FlashDurationTimeRemaining())
+	assert.Equal(t, time.Duration(0), pl.FlashDurationRemaining())
 }
 
-func TestPlayer_FlashDurationTimeRemaining_FlashDuration_Over(t *testing.T) {
+func TestPlayer_FlashDurationRemaining_FlashDuration_Over(t *testing.T) {
 	pl := flashedPlayer(128, 128*4, 1, 128)
 
-	assert.Equal(t, time.Duration(0), pl.FlashDurationTimeRemaining())
+	assert.Equal(t, time.Duration(0), pl.FlashDurationRemaining())
 }
 
-func TestPlayer_FlashDurationTimeRemaining_Fallback(t *testing.T) {
+func TestPlayer_FlashDurationRemaining_Fallback(t *testing.T) {
 	pl := flashedPlayer(0, 128, 2.7, 128*3)
 
-	assert.Equal(t, 2700*time.Millisecond, pl.FlashDurationTimeRemaining())
+	// the nearest float32 to 2.7 is 2.7000000476837158203125
+	assert.Equal(t, 2700000047*time.Nanosecond, pl.FlashDurationRemaining())
 }
 
 func TestPlayer_IsSpottedBy_HasSpotted_True(t *testing.T) {

@@ -446,7 +446,7 @@ func (geh gameEventHandler) weaponFire(data map[string]*msg.CMsgSource1LegacyGam
 
 	shooter := geh.playerByUserID32(data["userid"].GetValShort())
 	rawWeapon := data["weapon"].GetValString()
-	wepType := cs.MapEquipment(rawWeapon)
+	wepType := cs.EquipmentTypeByName(rawWeapon)
 
 	geh.dispatch(events.WeaponFire{
 		Shooter: shooter,
@@ -469,7 +469,7 @@ func (geh gameEventHandler) weaponReload(data map[string]*msg.CMsgSource1LegacyG
 func (geh gameEventHandler) playerDeath(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	killer := geh.playerByUserID32(data["attacker"].GetValShort())
 	rawWeapon := data["weapon"].GetValString()
-	wepType := cs.MapEquipment(rawWeapon)
+	wepType := cs.EquipmentTypeByName(rawWeapon)
 	victimUserID := data["userid"].GetValShort()
 
 	wepType = geh.attackerWeaponType(wepType, victimUserID)
@@ -486,7 +486,7 @@ func (geh gameEventHandler) playerDeath(data map[string]*msg.CMsgSource1LegacyGa
 		PenetratedObjects: int(data["penetrated"].GetValShort()),
 		Weapon:            geh.getEquipmentInstance(killer, wepType, rawWeapon),
 		AssistedFlash:     data["assistedflash"].GetValBool(),
-		AttackerBlind:     data["attackerblind"].GetValBool(),
+		KillerBlind:       data["attackerblind"].GetValBool(),
 		NoScope:           data["noscope"].GetValBool(),
 		ThroughSmoke:      data["thrusmoke"].GetValBool(),
 		Distance:          data["distance"].GetValFloat(),
@@ -528,7 +528,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	}
 
 	rawWeapon := data["weapon"].GetValString()
-	wepType := cs.MapEquipment(rawWeapon)
+	wepType := cs.EquipmentTypeByName(rawWeapon)
 
 	health := int(data["health"].GetValByte())
 	armor := int(data["armor"].GetValByte())
@@ -601,7 +601,7 @@ func (geh gameEventHandler) playerHurt(data map[string]*msg.CMsgSource1LegacyGam
 	}
 
 	geh.dispatch(events.PlayerHurt{
-		Player:            player,
+		Victim:            player,
 		Attacker:          attacker,
 		Health:            health,
 		Armor:             armor,
@@ -739,15 +739,17 @@ func (geh gameEventHandler) HostageRescuedAll(map[string]*msg.CMsgSource1LegacyG
 
 func (geh gameEventHandler) bulletDamage(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	event := events.BulletDamage{
-		Attacker:        geh.playerByUserID32(data["attacker"].GetValShort()),
-		Victim:          geh.playerByUserID32(data["victim"].GetValShort()),
-		Distance:        data["distance"].GetValFloat(),
-		DamageDirX:      data["damage_dir_x"].GetValFloat(),
-		DamageDirY:      data["damage_dir_y"].GetValFloat(),
-		DamageDirZ:      data["damage_dir_z"].GetValFloat(),
+		Attacker: geh.playerByUserID32(data["attacker"].GetValShort()),
+		Victim:   geh.playerByUserID32(data["victim"].GetValShort()),
+		Distance: data["distance"].GetValFloat(),
+		DamageDir: r3.Vector{
+			X: float64(data["damage_dir_x"].GetValFloat()),
+			Y: float64(data["damage_dir_y"].GetValFloat()),
+			Z: float64(data["damage_dir_z"].GetValFloat()),
+		},
 		NumPenetrations: int(data["num_penetrations"].GetValShort()),
-		IsNoScope:       data["no_scope"].GetValBool(),
-		IsAttackerInAir: data["in_air"].GetValBool(),
+		NoScope:         data["no_scope"].GetValBool(),
+		AttackerInAir:   data["in_air"].GetValBool(),
 	}
 
 	geh.dispatch(event)
@@ -832,13 +834,13 @@ func (geh gameEventHandler) bombBeginPlant(data map[string]*msg.CMsgSource1Legac
 		return
 	}
 
-	bombEvent, err := geh.bombEvent(data)
+	base, site, err := geh.bombEvent(data)
 	if err != nil {
 		geh.parser.setError(err)
 		return
 	}
 
-	event := events.BombPlantBegin{BombEventBase: bombEvent}
+	event := events.BombPlantBegin{BombEventBase: base, Site: site}
 	geh.parser.gameState.currentPlanter = event.Player
 	geh.dispatch(event)
 }
@@ -848,13 +850,13 @@ func (geh gameEventHandler) bombPlanted(data map[string]*msg.CMsgSource1LegacyGa
 		return
 	}
 
-	bombEvent, err := geh.bombEvent(data)
+	base, site, err := geh.bombEvent(data)
 	if err != nil {
 		geh.parser.setError(err)
 		return
 	}
 
-	event := events.BombPlanted{BombEventBase: bombEvent}
+	event := events.BombPlanted{BombEventBase: base, Site: site}
 
 	geh.parser.gameState.currentPlanter = nil
 	geh.dispatch(event)
@@ -865,14 +867,14 @@ func (geh gameEventHandler) bombDefused(data map[string]*msg.CMsgSource1LegacyGa
 		return
 	}
 
-	bombEvent, err := geh.bombEvent(data)
+	base, site, err := geh.bombEvent(data)
 	if err != nil {
 		geh.parser.setError(err)
 		return
 	}
 
 	geh.gameState().currentDefuser = nil
-	geh.dispatch(events.BombDefused{BombEventBase: bombEvent})
+	geh.dispatch(events.BombDefused{BombEventBase: base, Site: site})
 }
 
 // recordBombExploded records that the bomb exploded in the current frame, see playerHurt.
@@ -890,14 +892,14 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 		return
 	}
 
-	bombEvent, err := geh.bombEvent(data)
+	base, site, err := geh.bombEvent(data)
 	if err != nil {
 		geh.parser.setError(err)
 		return
 	}
 
 	geh.gameState().currentDefuser = nil
-	geh.dispatch(events.BombExplode{BombEventBase: bombEvent})
+	geh.dispatch(events.BombExplode{BombEventBase: base, Site: site})
 }
 
 // ErrBombsiteIndexNotFound indicates that a game-event occurred that contained an unknown bombsite index.
@@ -905,27 +907,25 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 // See https://github.com/markus-wa/demoinfocs-golang/issues/314
 var ErrBombsiteIndexNotFound = errors.New("bombsite index not found")
 
-func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (events.BombEventBase, error) {
-	bombEvent := events.BombEventBase{Player: geh.playerByUserID32(data["userid"].GetValShort())}
+func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (events.BombEventBase, events.Bombsite, error) {
+	base := events.BombEventBase{Player: geh.playerByUserID32(data["userid"].GetValShort())}
 
 	const gameEventKeyTypeLong = 3
 
-	var site int
+	var index int
 	if data["site"].GetType() == gameEventKeyTypeLong {
-		site = int(data["site"].GetValLong())
+		index = int(data["site"].GetValLong())
 	} else {
-		site = int(data["site"].GetValShort())
+		index = int(data["site"].GetValShort())
 	}
 
-	var found bool
-
-	bombEvent.Site, found = geh.parser.entityBinder.bombsiteByIndex(site)
+	site, found := geh.parser.entityBinder.bombsiteByIndex(index)
 	// when not found, only error if site is not 0, for retake games it may be 0 => unknown
 	if !found && !geh.ignoreBombsiteIndexNotFound {
-		return bombEvent, fmt.Errorf("bombsite with index %d not found: %w", site, ErrBombsiteIndexNotFound)
+		return base, site, fmt.Errorf("bombsite with index %d not found: %w", index, ErrBombsiteIndexNotFound)
 	}
 
-	if bombEvent.Site == events.BombsiteUnknown {
+	if site == events.BombsiteUnknown {
 		// this may occur on de_grind for bombsite B, really makes you think
 		// see https://github.com/markus-wa/demoinfocs-golang/issues/280
 		geh.dispatch(events.ParserWarn{
@@ -934,7 +934,7 @@ func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGame
 		})
 	}
 
-	return bombEvent, nil
+	return base, site, nil
 }
 
 func (geh gameEventHandler) bombBeginDefuse(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
@@ -945,8 +945,8 @@ func (geh gameEventHandler) bombBeginDefuse(data map[string]*msg.CMsgSource1Lega
 	geh.gameState().currentDefuser = geh.playerByUserID32(data["userid"].GetValShort())
 
 	e := events.BombDefuseStart{
-		Player: geh.gameState().currentDefuser,
-		HasKit: data["haskit"].GetValBool(),
+		BombEventBase: events.BombEventBase{Player: geh.gameState().currentDefuser},
+		HasKit:        data["haskit"].GetValBool(),
 	}
 
 	// The bomb_begindefuse game-event carries no site key, so derive it from the planted bomb's
@@ -1006,7 +1006,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 	}
 
 	rawWeapon := data["weapon"].GetValString()
-	wepType := cs.MapEquipment(rawWeapon)
+	wepType := cs.EquipmentTypeByName(rawWeapon)
 	weapon := geh.gameState().getPlayerWeapon(killer, wepType, rawWeapon, geh.parser.nextUniqueID())
 
 	geh.dispatch(events.OtherDeath{
@@ -1073,7 +1073,7 @@ func (geh gameEventHandler) playerByPawnEntityID(entityID int) *cs.Player {
 func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*cs.Player, *cs.Equipment) {
 	player := geh.playerByUserID32(data["userid"].GetValShort())
 
-	wepType := cs.MapEquipment(data["item"].GetValString())
+	wepType := cs.EquipmentTypeByName(data["item"].GetValString())
 	weapon := geh.gameState().getPlayerWeapon(player, wepType, data["item"].GetValString(), geh.parser.nextUniqueID())
 
 	return player, weapon
@@ -1088,8 +1088,8 @@ func (geh gameEventHandler) bombDropped(data map[string]*msg.CMsgSource1LegacyGa
 	entityID := int(data["entindex"].GetValLong())
 
 	geh.dispatch(events.BombDropped{
-		Player:   player,
-		EntityID: entityID,
+		BombEventBase: events.BombEventBase{Player: player},
+		EntityID:      entityID,
 	})
 }
 
@@ -1100,7 +1100,7 @@ func (geh gameEventHandler) bombPickup(data map[string]*msg.CMsgSource1LegacyGam
 
 	// CS2 only - bomb_pickup has no userid, only userid_pawn.
 	geh.dispatch(events.BombPickup{
-		Player: geh.playerByUserIDOrPawn(data),
+		BombEventBase: events.BombEventBase{Player: geh.playerByUserIDOrPawn(data)},
 	})
 }
 

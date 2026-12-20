@@ -29,7 +29,7 @@ func (b *entityBinder) bindBomb() {
 		setCarrier := func(carrier *cs.Player) {
 			if carrier != nil && carrier != pickedUpBy && !b.disableMimicSource1GameEvents {
 				b.eventDispatcher.Dispatch(events.BombPickup{
-					Player: carrier,
+					BombEventBase: events.BombEventBase{Player: carrier},
 				})
 			}
 
@@ -59,8 +59,8 @@ func (b *entityBinder) bindBomb() {
 			// passing the bomb to a player that isn't known yet isn't a drop
 			if dropped && pickedUpBy != nil && !b.disableMimicSource1GameEvents {
 				b.eventDispatcher.Dispatch(events.BombDropped{
-					Player:   pickedUpBy,
-					EntityID: bombEntity.ID(),
+					BombEventBase: events.BombEventBase{Player: pickedUpBy},
+					EntityID:      bombEntity.ID(),
 				})
 			}
 
@@ -107,14 +107,12 @@ func (b *entityBinder) bindBomb() {
 
 				if !b.disableMimicSource1GameEvents {
 					b.eventDispatcher.Dispatch(events.BombPlantBegin{
-						BombEventBase: events.BombEventBase{
-							Player: b.gameState.currentPlanter,
-							Site:   site,
-						},
+						BombEventBase: events.BombEventBase{Player: b.gameState.currentPlanter},
+						Site:          site,
 					})
 				}
 			} else if b.gameState.currentPlanter != nil {
-				b.eventDispatcher.Dispatch(events.BombPlantAborted{Player: b.gameState.currentPlanter})
+				b.eventDispatcher.Dispatch(events.BombPlantAborted{BombEventBase: events.BombEventBase{Player: b.gameState.currentPlanter}})
 			}
 		})
 
@@ -122,7 +120,7 @@ func (b *entityBinder) bindBomb() {
 			// the bomb was re-created (e.g. round restart) while it was being planted
 			if isEntityReplaced(bombEntity) && b.gameState.currentPlanter != nil &&
 				bombEntity.MustPropertyValue("m_bStartedArming").Bool() {
-				b.eventDispatcher.Dispatch(events.BombPlantAborted{Player: b.gameState.currentPlanter})
+				b.eventDispatcher.Dispatch(events.BombPlantAborted{BombEventBase: events.BombEventBase{Player: b.gameState.currentPlanter}})
 			}
 
 			b.gameState.currentPlanter = nil
@@ -186,10 +184,8 @@ func (b *entityBinder) bindBomb() {
 			}
 
 			b.eventDispatcher.Dispatch(events.BombPlanted{
-				BombEventBase: events.BombEventBase{
-					Player: planter,
-					Site:   site,
-				},
+				BombEventBase: events.BombEventBase{Player: planter},
+				Site:          site,
 			})
 		}
 
@@ -207,10 +203,8 @@ func (b *entityBinder) bindBomb() {
 
 			b.bombExploded()
 			b.eventDispatcher.Dispatch(events.BombExplode{
-				BombEventBase: events.BombEventBase{
-					Player: planter,
-					Site:   site,
-				},
+				BombEventBase: events.BombEventBase{Player: planter},
+				Site:          site,
 			})
 		}
 
@@ -268,9 +262,9 @@ func (b *entityBinder) bindBomb() {
 
 				if !b.disableMimicSource1GameEvents {
 					b.eventDispatcher.Dispatch(events.BombDefuseStart{
-						Player: defuser,
-						HasKit: hasKit,
-						Site:   site,
+						BombEventBase: events.BombEventBase{Player: defuser},
+						HasKit:        hasKit,
+						Site:          site,
 					})
 				}
 
@@ -283,7 +277,7 @@ func (b *entityBinder) bindBomb() {
 				isDefused := isDefusedVal.Bool()
 				if !isDefused && b.gameState.currentDefuser != nil {
 					b.eventDispatcher.Dispatch(events.BombDefuseAborted{
-						Player: b.gameState.currentDefuser,
+						BombEventBase: events.BombEventBase{Player: b.gameState.currentDefuser},
 					})
 				}
 			}
@@ -301,10 +295,8 @@ func (b *entityBinder) bindBomb() {
 			if isDefused && !b.disableMimicSource1GameEvents {
 				defuser := b.gameState.Participants().FindByPawnHandle(bombEntity.MustPropertyValue("m_hBombDefuser").Handle())
 				b.eventDispatcher.Dispatch(events.BombDefused{
-					BombEventBase: events.BombEventBase{
-						Player: defuser,
-						Site:   site,
-					},
+					BombEventBase: events.BombEventBase{Player: defuser},
+					Site:          site,
 				})
 			}
 		})

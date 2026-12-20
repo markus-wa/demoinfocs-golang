@@ -501,7 +501,7 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 			b.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       pl,
-				ButtonsState: state,
+				ButtonsState: cs.ButtonBitMask(state),
 			})
 		})
 	}

@@ -6,14 +6,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestMapKnifeType(t *testing.T) {
-	assert.Equal(t, KnifeTypeKarambit, MapKnifeType("knife_karambit"), "'knife_karambit' should map to KnifeTypeKarambit")
-	assert.Equal(t, KnifeTypeBayonet, MapKnifeType("bayonet"), "'bayonet' should map to KnifeTypeBayonet")
-	assert.Equal(t, KnifeTypeBayonet, MapKnifeType("weapon_bayonet"), "'weapon_bayonet' should map to KnifeTypeBayonet")
-	assert.Equal(t, KnifeTypeTalon, MapKnifeType("knife_widowmaker"), "'knife_widowmaker' should map to KnifeTypeTalon")
-	assert.Equal(t, KnifeTypeDefault, MapKnifeType("knife"), "'knife' should map to KnifeTypeDefault")
-	assert.Equal(t, KnifeTypeUnknown, MapKnifeType("knife_unknown_future_knife"), "unknown knife names should map to KnifeTypeUnknown")
-	assert.Equal(t, KnifeTypeUnknown, MapKnifeType("ak47"), "non-knife names should map to KnifeTypeUnknown")
+func TestKnifeTypeByName(t *testing.T) {
+	assert.Equal(t, KnifeTypeKarambit, KnifeTypeByName("knife_karambit"), "'knife_karambit' should map to KnifeTypeKarambit")
+	assert.Equal(t, KnifeTypeBayonet, KnifeTypeByName("bayonet"), "'bayonet' should map to KnifeTypeBayonet")
+	assert.Equal(t, KnifeTypeBayonet, KnifeTypeByName("weapon_bayonet"), "'weapon_bayonet' should map to KnifeTypeBayonet")
+	assert.Equal(t, KnifeTypeTalon, KnifeTypeByName("knife_widowmaker"), "'knife_widowmaker' should map to KnifeTypeTalon")
+	assert.Equal(t, KnifeTypeDefault, KnifeTypeByName("knife"), "'knife' should map to KnifeTypeDefault")
+	assert.Equal(t, KnifeTypeUnknown, KnifeTypeByName("knife_unknown_future_knife"), "unknown knife names should map to KnifeTypeUnknown")
+	assert.Equal(t, KnifeTypeUnknown, KnifeTypeByName("ak47"), "non-knife names should map to KnifeTypeUnknown")
 }
 
 func TestKnifeTypeString(t *testing.T) {

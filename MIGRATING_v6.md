@@ -43,8 +43,10 @@ One line per breaking change, old → new, in two groups:
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
 - `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()` → `pl.FlashDuration()`.
-- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationTimeRemaining()`.
+- `pl.FlashDuration` / `pl.GetFlashDuration()` (v6 pre-releases: `pl.FlashDuration()`), `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
+- `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
+- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
+- `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState`: `uint64` → `cs.ButtonBitMask`; `uint64(mask)` for the number.
 - `pl.IsConnected` → `pl.IsConnected()`.
 - `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
@@ -71,12 +73,19 @@ One line per breaking change, old → new, in two groups:
 - `events.WarnType*` constants: untyped → typed `events.WarnType`; use `int(c)` where an `int` is needed.
 - `cs.EquipmentIndexMapping[i]` → `cs.EquipmentTypeByItemIndex(i)`.
 - `cs.KnifeTypeIndexMapping[i]` → `cs.KnifeTypeByItemIndex(i)`.
-- `cs.KnifeTypes[name]` → `cs.MapKnifeType(name)`.
+- `cs.MapEquipment(name)` → `cs.EquipmentTypeByName(name)`.
+- `cs.KnifeTypes[name]` (v6 pre-releases: `cs.MapKnifeType(name)`) → `cs.KnifeTypeByName(name)`.
 - `cs.KnifeTypeNames[k]` → `k.String()`.
 - Registering equipment or knives by adding to those maps → no longer possible.
 - `events.BomsiteUnknown` → `events.BombsiteUnknown`.
 - Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
-- Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns `GrenadeEventBase`); the old names stay as deprecated aliases until v7.
+- Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns the `BombEventBase` / `GrenadeEventBase`); the old names are removed.
+- `events.BombEventBase` (v5: struct `events.BombEvent`) has no `Site`: `e.BombEvent.Site` → `e.Site`.
+- Struct literals of bomb events, e.g. `events.BombPickup{Player: pl}` → `events.BombPickup{BombEventBase: events.BombEventBase{Player: pl}}` (`e.Player` and `e.Site` are unchanged).
+- `Kill.AttackerBlind` → `Kill.KillerBlind`.
+- `PlayerHurt.Player` → `PlayerHurt.Victim`.
+- `BulletDamage.IsNoScope` / `IsAttackerInAir` → `BulletDamage.NoScope` / `AttackerInAir`.
+- `BulletDamage.DamageDirX` / `DamageDirY` / `DamageDirZ` (`float32`) → `BulletDamage.DamageDir` (`r3.Vector`).
 - `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).
 
 ## Results change
@@ -100,8 +109,9 @@ One line per breaking change, old → new, in two groups:
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
-- `PlayerHurt.Player.Health()` → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
+- `PlayerHurt.Victim.Health()` (v5: `PlayerHurt.Player`) → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
 - `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.
+- Handlers for all bomb events (`events.BombEvent`, v5: `BombEventIf`): not called for `BombDropped` and `BombPickup` → called for them too.
 - `BombPlanted` / `BombExplode` when the planter's pawn arrives after the planted C4: dispatched at C4 creation with a nil `Player` → at the end of the frame, with the planter if it resolves.
 - `Player.Name()` / `SteamID64()`: from userinfo → from `CCSPlayerController` (`m_iszPlayerName` / `m_steamID`); the Steam name is in `PlayerInfo` / `PlayerConnect`.
 - `Player.IsBot()`: userinfo's `IsFakePlayer` → `m_steamID == 0`.
@@ -117,6 +127,7 @@ One line per breaking change, old → new, in two groups:
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
+- `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → exact.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.

@@ -8,7 +8,7 @@ import (
 // KnifeType identifies the concrete knife model of a piece of equipment whose
 // Type is EqKnife. It is KnifeTypeUnknown for all other equipment.
 //
-// See MapKnifeType() and KnifeTypeByItemIndex().
+// See KnifeTypeByName() and KnifeTypeByItemIndex().
 type KnifeType int
 
 // All currently known knife types.
@@ -38,7 +38,7 @@ const (
 )
 
 // knifeTypes maps the names of knives as they appear in game events and
-// MapEquipment (e.g. "knife_karambit") to their KnifeType.
+// EquipmentTypeByName (e.g. "knife_karambit") to their KnifeType.
 var knifeTypes = map[string]KnifeType{
 	"knife":                 KnifeTypeDefault,
 	"knife_t":               KnifeTypeDefault,
@@ -133,10 +133,10 @@ func (k KnifeType) String() string {
 	return fmt.Sprintf("KnifeType(%d)", k)
 }
 
-// MapKnifeType creates a KnifeType from the name of the knife.
+// KnifeTypeByName returns the KnifeType for the name of a knife.
 // The "weapon_" prefix, if present, is ignored, so both "knife_karambit" and
 // "weapon_knife_karambit" map to KnifeTypeKarambit.
 // Returns KnifeTypeUnknown for names that don't map to a known knife type.
-func MapKnifeType(eqName string) KnifeType {
+func KnifeTypeByName(eqName string) KnifeType {
 	return knifeTypes[strings.TrimPrefix(eqName, weaponPrefix)]
 }
