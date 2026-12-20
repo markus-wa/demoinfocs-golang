@@ -13,9 +13,10 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
 - Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`). The new side of the lines below uses `broadcast.`.
-- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
+- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
-- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.NetMessageCreator`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `NetMessageCreator`, `UserCmdParsingMode`, `UserCmdParsing*`.
+- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `UserCmdParsingMode`, `UserCmdParsing*`.
+- `ParserConfig.AdditionalNetMessageCreators`, `NetMessageCreator` (v6 pre-releases: `WithAdditionalNetMessageCreators`, `option.NetMessageCreator`) → removed; they had no effect. Register a handler with `OnNetMessage`, the messages in package `msg` need no creator.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.

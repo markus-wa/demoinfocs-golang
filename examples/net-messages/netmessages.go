@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"os"
 
-	"google.golang.org/protobuf/proto"
-
 	ex "github.com/markus-wa/demoinfocs-golang/v6/examples"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -19,12 +17,7 @@ func main() {
 
 	defer f.Close()
 
-	// Configure parsing of BSPDecal net-message
-	p := demoinfocs.NewParser(f, demoinfocs.WithAdditionalNetMessageCreators(map[int]demoinfocs.NetMessageCreator{
-		int(msg.SVC_Messages_svc_BSPDecal): func() proto.Message {
-			return new(msg.CSVCMsg_BSPDecal)
-		},
-	}))
+	p := demoinfocs.NewParser(f)
 	defer p.Close()
 
 	// Register handler for BSPDecal messages

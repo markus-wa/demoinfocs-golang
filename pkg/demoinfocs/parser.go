@@ -78,10 +78,9 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	additionalNetMessageCreators    map[int]NetMessageCreator // Map of net-message-IDs to NetMessageCreators (for parsing custom net-messages)
-	msgQueue                        chan any                  // Queue of net-messages
-	msgDispatcher                   *dp.Dispatcher            // Net-message dispatcher
-	decryptionKey                   []byte                    // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
+	msgQueue                        chan any       // Queue of net-messages
+	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
+	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	entityBinder                    entityBinder
 	eventDispatcher                 *dp.Dispatcher
@@ -272,7 +271,6 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 OnNetMessage registers a handler for net-messages of type M and returns a function that removes it again.
 
 Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
-Custom net-messages can be added with WithAdditionalNetMessageCreators.
 
 See also: On
 */
@@ -497,8 +495,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	if cfg.MsgQueueBufferSize >= 0 {
 		p.initMsgQueue(cfg.MsgQueueBufferSize)
 	}
-
-	p.additionalNetMessageCreators = cfg.AdditionalNetMessageCreators
 
 	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,

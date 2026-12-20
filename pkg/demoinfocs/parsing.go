@@ -365,7 +365,7 @@ func (p *Parser) ParseNextFrame() (moreFrames bool, err error) {
 	return p.parseFrame()
 }
 
-var demoCommandMsgsCreators = map[msg.EDemoCommands]NetMessageCreator{
+var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 	msg.EDemoCommands_DEM_Stop:            func() proto.Message { return &msg.CDemoStop{} },
 	msg.EDemoCommands_DEM_FileHeader:      func() proto.Message { return &msg.CDemoFileHeader{} },
 	msg.EDemoCommands_DEM_FileInfo:        func() proto.Message { return &msg.CDemoFileInfo{} },

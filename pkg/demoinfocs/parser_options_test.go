@@ -10,10 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
 func TestNewConfig_Defaults(t *testing.T) {
@@ -25,13 +23,8 @@ func TestNewConfig_Defaults(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
-	creators := map[int]NetMessageCreator{
-		4: func() proto.Message { return new(msg.CNETMsg_Tick) },
-	}
-
 	cfg := newConfig([]Option{
 		WithMsgQueueBufferSize(0),
-		WithAdditionalNetMessageCreators(creators),
 		WithIgnoreErrBombsiteIndexNotFound(true),
 		WithNetMessageDecryptionKey([]byte("key")),
 		WithDisableMimicSource1Events(true),
@@ -42,7 +35,6 @@ func TestOptions(t *testing.T) {
 	})
 
 	assert.Equal(t, 0, cfg.MsgQueueBufferSize)
-	assert.Len(t, cfg.AdditionalNetMessageCreators, 1)
 	assert.True(t, cfg.IgnoreErrBombsiteIndexNotFound)
 	assert.Equal(t, []byte("key"), cfg.NetMessageDecryptionKey)
 	assert.True(t, cfg.DisableMimicSource1Events)
