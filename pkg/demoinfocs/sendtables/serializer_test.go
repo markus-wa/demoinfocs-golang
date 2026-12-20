@@ -186,7 +186,6 @@ func TestGetFieldPathForName_Backtracking(t *testing.T) {
 
 	// as if renamed by collision resolution
 	qualified.name = "m_x.m_sub"
-	s.rebuildFieldIndexes()
 
 	// "m_x" hits first and its recursion fails ("m_sub…" is no index segment);
 	// the walk must restore fp.last and succeed via the "m_x.m_sub" prefix.

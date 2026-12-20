@@ -4,16 +4,11 @@ import (
 	"strings"
 )
 
-type fieldIndex struct {
-	index int
-	field *field
-}
-
 type serializer struct {
 	name            string
 	version         int32
 	fields          []*field
-	fieldIndexes    map[string]*fieldIndex
+	indexes         map[string]int // see fieldIndexes()
 	fieldNameChecks map[string]bool
 }
 
@@ -22,9 +17,21 @@ func newSerializer(name string, version int32) *serializer {
 		name:            name,
 		version:         version,
 		fields:          []*field{},
-		fieldIndexes:    make(map[string]*fieldIndex),
 		fieldNameChecks: make(map[string]bool),
 	}
+}
+
+// fieldIndexes returns the indexes of the fields by name. They're built when they're used first,
+// as most serializers of a demo never need them.
+func (s *serializer) fieldIndexes() map[string]int {
+	if s.indexes == nil {
+		s.indexes = make(map[string]int, len(s.fields))
+		for i, f := range s.fields {
+			s.indexes[f.name] = i
+		}
+	}
+
+	return s.indexes
 }
 
 func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []string {
@@ -42,8 +49,10 @@ func (s *serializer) levelOf(fp *fieldPath, ps []*serializer) fieldLevel {
 }
 
 func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*serializer) bool {
-	if s.fieldIndexes[name] != nil {
-		fp.path[fp.last] = s.fieldIndexes[name].index
+	indexes := s.fieldIndexes()
+
+	if i, ok := indexes[name]; ok {
+		fp.path[fp.last] = i
 		return true
 	}
 
@@ -52,12 +61,12 @@ func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*seria
 	// the field name. Try each dot position and backtrack on failure.
 	for dotIndex := strings.Index(name, "."); dotIndex != -1; {
 		nameBeforeDot := name[:dotIndex]
-		if fi := s.fieldIndexes[nameBeforeDot]; fi != nil {
+		if i, ok := indexes[nameBeforeDot]; ok {
 			last := fp.last
-			fp.path[fp.last] = fi.index
+			fp.path[fp.last] = i
 			fp.last++
 
-			if fi.field.getFieldPathForName(fp, name[dotIndex+1:], ps) {
+			if s.fields[i].getFieldPathForName(fp, name[dotIndex+1:], ps) {
 				return true
 			}
 
@@ -87,24 +96,11 @@ func (s *serializer) getFieldPaths(fp *fieldPath, state *fieldState, ps []*seria
 }
 
 func (s *serializer) addField(f *field) {
-	newFieldIndex := len(s.fields)
+	if s.indexes != nil {
+		s.indexes[f.name] = len(s.fields)
+	}
+
 	s.fields = append(s.fields, f)
-
-	s.fieldIndexes[f.name] = &fieldIndex{
-		index: newFieldIndex,
-		field: f,
-	}
-}
-
-func (s *serializer) rebuildFieldIndexes() {
-	s.fieldIndexes = make(map[string]*fieldIndex, len(s.fields))
-
-	for i, f := range s.fields {
-		s.fieldIndexes[f.name] = &fieldIndex{
-			index: i,
-			field: f,
-		}
-	}
 }
 
 // resolveFieldNameCollisions disambiguates fields that share a varName within
@@ -117,19 +113,23 @@ func (s *serializer) rebuildFieldIndexes() {
 //
 // Field objects are shared between serializers (a class serializer re-lists
 // its parents' fields), so renames are applied globally after a full detection
-// pass and every serializer containing a renamed field re-keys its index.
+// pass and their indexes by name are built anew.
 // serializers must contain every instance created for the message, including
 // ones shadowed by a later version of the same serializer name.
 func resolveFieldNameCollisions(serializers []*serializer) {
+	type declaration struct {
+		*field
+		in *serializer
+	}
+
 	renamed := make(map[*field]bool)
+	last := make(map[string]declaration) // by name
 
 	for _, s := range serializers {
-		byName := make(map[string]*field, len(s.fields))
-
 		for _, f := range s.fields {
-			if prev, ok := byName[f.name]; ok && prev != f && prev.sendNode != f.sendNode {
+			if prev := last[f.name]; prev.in == s && prev.field != f && prev.sendNode != f.sendNode {
 				if prev.sendNode != "" {
-					renamed[prev] = true
+					renamed[prev.field] = true
 				}
 
 				if f.sendNode != "" {
@@ -137,7 +137,7 @@ func resolveFieldNameCollisions(serializers []*serializer) {
 				}
 			}
 
-			byName[f.name] = f
+			last[f.name] = declaration{f, s}
 		}
 	}
 
@@ -150,12 +150,7 @@ func resolveFieldNameCollisions(serializers []*serializer) {
 	}
 
 	for _, s := range serializers {
-		for _, f := range s.fields {
-			if renamed[f] {
-				s.rebuildFieldIndexes()
-				break
-			}
-		}
+		s.indexes = nil
 	}
 }
 
