@@ -43,12 +43,12 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Property.Bind(&v, sendtables.ValTypeInt)` / `Entity.BindProperty("m_x", &v, sendtables.ValTypeInt)` → `entity.Property("m_x").OnUpdate(func(val sendtables.PropertyValue) { v = val.Int() })`.
 - `pkg/demoinfocs/constants` → moved to `pkg/demoinfocs/internal/constants`; no longer importable. Resolve entity handles with `GameState().EntityByHandle(h)` (nil for an invalid handle), e.g. `GameState().Weapons()[e.ID()]` for a weapon handle.
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
-- `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing`, `pl.ButtonsPressedState` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
+- `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()` (v6 pre-releases: `pl.FlashDuration()`), `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
+- `pl.FlashDuration` / `pl.GetFlashDuration()` (v6.0.0-rc.3: `pl.FlashDuration()`), `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
 - `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
 - `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
-- `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState`: `uint64` → `cs.ButtonBitMask`; `uint64(mask)` for the number.
+- `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState` (`uint64`) → `pl.ButtonsPressedState()`, `PlayerButtonsStateUpdate.ButtonsState` (`cs.ButtonBitMask`); `uint64(mask)` for the number.
 - `pl.IsConnected` → `pl.IsConnected()`.
 - `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
@@ -76,7 +76,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `cs.EquipmentIndexMapping[i]` → `cs.EquipmentTypeByItemIndex(i)`.
 - `cs.KnifeTypeIndexMapping[i]` → `cs.KnifeTypeByItemIndex(i)`.
 - `cs.MapEquipment(name)` → `cs.EquipmentTypeByName(name)`.
-- `cs.KnifeTypes[name]` (v6 pre-releases: `cs.MapKnifeType(name)`) → `cs.KnifeTypeByName(name)`.
+- (v6 pre-releases: `cs.KnifeTypes[name]`, `cs.MapKnifeType(name)`) → `cs.KnifeTypeByName(name)`.
 - `cs.KnifeTypeNames[k]` → `k.String()`.
 - Registering equipment or knives by adding to those maps → no longer possible.
 - `events.BomsiteUnknown` → `events.BombsiteUnknown`.
@@ -129,6 +129,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
+- (v6.0.0-rc.3: `pl.FlashDuration()` in conversions and comparisons that still compile, e.g. `float64(pl.FlashDuration())` or `pl.FlashDuration() > 0`: seconds, still set after the flash ended) → nanoseconds, 0 when not blinded.
 - `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → exact.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
@@ -138,5 +139,6 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn` and XUID 0.
+- `%v`/`%x` of `PlayerButtonsStateUpdate.ButtonsState`, now a `cs.ButtonBitMask`: the number → the button names, see the next line.
 - `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
 - `UserCmdParsingDisabled` (v6 pre-releases: the `CSVCMsg_UserCommands` of demo packets were still decoded and passed to `OnNetMessage` handlers, including ones for `proto.Message` and other interfaces they satisfy) → skipped without decoding: those handlers don't receive them, and a malformed one no longer fails the parse with `ErrDecodeFailed`; `UserCmdParsingNetMessagesOnly` keeps the old behaviour.

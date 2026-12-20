@@ -41,7 +41,7 @@ jobs:
           # versionsort.suffix: v6.0.0-rc.2 sorts before v6.0.0
           base=$(git -c versionsort.suffix=- tag -l 'v6.*' --sort=-v:refname | head -n 1)
           # pkg/demoinfocs/msg is generated from CS2's protobufs and outside SemVer, so drop its section
-          report=$({ gorelease -base="$base" 2>&1 || true; } | awk '/^# / { skip = $2 ~ /\/pkg\/demoinfocs\/msg$/ } !skip')
+          report=$(gorelease -base="$base" 2>&1 | awk '/^# / { skip = $2 ~ /\/pkg\/demoinfocs\/msg$/ } !skip')
           echo "$report"
           { echo "### API changes since $base (without pkg/demoinfocs/msg)"; echo '```'; echo "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
