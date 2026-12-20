@@ -519,6 +519,7 @@ func NewParserWithConfig(demostream io.Reader, config ParserConfig) Parser {
 	p.msgDispatcher.RegisterHandler(p.handleStringTables)
 	p.msgDispatcher.RegisterHandler(p.handleFrameParsed)
 	p.msgDispatcher.RegisterHandler(p.handleUserCommands)
+	p.msgDispatcher.RegisterHandler(p.handleFullPacketUserCommands)
 	p.msgDispatcher.RegisterHandler(p.handleBrokenFullPacket)
 
 	if config.MsgQueueBufferSize >= 0 {
