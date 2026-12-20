@@ -133,6 +133,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
 - `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → the networked value cut to whole ns.
+- `p.CurrentTime()`, `p.TickTime()`, `PlayerSound.Duration`: rounded by `float32` maths (`CurrentTime()` to steps of 262 µs around one hour of game time) → computed in `float64`.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.

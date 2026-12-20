@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
@@ -1134,4 +1135,21 @@ func TestBulletDamage(t *testing.T) {
 		{DamageDir: r3.Vector{X: 0.100000001490116119384765625, Y: -0.5, Z: 0.25}, NoScope: true},
 		{AttackerInAir: true},
 	}, got)
+}
+
+func TestGameEventHandler_PlayerSound_Duration(t *testing.T) {
+	p := newParser()
+
+	var got []events.PlayerSound
+
+	p.On(func(e events.PlayerSound) { got = append(got, e) })
+
+	p.gameEventHandler.playerSound(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid":   {ValShort: proto.Int32(1)},
+		"radius":   {ValLong: proto.Int32(1100)},
+		"duration": {ValFloat: proto.Float32(0.3)},
+	})
+
+	// the float32 closest to 0.3 is 0.30000001192
+	assert.Equal(t, []events.PlayerSound{{Radius: 1100, Duration: 300*time.Millisecond + 11*time.Nanosecond}}, got)
 }
