@@ -751,7 +751,7 @@ func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, budget *entityBu
 		}
 	}
 
-	e.state = &fieldState{state: make([]cell, 0, entityInitialStateSlots)}
+	e.state = newEntityState(e.class)
 
 	if e.class.polyCount > 0 {
 		// the active types are sent anew too, see applyPolyUpdate()
@@ -895,7 +895,7 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 		class:            class,
 		active:           true,
 		inPVS:            true,
-		state:            &fieldState{state: make([]cell, 0, entityInitialStateSlots)},
+		state:            newEntityState(class),
 		fpCache:          make(map[string]*fieldPath),
 		fpNoop:           make(map[string]bool),
 		polySerializers:  polySerializers,
@@ -904,6 +904,13 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 		updateHandlers:   make(map[string][]*PropertyUpdateHandler),
 		propCache:        map[string]*Property{},
 	}
+}
+
+// newEntityState returns the state of a new entity, with room for all fields of the class:
+// creating an entity sets almost all of them.
+func newEntityState(class *ServerClass) *fieldState {
+	// fieldState.grow() keeps one slot more than it needs
+	return &fieldState{state: make([]cell, 0, min(len(class.serializer.fields)+1, maxStateCap))}
 }
 
 // String returns a human identifiable string for the Entity
@@ -1157,12 +1164,8 @@ const (
 	entityBudgetBaseBaselineBytes     = 4 << 20
 	entityBudgetBaselineBytesPerByte  = 64
 
-	// entityFixedSlots is charged for each entity (the Entity, its initial state and maps), in state slots.
-	entityFixedSlots = 64
-
-	// entityInitialStateSlots is the capacity of a new entity's state, part of entityFixedSlots.
-	// It's credited back when the state grows (see fieldState.set()).
-	entityInitialStateSlots = 16
+	// entityFixedSlots is charged for each entity (the Entity and its maps, without its state), in state slots.
+	entityFixedSlots = 48
 )
 
 func newEntityBudget() entityBudget {
@@ -1189,9 +1192,10 @@ func (b *entityBudget) spendState(e *Entity, allocated, freed int, fp *fieldPath
 	}
 }
 
-// spendEntity records the allocation of the entity e (see entityFixedSlots), incl. its polySerializers of the given length.
+// spendEntity records the allocation of the entity e (see entityFixedSlots), incl. its new state
+// and its polySerializers of the given length.
 func (b *entityBudget) spendEntity(e *Entity, polySerializers int) {
-	if exceeded := b.spendSlots(e, entityFixedSlots+polySerializersSlots(polySerializers), 0); exceeded != "" {
+	if exceeded := b.spendSlots(e, entityFixedSlots+cap(e.state.state)+polySerializersSlots(polySerializers), 0); exceeded != "" {
 		_panicf("entities exceed the budget of %s per byte of entity data (class %d): corrupt demo", exceeded, e.class.classId)
 	}
 }

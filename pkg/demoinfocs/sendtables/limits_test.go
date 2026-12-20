@@ -75,7 +75,7 @@ func TestEntityBudget(t *testing.T) {
 	t.Parallel()
 
 	fp := pathOf(1)
-	e := &Entity{class: &ServerClass{classId: 7}}
+	e := &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 
 	b := newEntityBudget()
 	b.spendState(e, entityBudgetBaseLiveSlots, 0, fp)
@@ -89,7 +89,7 @@ func TestEntityBudget(t *testing.T) {
 	})
 
 	// refunds release the live slots of the entity, but not the allocated slots
-	e = &Entity{class: &ServerClass{classId: 7}}
+	e = &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 	b = newEntityBudget()
 	b.credit(10)
 	b.spendState(e, 1000, 0, fp)
@@ -744,7 +744,7 @@ func vecUpdate(t *testing.T, n int) []byte {
 
 // heldSlots returns the slots e holds, see entityBudget.
 func heldSlots(e *Entity) int64 {
-	return int64(entityFixedSlots - entityInitialStateSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
+	return int64(entityFixedSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
 }
 
 // The live charge of an entity is what it holds: replaced slices and dropped nested states are credited back,
