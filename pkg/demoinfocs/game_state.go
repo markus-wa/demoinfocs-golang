@@ -50,6 +50,7 @@ type GameState struct {
 	thrownGrenades               map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                    // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*cs.Player]map[cs.EquipmentType]*cs.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
+	refundWatches                map[*st.Entity][]refundWatch                        // Maps player controllers to the weapons whose refund their money may reveal, see watchForRefund
 	inventoriesChanged           bool                                                // Whether lastKnownGrenadeWeapons may be outdated, see markInventoriesChanged
 	activeGrenadeMatters         bool                                                // Whether a player has several grenades of a type, see markActiveWeaponChanged
 	rules                        GameRules
@@ -502,6 +503,7 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		playersByUserID:          make(map[int]*cs.Player),
 		playersBySteamID32:       make(map[uint32]*cs.Player),
 		grenadeProjectiles:       make(map[int]*cs.GrenadeProjectile),
+		refundWatches:            make(map[*st.Entity][]refundWatch),
 		infernos:                 make(map[int]*cs.Inferno),
 		infernoFireStates:        make(map[int]*infernoFireState),
 		infernoProjectiles:       make(map[int]*cs.GrenadeProjectile),
