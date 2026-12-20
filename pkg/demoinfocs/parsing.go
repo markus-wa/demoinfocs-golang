@@ -18,10 +18,9 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
-// msgBufPool recycles the byte slices that hold frame and embedded-message
-// payloads. proto.Unmarshal always copies bytes fields into the message, so
-// the input buffers are dead once the message is unmarshaled and can be
-// returned to this pool. See decodeFrame().
+// msgBufPool recycles the byte slices that hold frame payloads, see readFramePayload().
+// proto.Unmarshal always copies bytes fields into the message, and net-messages are copied into the frameBatch,
+// so the payload isn't used anymore once the frame is queued.
 var msgBufPool = sync.Pool{
 	New: func() any {
 		b := make([]byte, 0, 1024)

@@ -96,11 +96,8 @@ func (s *serializer) getFieldPaths(fp *fieldPath, state *fieldState, ps []*seria
 }
 
 func (s *serializer) addField(f *field) {
-	if s.indexes != nil {
-		s.indexes[f.name] = len(s.fields)
-	}
-
 	s.fields = append(s.fields, f)
+	s.indexes = nil
 }
 
 // resolveFieldNameCollisions disambiguates fields that share a varName within
