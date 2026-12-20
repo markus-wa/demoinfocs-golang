@@ -253,7 +253,7 @@ func TestPolyHandlerOrderRegistrationStable(t *testing.T) {
 	cls, modeA, modeB := polyTestClass(t)
 
 	// Make a second name resolve to the same field path.
-	modeA.fieldIndexes["m_alias"] = modeA.fieldIndexes["m_aField"]
+	modeA.fieldIndexes()["m_alias"] = modeA.fieldIndexes()["m_aField"]
 
 	e := newEntity(1, 1, cls)
 	e.polySerializers[0] = modeA
