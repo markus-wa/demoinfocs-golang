@@ -50,8 +50,8 @@ type Entity struct {
 	// handlerLog preserves the global registration order of update handlers.
 	// updateHandlers remains the name-keyed index for lookup; this log is the
 	// single source of truth for dispatch ordering (handlersByFP rebuilds and
-	// the initial entity-creation dispatch). Handlers are never unregistered,
-	// so the log is append-only and never stale.
+	// the initial entity-creation dispatch). Unregistered handlers stay in it as
+	// no-ops (see guardHandler), so the log is append-only and never stale.
 	handlerLog   []handlerRegistration
 	handlersByFP map[uint64][]PropertyUpdateHandler
 	// handlerRoots has rootBit(fp) set for every key in handlersByFP,
@@ -156,16 +156,15 @@ func (p *Property) Value() PropertyValue {
 // unregistered by another one isn't called for the current update anymore (demoinfocs.Parser.On() still delivers
 // the current event). A small wrapper of the handler stays registered.
 func (p *Property) OnUpdate(handler PropertyUpdateHandler) (unregister func()) {
-	guarded, unregister := guardUpdateHandler(handler)
+	guarded, unregister := guardHandler(handler)
 	p.onUpdate(guarded)
 
 	return unregister
 }
 
-// guardUpdateHandler tags the panics of a user's update handler as user-code panics.
-// After unregister, guarded does nothing.
-func guardUpdateHandler(handler PropertyUpdateHandler) (guarded PropertyUpdateHandler, unregister func()) {
-	guarded = func(v PropertyValue) {
+// guardHandler tags the panics of a user's handler as user-code panics.
+func guardHandler[T any](handler func(T)) (guarded func(T), unregister func()) {
+	guarded = func(v T) {
 		if handler == nil {
 			return
 		}
@@ -506,7 +505,7 @@ func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
 	pos := new(r3.Vector)
 	firePosUpdate := func(PropertyValue) {
 		if h == nil {
-			return // unregistered
+			return
 		}
 
 		newPos := e.Position()
@@ -537,7 +536,6 @@ func (e *Entity) OnDestroy(delegate func()) (unregister func()) {
 }
 
 // guardDelegate tags the panics of a user's delegate as user-code panics.
-// After unregister, guarded does nothing.
 func guardDelegate(delegate func()) (guarded, unregister func()) {
 	guarded = func() {
 		if delegate == nil {

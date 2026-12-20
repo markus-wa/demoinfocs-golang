@@ -3,8 +3,6 @@ package sendtables
 import (
 	"fmt"
 	"strings"
-
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
 
 // fpNameTreeCache is kept as fallback for rare deep/large field paths.
@@ -52,17 +50,10 @@ func (c *ServerClass) PropertyEntries() []string {
 // The returned function unregisters the handler, see Property.OnUpdate(). The wrapper that stays registered adds up
 // if you register and unregister repeatedly, since a server-class lives for the whole parse.
 func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) (unregister func()) {
-	c.onEntityCreated(func(e *Entity) {
-		if handler == nil {
-			return // unregistered
-		}
+	guarded, unregister := guardHandler(handler)
+	c.onEntityCreated(guarded)
 
-		defer panics.GuardUser()
-
-		handler(e)
-	})
-
-	return func() { handler = nil }
+	return unregister
 }
 
 // onEntityCreated is OnEntityCreated without tagging the handler's panics as user-code panics.
