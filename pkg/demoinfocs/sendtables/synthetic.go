@@ -98,7 +98,7 @@ func newSyntheticEntity(p *parser, className string, id, serial int, names []str
 
 	// Every synthetic entity declares the positionProps, Position() needs them.
 	for _, name := range positionProps {
-		if c.serializer.fieldIndexes[name] == nil {
+		if _, declared := c.serializer.fieldIndexes()[name]; !declared {
 			c.addSyntheticField(name, false)
 		}
 	}
@@ -111,7 +111,7 @@ func newSyntheticEntity(p *parser, className string, id, serial int, names []str
 }
 
 func (c *ServerClass) addSyntheticField(name string, isArray bool) {
-	if c.serializer.fieldIndexes[name] != nil {
+	if _, declared := c.serializer.fieldIndexes()[name]; declared {
 		_panicf("synthetic entity: property %q declared twice", name)
 	}
 
