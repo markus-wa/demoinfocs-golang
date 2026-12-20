@@ -61,7 +61,7 @@ type demoInfoProviderMock struct {
 	pawn *st.Entity
 }
 
-func (p demoInfoProviderMock) FindEntityByHandle(uint64) *st.Entity {
+func (p demoInfoProviderMock) FindEntityByHandle(st.Handle) *st.Entity {
 	return p.pawn
 }
 
@@ -77,11 +77,11 @@ func (p demoInfoProviderMock) TickRate() float64 {
 	return 128
 }
 
-func (p demoInfoProviderMock) FindPlayerByControllerHandle(uint64) *cs.Player {
+func (p demoInfoProviderMock) FindPlayerByControllerHandle(st.Handle) *cs.Player {
 	return nil
 }
 
-func (p demoInfoProviderMock) FindPlayerByPawnHandle(uint64) *cs.Player {
+func (p demoInfoProviderMock) FindPlayerByPawnHandle(st.Handle) *cs.Player {
 	return nil
 }
 
