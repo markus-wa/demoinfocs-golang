@@ -60,10 +60,12 @@ var (
 func (p *Parser) netMsgType(t int32) *msgType {
 	typ, ok := p.netMsgTypes[t]
 	if !ok {
-		if create := msgCreatorForType(t); create != nil {
-			typ = newMsgType(create)
+		create := msgCreatorForType(t)
+		if create == nil {
+			return nil // not kept, a corrupt demo can contain any number of unknown types
 		}
 
+		typ = newMsgType(create)
 		p.netMsgTypes[t] = typ
 	}
 

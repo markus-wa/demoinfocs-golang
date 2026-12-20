@@ -289,3 +289,20 @@ func TestConsumeField(t *testing.T) {
 		}
 	}
 }
+
+func TestNetMsgType_OnlyKeepsKnown(t *testing.T) {
+	t.Parallel()
+
+	p := NewParser(bytes.NewReader(nil))
+	defer p.Close()
+
+	known := int32(msg.SVC_Messages_svc_PacketEntities)
+
+	for range 2 {
+		assert.Equal(t, packetEntitiesType, p.netMsgType(known).goType)
+		assert.Nil(t, p.netMsgType(1_000_000))
+	}
+
+	assert.Len(t, p.netMsgTypes, 1)
+	assert.Contains(t, p.netMsgTypes, known)
+}
