@@ -8,7 +8,6 @@ import (
 
 	ex "github.com/markus-wa/demoinfocs-golang/v6/examples"
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
@@ -23,7 +22,7 @@ func main() {
 	defer p.Close()
 
 	p.On(func(e events.PlayerButtonsStateUpdate) {
-		fmt.Printf("[Tick %d] %s actions: %v (raw state: 0x%x)\n", p.GameState().IngameTick(), e.Player.Name(), cs.ButtonBitMask(e.ButtonsState), e.ButtonsState)
+		fmt.Printf("[Tick %d] %s actions: %v (raw state: 0x%x)\n", p.GameState().IngameTick(), e.Player.Name(), e.ButtonsState, uint64(e.ButtonsState))
 	})
 
 	err = p.ParseToEnd(context.Background())

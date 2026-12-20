@@ -7,6 +7,7 @@ import (
 
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
@@ -15,6 +16,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 // See #90
@@ -188,7 +190,7 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
-	// FindPlayerByControllerHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
+	// FindPlayerByControllerHandle. Handle(2).EntityID() == 2, Handle(1).EntityID() == 1.
 	csPlayer(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
 	csPlayer(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 
@@ -405,7 +407,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		p.gameState.infernos[infernoID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 100)
 		p.gameState.pendingInfernoLinks = []pendingInfernoLink{{
 			frame:           p.CurrentFrame(),
-			ownerHandle:     ownerHandle,
+			ownerHandle:     st.Handle(ownerHandle),
 			infernoEntityID: infernoID,
 		}}
 
@@ -883,7 +885,7 @@ func TestBombDropped_PlayerFromUserIDPawn(t *testing.T) {
 		"entindex":    {ValLong: proto.Int32(586)},
 	})
 
-	assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: 586}}, got)
+	assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: 586}}, got)
 }
 
 // CS2's bomb_pickup has no userid, only userid_pawn.
@@ -901,7 +903,7 @@ func TestBombPickup_PlayerFromUserIDPawn(t *testing.T) {
 		"userid_pawn": {ValLong: proto.Int32(int32(testBombPawnHandle))},
 	})
 
-	assert.Equal(t, []events.BombPickup{{Player: pl}}, got)
+	assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, got)
 }
 
 // Inferno fire properties without a value hold the default (not burning), e.g. the flag of an
@@ -949,4 +951,187 @@ func TestProcessInfernoFireOut_MissingFireCount(t *testing.T) {
 
 	assert.NotPanics(t, p.processInfernoFireOut)
 	assert.False(t, p.gameState.infernoFireStates[infernoID].wasBurning)
+}
+
+func TestBombEvents_Site(t *testing.T) {
+	const siteIndex = 7
+
+	p := NewParser(rand.Reader)
+	p.disableMimicSource1GameEvents = true
+	p.entityBinder.bombsiteB.index = siteIndex
+
+	var got []events.BombEvent
+	p.On(func(e events.BombEvent) {
+		got = append(got, e)
+	})
+
+	data := map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {ValShort: proto.Int32(siteIndex)},
+	}
+	p.gameEventHandler.bombBeginPlant(data)
+	p.gameEventHandler.bombPlanted(data)
+	p.gameEventHandler.bombDefused(data)
+	p.gameEventHandler.bombExploded(data)
+
+	assert.Equal(t, []events.BombEvent{
+		events.BombPlantBegin{Site: events.BombsiteB},
+		events.BombPlanted{Site: events.BombsiteB},
+		events.BombDefused{Site: events.BombsiteB},
+		events.BombExplode{Site: events.BombsiteB},
+	}, got)
+}
+
+func TestBombEvents_SiteAsLong(t *testing.T) {
+	p := NewParser(rand.Reader)
+	p.entityBinder.bombsiteA.index = 70_000
+
+	base, site, err := p.gameEventHandler.bombEvent(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {Type: proto.Int32(gameEventKeyTypeLong), ValLong: proto.Int32(70_000)},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, events.BombEventBase{}, base)
+	assert.Equal(t, events.BombsiteA, site)
+}
+
+func TestBombEvents_UnknownSiteIndex(t *testing.T) {
+	data := map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {ValShort: proto.Int32(7)},
+	}
+
+	for _, tc := range []struct {
+		name       string
+		ignore     bool
+		wantErr    error
+		wantEvents []events.BombEvent
+	}{
+		{"error", false, ErrBombsiteIndexNotFound, nil},
+		{"ignored", true, nil, []events.BombEvent{events.BombExplode{Site: events.BombsiteUnknown}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(rand.Reader, WithIgnoreErrBombsiteIndexNotFound(tc.ignore))
+			p.disableMimicSource1GameEvents = true
+
+			var got []events.BombEvent
+			p.On(func(e events.BombEvent) {
+				got = append(got, e)
+			})
+
+			p.gameEventHandler.bombExploded(data)
+
+			assert.ErrorIs(t, errorOf(&p.abort), tc.wantErr)
+			assert.Equal(t, tc.wantEvents, got)
+		})
+	}
+}
+
+func TestBombBeginDefuse(t *testing.T) {
+	const userID = 1
+
+	for _, tc := range []struct {
+		name     string
+		c4       *st.Entity
+		wantSite events.Bombsite
+	}{
+		{"closest bombsite", stfake.NewEntity(1, stfake.Pos(r3.Vector{X: 90})), events.BombsiteB},
+		{"unknown bomb position", nil, events.BombsiteUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(rand.Reader)
+			p.disableMimicSource1GameEvents = true
+			p.entityBinder.bombsiteA.center = r3.Vector{X: 10}
+			p.entityBinder.bombsiteB.center = r3.Vector{X: 100}
+			csBomb(&p.gameState.bomb).PlantedC4 = tc.c4
+			defuser := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
+
+			var got []events.BombDefuseStart
+			p.On(func(e events.BombDefuseStart) {
+				got = append(got, e)
+			})
+
+			p.gameEventHandler.bombBeginDefuse(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+				"userid": {ValShort: proto.Int32(userID)},
+				"haskit": {ValBool: proto.Bool(true)},
+			})
+
+			assert.Equal(t, []events.BombDefuseStart{{
+				BombEventBase: events.BombEventBase{Player: defuser},
+				Site:          tc.wantSite,
+				HasKit:        true,
+			}}, got)
+			assert.Same(t, defuser, p.gameState.currentDefuser)
+		})
+	}
+}
+
+func TestHostageHurt(t *testing.T) {
+	const (
+		userID    = 1
+		hostageID = 200
+	)
+
+	p := NewParser(rand.Reader)
+	attacker := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
+	hostage := csNewHostage(p.demoInfoProvider, stfake.NewEntity(hostageID))
+	p.gameState.hostages[hostageID] = hostage
+
+	var got []events.HostageHurt
+	p.On(func(e events.HostageHurt) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.hostageHurt(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid":  {ValShort: proto.Int32(userID)},
+		"hostage": {ValShort: proto.Int32(hostageID)},
+	})
+
+	assert.Equal(t, []events.HostageHurt{{Attacker: attacker, Hostage: hostage}}, got)
+}
+
+func TestWeaponFire(t *testing.T) {
+	const userID = 1
+
+	p := NewParser(rand.Reader)
+	p.disableMimicSource1GameEvents = true
+	shooter := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
+
+	var got []events.WeaponFire
+	p.On(func(e events.WeaponFire) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.weaponFire(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid": {ValShort: proto.Int32(userID)},
+		"weapon": {ValString: proto.String("weapon_ak47")},
+	})
+
+	require.Len(t, got, 1)
+	assert.Same(t, shooter, got[0].Shooter)
+	assert.Equal(t, cs.EqAK47, got[0].Weapon.Type())
+	assert.Equal(t, "weapon_ak47", got[0].Weapon.OriginalString())
+}
+
+func TestBulletDamage(t *testing.T) {
+	p := NewParser(rand.Reader)
+
+	var got []events.BulletDamage
+	p.On(func(e events.BulletDamage) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"damage_dir_x": {ValFloat: proto.Float32(0.1)},
+		"damage_dir_y": {ValFloat: proto.Float32(-0.5)},
+		"damage_dir_z": {ValFloat: proto.Float32(0.25)},
+		"no_scope":     {ValBool: proto.Bool(true)},
+	})
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"in_air": {ValBool: proto.Bool(true)},
+	})
+
+	assert.Equal(t, []events.BulletDamage{
+		// the nearest float32 to 0.1 is 0.100000001490116119384765625
+		{DamageDir: r3.Vector{X: 0.100000001490116119384765625, Y: -0.5, Z: 0.25}, NoScope: true},
+		{AttackerInAir: true},
+	}, got)
 }

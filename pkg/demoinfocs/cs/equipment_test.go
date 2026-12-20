@@ -72,34 +72,34 @@ func TestEquipmentElement_Name(t *testing.T) {
 	}
 }
 
-func TestMapEquipment(t *testing.T) {
-	assert.Equal(t, EqKnife, MapEquipment("weapon_bayonet"), "'weapon_bayonet' should be mapped to EqKnife")
-	assert.Equal(t, EqKnife, MapEquipment("weapon_knife_butterfly"), "'weapon_knife_butterfly' should be mapped to EqKnife")
-	assert.Equal(t, EqM4A4, MapEquipment("weapon_m4a1"), "'weapon_m4a1' should be mapped to EqM4A4") // This is correct, weapon_m4a1 == M4A4
-	assert.Equal(t, EqM4A1, MapEquipment("weapon_m4a1_silencer"), "'weapon_m4a1_silencer' should be mapped to EqM4A1")
-	assert.Equal(t, EqKevlar, MapEquipment("weapon_vest"), "'weapon_vest' should be mapped to EqKevlar")
-	assert.Equal(t, EqHelmet, MapEquipment("weapon_vesthelm"), "'weapon_vesthelm' should be mapped to EqHelmet")
-	assert.Equal(t, EqUnknown, MapEquipment("asdf"), "'asdf' should be mapped to EqUnknown")
+func TestEquipmentTypeByName(t *testing.T) {
+	assert.Equal(t, EqKnife, EquipmentTypeByName("weapon_bayonet"), "'weapon_bayonet' should be mapped to EqKnife")
+	assert.Equal(t, EqKnife, EquipmentTypeByName("weapon_knife_butterfly"), "'weapon_knife_butterfly' should be mapped to EqKnife")
+	assert.Equal(t, EqM4A4, EquipmentTypeByName("weapon_m4a1"), "'weapon_m4a1' should be mapped to EqM4A4") // This is correct, weapon_m4a1 == M4A4
+	assert.Equal(t, EqM4A1, EquipmentTypeByName("weapon_m4a1_silencer"), "'weapon_m4a1_silencer' should be mapped to EqM4A1")
+	assert.Equal(t, EqKevlar, EquipmentTypeByName("weapon_vest"), "'weapon_vest' should be mapped to EqKevlar")
+	assert.Equal(t, EqHelmet, EquipmentTypeByName("weapon_vesthelm"), "'weapon_vesthelm' should be mapped to EqHelmet")
+	assert.Equal(t, EqUnknown, EquipmentTypeByName("asdf"), "'asdf' should be mapped to EqUnknown")
 }
 
 func TestWeirdCS2Values(t *testing.T) {
-	assert.Equal(t, EqDeagle, MapEquipment("deagle_vip"), "'deagle_vip' should be mapped to EqDeagle")
-	assert.Equal(t, EqUSP, MapEquipment("usp_silencer_vip"), "'usp_silencer_vip' should be mapped to EqUSP")
-	assert.Equal(t, EqUSP, MapEquipment("5e_vip_usp_silencer"), "'5e_vip_usp_silencer' should be mapped to EqUSP")
-	assert.Equal(t, EqAK47, MapEquipment("5e_vip_ak47"), "'5e_vip_ak47' should be mapped to EqAK47")
-	assert.Equal(t, EqDeagle, MapEquipment("5e_default_deagle"), "'5e_default_deagle' should be mapped to EqDeagle")
+	assert.Equal(t, EqDeagle, EquipmentTypeByName("deagle_vip"), "'deagle_vip' should be mapped to EqDeagle")
+	assert.Equal(t, EqUSP, EquipmentTypeByName("usp_silencer_vip"), "'usp_silencer_vip' should be mapped to EqUSP")
+	assert.Equal(t, EqUSP, EquipmentTypeByName("5e_vip_usp_silencer"), "'5e_vip_usp_silencer' should be mapped to EqUSP")
+	assert.Equal(t, EqAK47, EquipmentTypeByName("5e_vip_ak47"), "'5e_vip_ak47' should be mapped to EqAK47")
+	assert.Equal(t, EqDeagle, EquipmentTypeByName("5e_default_deagle"), "'5e_default_deagle' should be mapped to EqDeagle")
 }
 
 // A name matching several known names of different types maps to the longest (most specific) one,
 // not to whichever comes first in map iteration order.
-func TestMapEquipment_AmbiguousPrefixSuffix(t *testing.T) {
+func TestEquipmentTypeByName_AmbiguousPrefixSuffix(t *testing.T) {
 	for range 20 {
 		// prefix "mac10" (EqMac10) and suffix "ak47" (EqAK47) - longer wins
-		assert.Equal(t, EqMac10, MapEquipment("weapon_mac10_ak47"))
+		assert.Equal(t, EqMac10, EquipmentTypeByName("weapon_mac10_ak47"))
 		// prefix "usp_silencer" (EqUSP) beats suffix "awp" (EqAWP)
-		assert.Equal(t, EqUSP, MapEquipment("usp_silencer_awp"))
+		assert.Equal(t, EqUSP, EquipmentTypeByName("usp_silencer_awp"))
 		// prefix "ak47" and suffix "m249" have the same length - ties are broken by name
-		assert.Equal(t, EqAK47, MapEquipment("ak47_m249"))
+		assert.Equal(t, EqAK47, EquipmentTypeByName("ak47_m249"))
 	}
 }
 

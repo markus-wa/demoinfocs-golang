@@ -57,7 +57,7 @@ func (g *GrenadeProjectile) WeaponInstance() *Equipment {
 // If the thrower can't be resolved anymore (e.g. after a disconnect) it's the last one that could be, which may be nil.
 func (g *GrenadeProjectile) Thrower() *Player {
 	// a closure, so a nil provider (e.g. in mocks) isn't dereferenced unless there's a handle to look up
-	findThrower := func(handle uint64) *Player { return g.demoInfoProvider.FindPlayerByPawnHandle(handle) }
+	findThrower := func(handle st.Handle) *Player { return g.demoInfoProvider.FindPlayerByPawnHandle(handle) }
 
 	if thrower := playerByHandleProp(g.entity, "m_hThrower", findThrower); thrower != nil {
 		return thrower

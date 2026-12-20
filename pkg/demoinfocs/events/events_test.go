@@ -20,7 +20,7 @@ func TestPlayerFlashed_FlashDuration(t *testing.T) {
 	p := csbridge.NewPlayer(demoInfoProviderMock{pawn: stfake.NewPawn(pawnHandle, stfake.P("m_flFlashDuration", float32(2.3)))}).(*cs.Player)
 	csbridge.Player(p).Entity = stfake.NewEntity(2, stfake.P("m_hPawn", uint64(pawnHandle)), stfake.P("m_hPlayerPawn", uint64(pawnHandle)))
 
-	assert.Equal(t, 2300*time.Millisecond, PlayerFlashed{Player: p}.FlashDuration())
+	assert.Equal(t, 2299999952*time.Nanosecond, PlayerFlashed{Player: p}.FlashDuration())
 }
 
 func TestGrenadeEvent_Base(t *testing.T) {
@@ -30,18 +30,22 @@ func TestGrenadeEvent_Base(t *testing.T) {
 	assert.Equal(t, base, flashEvent.Base())
 }
 
-func TestBombEvents(t *testing.T) {
+func TestBombEvent_Base(t *testing.T) {
+	base := BombEventBase{Player: csbridge.NewPlayer(demoInfoProviderMock{}).(*cs.Player)}
 	events := []BombEvent{
-		BombDefuseStart{},
-		BombDefuseAborted{},
-		BombDefused{},
-		BombExplode{},
-		BombPlantBegin{},
-		BombPlanted{},
+		BombPlantBegin{BombEventBase: base},
+		BombPlantAborted{base},
+		BombPlanted{BombEventBase: base},
+		BombDefused{BombEventBase: base},
+		BombExplode{BombEventBase: base},
+		BombDefuseStart{BombEventBase: base},
+		BombDefuseAborted{base},
+		BombDropped{BombEventBase: base},
+		BombPickup{base},
 	}
 
 	for _, e := range events {
-		e.implementsBombEvent()
+		assert.Equal(t, base, e.Base(), "%T", e)
 	}
 }
 
@@ -61,7 +65,7 @@ type demoInfoProviderMock struct {
 	pawn *st.Entity
 }
 
-func (p demoInfoProviderMock) FindEntityByHandle(uint64) *st.Entity {
+func (p demoInfoProviderMock) FindEntityByHandle(st.Handle) *st.Entity {
 	return p.pawn
 }
 
@@ -77,11 +81,11 @@ func (p demoInfoProviderMock) TickRate() float64 {
 	return 128
 }
 
-func (p demoInfoProviderMock) FindPlayerByControllerHandle(uint64) *cs.Player {
+func (p demoInfoProviderMock) FindPlayerByControllerHandle(st.Handle) *cs.Player {
 	return nil
 }
 
-func (p demoInfoProviderMock) FindPlayerByPawnHandle(uint64) *cs.Player {
+func (p demoInfoProviderMock) FindPlayerByPawnHandle(st.Handle) *cs.Player {
 	return nil
 }
 

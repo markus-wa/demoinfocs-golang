@@ -172,7 +172,7 @@ type Kill struct {
 	PenetratedObjects int
 	IsHeadshot        bool
 	AssistedFlash     bool
-	AttackerBlind     bool
+	KillerBlind       bool
 	NoScope           bool
 	ThroughSmoke      bool
 	Distance          float32
@@ -204,11 +204,6 @@ type WeaponReload struct {
 type GrenadeEvent interface {
 	Base() GrenadeEventBase
 }
-
-// GrenadeEventIf is the old name of GrenadeEvent.
-//
-// Deprecated: use GrenadeEvent. GrenadeEventIf will be removed in v7.
-type GrenadeEventIf = GrenadeEvent
 
 // GrenadeEventBase contains the common attributes of grenade events.
 // It's never dispatched itself: to handle all grenade events, register a handler for GrenadeEvent.
@@ -326,7 +321,7 @@ type PlayerFlashed struct {
 }
 
 // FlashDuration returns the duration of the blinding effect.
-// This is just a shortcut for Player.FlashDurationTime().
+// This is just a shortcut for Player.FlashDuration().
 //
 // Note: this is the effective-blindness duration (the m_flFlashDuration netprop), not necessarily
 // the full window during which the engine considers the player flash-affected. Empirically the
@@ -335,18 +330,14 @@ type PlayerFlashed struct {
 // remaining-intensity netprop to expose (m_flFlashMaxAlpha is a constant render-opacity cap), so
 // time-in-window is the only available signal.
 func (e PlayerFlashed) FlashDuration() time.Duration {
-	return e.Player.FlashDurationTime()
+	return e.Player.FlashDuration()
 }
 
-// BombEvent is the interface for all the bomb events. Like GrenadeEvent for grenade events.
+// BombEvent is the interface for all bomb events.
+// Used to catch the different events with the same handler.
 type BombEvent interface {
-	implementsBombEvent()
+	Base() BombEventBase
 }
-
-// BombEventIf is the old name of BombEvent.
-//
-// Deprecated: use BombEvent. BombEventIf will be removed in v7.
-type BombEventIf = BombEvent
 
 //go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=Bombsite -trimprefix=Bombsite
 
@@ -364,66 +355,65 @@ const (
 // It's never dispatched itself: to handle all bomb events, register a handler for BombEvent.
 type BombEventBase struct {
 	Player *cs.Player // Can be nil with POV demos
-	Site   Bombsite
 }
 
-// Make BombEventBase implement BombEvent
-func (BombEventBase) implementsBombEvent() {}
+// Base returns the BombEventBase itself, used for catching all events with BombEvent.
+func (be BombEventBase) Base() BombEventBase {
+	return be
+}
 
 // BombPlantBegin signals the start of a plant.
 type BombPlantBegin struct {
 	BombEventBase
+	Site Bombsite
 }
 
 // BombPlantAborted signals the abortion of a plant.
 type BombPlantAborted struct {
-	Player *cs.Player
+	BombEventBase
 }
-
-func (BombPlantAborted) implementsBombEvent() {}
 
 // BombPlanted signals that the bomb has been planted.
 type BombPlanted struct {
 	BombEventBase
+	Site Bombsite
 }
 
 // BombDefused signals that the bomb has been defused.
 type BombDefused struct {
 	BombEventBase
+	Site Bombsite
 }
 
 // BombExplode signals that the bomb has exploded.
 type BombExplode struct {
 	BombEventBase
+	Site Bombsite
 }
 
 // BombDefuseStart signals the start of defusing.
 type BombDefuseStart struct {
-	Player *cs.Player
+	BombEventBase
 	HasKit bool
 	Site   Bombsite // The bomb site being defused. Same value as the preceding BombPlanted / following BombDefused.
 }
 
-func (BombDefuseStart) implementsBombEvent() {}
-
 // BombDefuseAborted signals that the defuser aborted the action.
 type BombDefuseAborted struct {
-	Player *cs.Player
+	BombEventBase
 }
-
-func (BombDefuseAborted) implementsBombEvent() {}
 
 // BombDropped signals that the bomb (C4) has been dropped onto the ground.
 // Not fired if it has been dropped to another player (see BombPickup for this).
 type BombDropped struct {
-	Player *cs.Player
+	BombEventBase
 	// EntityID is the entity-ID of the C4.
 	EntityID int
 }
 
 // BombPickup signals that the bomb (C4) has been picked up.
 type BombPickup struct {
-	Player *cs.Player
+	BombEventBase
 }
 
 // HostageRescued signals that a hostage has been rescued.
@@ -437,8 +427,8 @@ type HostageRescuedAll struct{}
 
 // HostageHurt signals that a hostage has been hurt.
 type HostageHurt struct {
-	Player  *cs.Player
-	Hostage *cs.Hostage
+	Attacker *cs.Player
+	Hostage  *cs.Hostage
 }
 
 // HostageKilled signals that a hostage has been killed.
@@ -470,12 +460,10 @@ type BulletDamage struct {
 	Attacker        *cs.Player
 	Victim          *cs.Player
 	Distance        float32
-	DamageDirX      float32
-	DamageDirY      float32
-	DamageDirZ      float32
+	DamageDir       r3.Vector
 	NumPenetrations int
-	IsNoScope       bool
-	IsAttackerInAir bool
+	NoScope         bool
+	AttackerInAir   bool
 }
 
 //go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=HitGroup -trimprefix=HitGroup
@@ -509,8 +497,8 @@ const (
 // (m_pActionTrackingServices.m_iDamage); HLTV's ADR sums HealthDamage instead. When the demo doesn't
 // network the pawn that was hit, it falls back to HealthDamage.
 type PlayerHurt struct {
-	Player            *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
-	Attacker          *cs.Player // May be nil if the player is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Victim            *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
+	Attacker          *cs.Player // May be nil if the victim is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 	Health            int
 	Armor             int
 	Weapon            *cs.Equipment // May be EqUnknown for world-damage (falling / bomb).
@@ -838,7 +826,7 @@ type PlayerSpottersChanged struct {
 // PlayerButtonsStateUpdate signals that a player's buttons state (pressed buttons) has been updated.
 type PlayerButtonsStateUpdate struct {
 	Player       *cs.Player
-	ButtonsState uint64
+	ButtonsState cs.ButtonBitMask
 }
 
 // UserCmd signals that a complete CS2 user command was reconstructed from a

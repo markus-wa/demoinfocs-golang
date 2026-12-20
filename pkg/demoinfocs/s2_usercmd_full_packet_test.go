@@ -70,7 +70,9 @@ func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) u
 	var res userCmdParseResult
 
 	p.On(func(e events.UserCmd) { res.commands = append(res.commands, e) })
-	p.On(func(e events.PlayerButtonsStateUpdate) { res.buttonUpdates = append(res.buttonUpdates, e.ButtonsState) })
+	p.On(func(e events.PlayerButtonsStateUpdate) {
+		res.buttonUpdates = append(res.buttonUpdates, uint64(e.ButtonsState))
+	})
 	p.On(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })

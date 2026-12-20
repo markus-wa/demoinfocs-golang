@@ -113,7 +113,7 @@ func (p *Player) actingPawn() *st.Entity {
 }
 
 // pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
-func (p *Player) pawnByHandle(handle uint64) *st.Entity {
+func (p *Player) pawnByHandle(handle st.Handle) *st.Entity {
 	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
 	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
 		return nil
@@ -194,16 +194,6 @@ func (p *Player) TeamState() *TeamState {
 	return p.demoInfoProvider.TeamState(p.Team())
 }
 
-// FlashDuration returns the effective blindness duration from the flashbang currently affecting the player in
-// seconds (m_flFlashDuration of the pawn the player acts through: the bot's while controlling a bot, the player's
-// own pawn while dead).
-// The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
-// remaining-intensity netprop.
-// See also IsBlinded() and FlashDurationTimeRemaining().
-func (p *Player) FlashDuration() float32 {
-	return getFloat(p.demoInfoProvider, p.actingPawn(), "m_flFlashDuration")
-}
-
 // IsDefusing returns true if the player is defusing the bomb (m_bIsDefusing of the pawn the player acts through,
 // the bot's while controlling a bot).
 func (p *Player) IsDefusing() bool {
@@ -225,10 +215,10 @@ func (p *Player) IsReloading() bool {
 	return getBoolIfExists(p.activeWeaponEntity(), "m_bInReload")
 }
 
-// ButtonsPressedState returns the pressed buttons state represented as an uint64.
+// ButtonsPressedState returns the bitmask of the buttons the player is pressing.
 // You can use IsPressingButton(buttonMask) to check for specific buttons.
-func (p *Player) ButtonsPressedState() uint64 {
-	return p.state.ButtonsPressedState
+func (p *Player) ButtonsPressedState() ButtonBitMask {
+	return ButtonBitMask(p.state.ButtonsPressedState)
 }
 
 // activeWeaponEntity returns the entity of the player's active weapon, nil if there is none.
@@ -242,7 +232,7 @@ func (p *Player) activeWeaponEntity() *st.Entity {
 }
 
 // activeWeaponHandle returns the handle of the pawn's active weapon, false if the pawn is nil or has none.
-func activeWeaponHandle(pawn *st.Entity) (uint64, bool) {
+func activeWeaponHandle(pawn *st.Entity) (st.Handle, bool) {
 	if pawn == nil {
 		return 0, false
 	}
@@ -286,43 +276,48 @@ func (p *Player) IsAlive() bool {
 }
 
 // IsBlinded returns true if the player is currently flashed.
-// This is more accurate than 'FlashDuration() != 0' as it also takes into account when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into account when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
 func (p *Player) IsBlinded() bool {
-	return p.FlashDurationTimeRemaining() > 0
+	return p.FlashDurationRemaining() > 0
 }
 
 // IsAirborne returns true if the player is jumping or falling.
 func (p *Player) IsAirborne() bool {
-	groundEntityHandle := getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_hGroundEntity")
+	groundEntityHandle := getHandle(p.demoInfoProvider, p.PlayerPawnEntity(), "m_hGroundEntity")
 
 	return groundEntityHandle == constants.InvalidEntityHandleSource2
 }
 
-// FlashDurationTime returns the duration of the blinding effect as time.Duration instead of float32 in seconds.
-// Will return 0 if IsBlinded() returns false.
-func (p *Player) FlashDurationTime() time.Duration {
+// FlashDuration returns the effective blindness duration from the flashbang currently affecting the player, or 0 if
+// IsBlinded() returns false (m_flFlashDuration of the pawn the player acts through: the bot's while controlling a bot,
+// the player's own pawn while dead).
+// The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
+// remaining-intensity netprop.
+// See also FlashDurationRemaining().
+func (p *Player) FlashDuration() time.Duration {
 	if !p.IsBlinded() {
-		return time.Duration(0)
+		return 0
 	}
 
-	return p.flashDurationTimeFull()
+	return p.networkedFlashDuration()
 }
 
-func (p *Player) flashDurationTimeFull() time.Duration {
-	return time.Duration(float32(time.Second) * p.FlashDuration())
+// networkedFlashDuration returns m_flFlashDuration, which is still set after the flash ended.
+func (p *Player) networkedFlashDuration() time.Duration {
+	return time.Duration(float64(getFloat(p.demoInfoProvider, p.actingPawn(), "m_flFlashDuration")) * float64(time.Second))
 }
 
-// FlashDurationTimeRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
-// It takes into consideration FlashDuration(), when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
-func (p *Player) FlashDurationTimeRemaining() time.Duration {
+// FlashDurationRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
+// It takes into consideration the flash's full duration, when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+func (p *Player) FlashDurationRemaining() time.Duration {
 	// In case the demo header is broken
 	tickRate := p.demoInfoProvider.TickRate()
 	if tickRate == 0 {
-		return p.flashDurationTimeFull()
+		return p.networkedFlashDuration()
 	}
 
 	timeSinceFlash := time.Duration(float64(p.demoInfoProvider.IngameTick()-p.state.FlashTick) / tickRate * float64(time.Second))
-	remaining := p.flashDurationTimeFull() - timeSinceFlash
+	remaining := p.networkedFlashDuration() - timeSinceFlash
 
 	if remaining < 0 {
 		return 0
@@ -353,7 +348,7 @@ func (p *Player) activeWeaponID() int {
 		return 0
 	}
 
-	return int(handle & constants.EntityHandleIndexMaskSource2)
+	return handle.EntityID()
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player (m_hActiveWeapon of the pawn the player
@@ -534,7 +529,7 @@ func (p *Player) ControlledBot() *Player {
 		return nil
 	}
 
-	controllerHandle := getUint64(p.demoInfoProvider, p.state.Entity, "m_hOriginalControllerOfCurrentPawn")
+	controllerHandle := getHandle(p.demoInfoProvider, p.state.Entity, "m_hOriginalControllerOfCurrentPawn")
 
 	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandle)
 }
@@ -1033,7 +1028,7 @@ func (p *Player) UtilityDamage() int {
 // IsPressingButton returns true if the player is currently pressing the given button.
 // ! "Button" doesn't refer to the key on the keyboard/mouse but rather to an in-game action such as "move forward", "attack", "jump", etc.
 func (p *Player) IsPressingButton(buttonBitMask ButtonBitMask) bool {
-	return (p.state.ButtonsPressedState & uint64(buttonBitMask)) != 0
+	return p.ButtonsPressedState()&buttonBitMask != 0
 }
 
 // MoneySpentTotal returns the total amount of money the player has spent in the current match.
@@ -1103,10 +1098,10 @@ func (p *Player) IsGrabbingHostage() bool {
 type demoInfoProvider interface {
 	IngameTick() int   // current in-game tick, used for IsBlinded()
 	TickRate() float64 // in-game tick rate, used for Player.IsBlinded()
-	FindPlayerByControllerHandle(handle uint64) *Player
-	FindPlayerByPawnHandle(handle uint64) *Player
+	FindPlayerByControllerHandle(handle st.Handle) *Player
+	FindPlayerByPawnHandle(handle st.Handle) *Player
 	FindWeaponByEntityID(id int) *Equipment
-	FindEntityByHandle(handle uint64) *st.Entity
+	FindEntityByHandle(handle st.Handle) *st.Entity
 	FindEntityByID(id int) *st.Entity
 	NetworkProtocol() int     // demo network protocol (patch version), 0 if unknown, used for Player.Velocity()
 	RecordingPlayerSlot() int // player slot of the POV demo's recording player, -1 for GOTV demos

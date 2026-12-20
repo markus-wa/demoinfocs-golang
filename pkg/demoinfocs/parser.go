@@ -582,15 +582,15 @@ func (p demoInfoProvider) RecordingPlayerSlot() int {
 	return p.parser.recordingPlayerSlot
 }
 
-func (p demoInfoProvider) FindPlayerByControllerHandle(handle uint64) *cs.Player {
+func (p demoInfoProvider) FindPlayerByControllerHandle(handle st.Handle) *cs.Player {
 	return p.parser.gameState.Participants().FindByControllerHandle(handle)
 }
 
-func (p demoInfoProvider) FindPlayerByPawnHandle(handle uint64) *cs.Player {
+func (p demoInfoProvider) FindPlayerByPawnHandle(handle st.Handle) *cs.Player {
 	return p.parser.gameState.Participants().FindByPawnHandle(handle)
 }
 
-func (p demoInfoProvider) FindEntityByHandle(handle uint64) *st.Entity {
+func (p demoInfoProvider) FindEntityByHandle(handle st.Handle) *st.Entity {
 	return p.parser.gameState.EntityByHandle(handle)
 }
 

@@ -75,6 +75,18 @@ func TestPlayer(t *testing.T) {
 	assertMethodsDontPanic(t, p)
 }
 
+// Entity IDs of the test doubles count up per process, past the 14 index bits of an entity handle.
+func TestPlayer_PawnWithHighEntityID(t *testing.T) {
+	for range 1 << 13 {
+		cstest.Player()
+	}
+
+	p := cstest.Player(cstest.Health(42))
+
+	assert.Greater(t, p.EntityID(), 1<<14)
+	assert.Equal(t, 42, p.Health())
+}
+
 func TestPlayer_Defaults(t *testing.T) {
 	p := cstest.Player()
 	other := cstest.Player()
