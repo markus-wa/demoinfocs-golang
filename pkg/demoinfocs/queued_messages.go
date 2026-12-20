@@ -123,7 +123,7 @@ func (e *packetEntities) decode(b []byte, descriptor protoreflect.MessageDescrip
 	m.UpdatedEntries, m.LegacyIsDelta, m.EntityData, m.ServerTick, m.HasPvsVisBitsDeprecated = nil, nil, nil, nil, nil
 
 	for len(b) > 0 {
-		num, typ, n := protowire.ConsumeTag(b)
+		num, typ, n := consumeTag(b)
 		if n < 0 {
 			return false
 		}
@@ -173,7 +173,7 @@ func validMessage(b []byte, descriptor protoreflect.MessageDescriptor) bool {
 	}
 
 	for len(b) > 0 {
-		num, typ, n := protowire.ConsumeTag(b)
+		num, typ, n := consumeTag(b)
 		if n < 0 {
 			return false
 		}
@@ -200,7 +200,7 @@ func consumeValidField(num protowire.Number, typ protowire.Type, b []byte, messa
 		return invalid
 	}
 
-	n := protowire.ConsumeFieldValue(num, typ, b)
+	n := consumeFieldValue(num, typ, b)
 	if n < 0 || typ == protowire.VarintType || typ == protowire.Fixed32Type || typ == protowire.Fixed64Type {
 		return n
 	}
@@ -252,14 +252,14 @@ func demoPacketData(b []byte) ([]byte, error) {
 	var data []byte
 
 	for len(b) > 0 {
-		num, typ, n := protowire.ConsumeTag(b)
+		num, typ, n := consumeTag(b)
 		b = b[n:]
 
 		if num == fieldData && typ == protowire.BytesType {
 			data, _ = protowire.ConsumeBytes(b)
 		}
 
-		b = b[protowire.ConsumeFieldValue(num, typ, b):]
+		b = b[consumeFieldValue(num, typ, b):]
 	}
 
 	return data, nil
@@ -366,4 +366,29 @@ func (r *netMsgReader) read(dst []byte) {
 
 func (r *netMsgReader) skip(size uint32) {
 	r.pos += uint64(size) << 3
+}
+
+// consumeTag is protowire.ConsumeTag() without a call for field numbers below 16.
+func consumeTag(b []byte) (protowire.Number, protowire.Type, int) {
+	if len(b) > 0 && b[0] >= 1<<3 && b[0] < 1<<7 {
+		return protowire.Number(b[0] >> 3), protowire.Type(b[0] & 7), 1
+	}
+
+	return protowire.ConsumeTag(b)
+}
+
+// consumeFieldValue is protowire.ConsumeFieldValue(), but faster for varints and lengths of one byte.
+func consumeFieldValue(num protowire.Number, typ protowire.Type, b []byte) int {
+	if len(b) > 0 && b[0] < 1<<7 {
+		switch typ { //nolint:exhaustive // the others aren't faster
+		case protowire.VarintType:
+			return 1
+		case protowire.BytesType:
+			if n := 1 + int(b[0]); n <= len(b) {
+				return n
+			}
+		}
+	}
+
+	return protowire.ConsumeFieldValue(num, typ, b)
 }

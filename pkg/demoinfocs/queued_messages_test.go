@@ -268,3 +268,24 @@ func TestOnNetMessage_RegisteredWhileParsing(t *testing.T) {
 	require.Len(t, received, 1)
 	assert.True(t, proto.Equal(entities, received[0]), "handlers get the complete message")
 }
+
+func TestConsumeField(t *testing.T) {
+	t.Parallel()
+
+	r := rand.New(rand.NewPCG(1, 2))
+
+	for range 200000 {
+		b := make([]byte, r.IntN(12))
+		for i := range b {
+			b[i] = byte(r.Uint32() >> r.IntN(8))
+		}
+
+		num, typ, n := consumeTag(b)
+		wantNum, wantTyp, wantN := protowire.ConsumeTag(b)
+		require.Equal(t, []any{wantNum, wantTyp, wantN}, []any{num, typ, n}, "%x", b)
+
+		if n > 0 {
+			require.Equal(t, protowire.ConsumeFieldValue(num, typ, b[n:]), consumeFieldValue(num, typ, b[n:]), "%x", b)
+		}
+	}
+}
