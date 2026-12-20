@@ -275,7 +275,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		setOwner(invalid)
 
-		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, drops)
+		assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: testBombC4ID}}, drops)
 		assert.Nil(t, p.gameState.bomb.Carrier())
 	})
 
@@ -298,12 +298,12 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.processFrameGameEvents()
 
 		assert.Same(t, pl, p.gameState.bomb.Carrier())
-		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
+		assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, pickups)
 
 		setOwner(invalid)
 		setOwner(invalid)
 
-		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, drops)
+		assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: testBombC4ID}}, drops)
 	})
 
 	t.Run("initial owner never resolves", func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 
 		setOwner(invalid)
 
-		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, drops)
+		assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: testBombC4ID}}, drops)
 	})
 
 	t.Run("bomb destroyed while its owner was unresolved", func(t *testing.T) {
@@ -417,7 +417,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		p.processFrameGameEvents()
 
 		assert.Same(t, pl, p.gameState.bomb.Carrier())
-		assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
+		assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, pickups)
 	})
 }
 
@@ -457,7 +457,7 @@ func TestBindBomb_BombPickup_RepeatedOwnerUpdate(t *testing.T) {
 	setOwner(testBombPawnHandle)
 	setOwner(testBombPawnHandle)
 
-	assert.Equal(t, []events.BombPickup{{Player: pl}}, pickups)
+	assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, pickups)
 
 	// picking the bomb up again after dropping it is a new pickup
 	setOwner(uint64(constants.InvalidEntityHandleSource2))
@@ -581,8 +581,8 @@ func TestEntityBinder_BindBomb(t *testing.T) {
 		setOwner(invalid)
 		assert.Nil(t, h.gameState.Bomb().Carrier())
 
-		assert.Equal(t, []events.BombPickup{{Player: pl}}, dispatchedOf[events.BombPickup](h.dispatched))
-		assert.Equal(t, []events.BombDropped{{Player: pl, EntityID: testBombC4ID}}, dispatchedOf[events.BombDropped](h.dispatched))
+		assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, dispatchedOf[events.BombPickup](h.dispatched))
+		assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: testBombC4ID}}, dispatchedOf[events.BombDropped](h.dispatched))
 	})
 
 	t.Run("planted and exploded", func(t *testing.T) {

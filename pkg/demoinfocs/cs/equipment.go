@@ -135,7 +135,7 @@ const (
 var eqNameToWeapon map[string]EquipmentType
 
 // eqNamesBySpecificity contains the keys of eqNameToWeapon, longest (most specific) first, ties by name.
-// Used by MapEquipment's prefix / suffix fallback so the result doesn't depend on map iteration order.
+// Used by EquipmentTypeByName's prefix / suffix fallback so the result doesn't depend on map iteration order.
 var eqNamesBySpecificity []string
 
 var eqElementToName map[EquipmentType]string
@@ -297,10 +297,10 @@ func initEqElementToName() {
 
 const weaponPrefix = "weapon_"
 
-// MapEquipment creates an EquipmentType from the name of the weapon / equipment.
+// EquipmentTypeByName returns the EquipmentType for the name of a weapon / equipment.
 // Names that aren't known exactly are mapped by the longest known name they start or end with.
 // Returns EqUnknown if no mapping can be found.
-func MapEquipment(eqName string) EquipmentType {
+func EquipmentTypeByName(eqName string) EquipmentType {
 	eqName = strings.TrimPrefix(eqName, weaponPrefix)
 
 	// If the eqName isn't known it will be EqUnknown as that is the default value for EquipmentType
@@ -367,7 +367,7 @@ func (e *Equipment) Entity() *st.Entity {
 // OriginalString returns the original string of the weapon / equipment.
 // E.g. the raw weapon name as provided by game events like 'knife_karambit' or 'ak47'.
 // For entity-bound equipment that hasn't been seen in a game event it's empty.
-// Use MapKnifeType() to resolve knife details from the raw name, or, if the
+// Use KnifeTypeByName() to resolve knife details from the raw name, or, if the
 // equipment is entity-bound, map the item definition index
 // (m_iItemDefinitionIndex) via KnifeTypeByItemIndex().
 func (e *Equipment) OriginalString() string {

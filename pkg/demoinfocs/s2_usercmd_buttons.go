@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -233,11 +234,11 @@ func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
 			continue
 		}
 
-		if player.ButtonsPressedState() != buttons {
+		if csPlayer(player).ButtonsPressedState != buttons {
 			csPlayer(player).ButtonsPressedState = buttons
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       player,
-				ButtonsState: buttons,
+				ButtonsState: cs.ButtonBitMask(buttons),
 			})
 		}
 	}

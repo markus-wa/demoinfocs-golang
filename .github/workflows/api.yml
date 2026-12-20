@@ -40,9 +40,10 @@ jobs:
         run: |
           # versionsort.suffix: v6.0.0-rc.2 sorts before v6.0.0
           base=$(git -c versionsort.suffix=- tag -l 'v6.*' --sort=-v:refname | head -n 1)
-          report=$(gorelease -base="$base" 2>&1) || true
+          # pkg/demoinfocs/msg is generated from CS2's protobufs and outside SemVer, so drop its section
+          report=$(gorelease -base="$base" 2>&1 | awk '/^# / { skip = $2 ~ /\/pkg\/demoinfocs\/msg$/ } !skip')
           echo "$report"
-          { echo "### API changes since $base"; echo '```'; echo "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### API changes since $base (without pkg/demoinfocs/msg)"; echo '```'; echo "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
           # gorelease ends every report with a summary (also when it exits 1 for incompatible changes)
           if ! grep -q '^# summary' <<< "$report"; then

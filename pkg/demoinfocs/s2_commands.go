@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -722,11 +723,11 @@ func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
 		}
 
 		newState := next.GetBase().GetButtonsPb().GetButtonstate1()
-		if player.ButtonsPressedState() != newState {
+		if csPlayer(player).ButtonsPressedState != newState {
 			csPlayer(player).ButtonsPressedState = newState
 			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 				Player:       player,
-				ButtonsState: newState,
+				ButtonsState: cs.ButtonBitMask(newState),
 			})
 		}
 	}
