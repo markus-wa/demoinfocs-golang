@@ -133,8 +133,8 @@ type Footstep struct {
 type PlayerTeamChange struct {
 	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 
-	// TeamState of the old team.
-	// May be nil if player changed from spectators/unassigned (OldTeam == TeamSpectators || OldTeam == TeamUnassigned).
+	// TeamState of the new team.
+	// May be nil if player changed to spectators/unassigned (NewTeam == TeamSpectators || NewTeam == TeamUnassigned).
 	NewTeamState *cs.TeamState
 
 	// TeamState of the old team.
@@ -297,7 +297,7 @@ type GrenadeProjectileBounce struct {
 }
 
 // GrenadeProjectileThrow signals that a nade has just been thrown.
-// This is different from the WeaponFired because it's sent out when the projectile entity is created.
+// This is different from WeaponFire because it's sent out when the projectile entity is created.
 type GrenadeProjectileThrow struct {
 	Projectile *cs.GrenadeProjectile
 }
@@ -321,7 +321,7 @@ type PlayerFlashed struct {
 }
 
 // FlashDuration returns the duration of the blinding effect.
-// This is just a shortcut for Player.FlashDuration().
+// This is just a shortcut for Player.FlashDuration(), 0 if Player is nil.
 //
 // Note: this is the effective-blindness duration (the m_flFlashDuration netprop), not necessarily
 // the full window during which the engine considers the player flash-affected. Empirically the
@@ -330,6 +330,10 @@ type PlayerFlashed struct {
 // remaining-intensity netprop to expose (m_flFlashMaxAlpha is a constant render-opacity cap), so
 // time-in-window is the only available signal.
 func (e PlayerFlashed) FlashDuration() time.Duration {
+	if e.Player == nil {
+		return 0
+	}
+
 	return e.Player.FlashDuration()
 }
 
@@ -457,13 +461,13 @@ type HostageStateChanged struct {
 // list do not imply the events are emitted. The handler is always wired, so it fires whenever the
 // data is present.
 type BulletDamage struct {
-	Attacker        *cs.Player
-	Victim          *cs.Player
-	Distance        float32
-	DamageDir       r3.Vector
-	NumPenetrations int
-	NoScope         bool
-	AttackerInAir   bool
+	Attacker          *cs.Player
+	Victim            *cs.Player
+	Distance          float32
+	DamageDir         r3.Vector
+	PenetratedObjects int
+	NoScope           bool
+	AttackerInAir     bool
 }
 
 //go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=HitGroup -trimprefix=HitGroup
@@ -581,7 +585,7 @@ type ChatMessage struct {
 // RankUpdate signals the new rank. Not sure if this
 // only occurs if the rank changed.
 type RankUpdate struct {
-	SteamID32  int32 // 32-bit variant of the SteamID. See https://developer.valvesoftware.com/wiki/SteamID
+	SteamID32  uint32 // 32-bit variant of the SteamID. See https://developer.valvesoftware.com/wiki/SteamID
 	RankChange float32
 	RankOld    int
 	RankNew    int
@@ -592,7 +596,7 @@ type RankUpdate struct {
 // SteamID64 converts SteamID32 to the 64-bit SteamID variant and returns the result.
 // See https://developer.valvesoftware.com/wiki/SteamID
 func (ru RankUpdate) SteamID64() uint64 {
-	return steamid.To64(uint32(ru.SteamID32))
+	return steamid.To64(ru.SteamID32)
 }
 
 // OtherDeath signals that there has occurred a death of something that is not a player.
@@ -623,6 +627,8 @@ type OtherDeath struct {
 	InflictorType string
 }
 
+// IsWallBang returns true if PenetratedObjects is larger than 0.
+// It's always false for deaths from the "entity_killed" game-event, see OtherDeath.
 func (od OtherDeath) IsWallBang() bool {
 	return od.PenetratedObjects > 0
 }
@@ -661,7 +667,7 @@ type ItemDrop struct {
 type DataTablesParsed struct{}
 
 // StringTableCreated signals that a string table was created via net message.
-// Can be useful for figuring out when player-info is available via Parser.GameState().[Playing]Participants().
+// Can be useful for figuring out when player-info is available via Parser.GameState().Participants().
 // E.g. after the table 'userinfo' has been created the player-data should be available after the next FrameDone.
 // The reason it's not immediately available is because we need to do some post-processing to prep that data after a tick has finished.
 type StringTableCreated struct {
@@ -764,7 +770,7 @@ type InfernoFireOut struct {
 // Note: this fires when the CInferno entity is destroyed - roughly the entity's lifetime (~20s) or
 // round end - NOT when the fire actually goes out. For the true flame-out / smoke-extinguish moment
 // use InfernoFireOut instead.
-// This is different from the FireGrenadeExpire event because it's sent out when the inferno entity is destroyed instead of on the game-event.
+// This is different from the FireGrenadeExpired event because it's sent out when the inferno entity is destroyed instead of on the game-event.
 //
 // Infernos left over at round_officially_ended expire in ascending entity-ID order, after the leftover projectiles,
 // which isn't the order they were started in (entity IDs are reused).
@@ -795,7 +801,7 @@ type GamePhaseChanged struct {
 }
 
 // TeamSideSwitch signals that teams are switching sides, i.e. swapping between T and CT.
-// TeamSideSwitch is usually dispatched in the beginning of a round, just after OnRoundStart.
+// TeamSideSwitch is usually dispatched in the beginning of a round, just before RoundStart.
 type TeamSideSwitch struct {
 }
 
@@ -847,7 +853,7 @@ type UserCmd struct {
 }
 
 // ConVarsUpdated signals that ConVars/CVars have been updated.
-// See GameState.ConVars().
+// See GameRules.ConVars().
 type ConVarsUpdated struct {
 	UpdatedConVars map[string]string
 }

@@ -71,6 +71,11 @@ func interpolationFrame(pawnEntity *st.Entity) any {
 	return v.Any
 }
 
+// PlayerPawnEntity returns the player's own pawn (m_hPlayerPawn of the controller), also while the player is dead or
+// controls a bot: the pawn the player acts through is the bot's then, see ControlledBot().
+//
+// Returns nil if there's no controller entity (see Entity()), if the controller has no pawn at all (m_hPawn is invalid)
+// or if the pawn entity doesn't exist.
 func (p *Player) PlayerPawnEntity() *st.Entity {
 	if p == nil || p.state.Entity == nil {
 		return nil
@@ -276,7 +281,7 @@ func (p *Player) IsAlive() bool {
 }
 
 // IsBlinded returns true if the player is currently flashed.
-// It takes into account when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into account when the player was flashed, Parser.TickRate() and GameState.IngameTick().
 func (p *Player) IsBlinded() bool {
 	return p.FlashDurationRemaining() > 0
 }
@@ -308,7 +313,7 @@ func (p *Player) networkedFlashDuration() time.Duration {
 }
 
 // FlashDurationRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
-// It takes into consideration the flash's full duration, when the player was flashed, DemoHeader.TickRate() and GameState.IngameTick().
+// It takes into consideration the flash's full duration, when the player was flashed, Parser.TickRate() and GameState.IngameTick().
 func (p *Player) FlashDurationRemaining() time.Duration {
 	// In case the demo header is broken
 	tickRate := p.demoInfoProvider.TickRate()
@@ -386,7 +391,7 @@ func (p *Player) Weapons() []*Equipment {
 }
 
 // FlashbangCount returns the amount of flashbangs the player currently has in his inventory.
-func (p *Player) FlashbangCount() uint64 {
+func (p *Player) FlashbangCount() int {
 	pawn := p.actingPawn()
 	if pawn == nil {
 		return 0
@@ -397,7 +402,7 @@ func (p *Player) FlashbangCount() uint64 {
 		return 0
 	}
 
-	return flashCountProp.Uint64()
+	return int(flashCountProp.Uint64())
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
@@ -586,7 +591,7 @@ func (p *Player) EquipmentValueCurrent() int {
 
 // EquipmentValueRoundStart returns the value of equipment in the player's inventory at the time of the round start.
 // This is before the player has bought any new items in the freeze time.
-// See also Player.EquipmentValueFreezetimeEnd().
+// See also Player.EquipmentValueFreezeTimeEnd().
 func (p *Player) EquipmentValueRoundStart() int {
 	return int(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_unRoundStartEquipmentValue"))
 }
@@ -877,6 +882,8 @@ const (
 // PlayerFlags wraps m_fFlags and provides accessors for the various known flags a player may have set.
 type PlayerFlags uint32
 
+// Get returns true if any of the bits of f are set, e.g. 1<<0 for FL_ONGROUND.
+// See https://github.com/ValveSoftware/source-sdk-2013/blob/master/mp/src/public/const.h#L146-L188
 func (pf PlayerFlags) Get(f PlayerFlags) bool {
 	return pf&f != 0
 }

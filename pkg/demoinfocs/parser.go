@@ -78,10 +78,9 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	additionalNetMessageCreators    map[int]NetMessageCreator // Map of net-message-IDs to NetMessageCreators (for parsing custom net-messages)
-	msgQueue                        chan any                  // Queue of net-messages
-	msgDispatcher                   *dp.Dispatcher            // Net-message dispatcher
-	decryptionKey                   []byte                    // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
+	msgQueue                        chan any       // Queue of net-messages
+	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
+	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	entityBinder                    entityBinder
 	eventDispatcher                 *dp.Dispatcher
@@ -187,7 +186,7 @@ func legacyTickRate(h header) float64 {
 	return float64(h.PlaybackTicks) / h.PlaybackTime.Seconds()
 }
 
-// TickTime returns the time a single tick takes in seconds.
+// TickTime returns the time a single tick takes.
 //
 // Returns tick time based on CSVCMsg_ServerInfo if possible.
 // Otherwise returns tick time based on demo header or -1 if the header info isn't available.
@@ -252,11 +251,12 @@ On panics if E is a pointer type, since such a handler would never be called.
 
 Example:
 
-	p.On(func(e events.WeaponFired) {
+	p.On(func(e events.WeaponFire) {
 		fmt.Printf("%s fired their %s\n", e.Shooter.Name(), e.Weapon)
 	})
 
 The returned function may be called from inside a handler; calling it more than once has no further effect.
+A handler that's unregistered by another one while an event is being dispatched still gets that event, but no later ones.
 */
 func (p *Parser) On[E any](h func(E)) (unregister func()) {
 	if t := reflect.TypeFor[E](); t.Kind() == reflect.Pointer {
@@ -272,7 +272,6 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 OnNetMessage registers a handler for net-messages of type M and returns a function that removes it again.
 
 Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
-Custom net-messages can be added with WithAdditionalNetMessageCreators.
 
 See also: On
 */
@@ -497,8 +496,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	if cfg.MsgQueueBufferSize >= 0 {
 		p.initMsgQueue(cfg.MsgQueueBufferSize)
 	}
-
-	p.additionalNetMessageCreators = cfg.AdditionalNetMessageCreators
 
 	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,

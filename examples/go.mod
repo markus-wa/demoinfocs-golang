@@ -9,7 +9,6 @@ require (
 	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0
 	github.com/markus-wa/go-heatmap/v2 v2.0.0
 	github.com/stretchr/testify v1.12.1
-	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -22,6 +21,7 @@ require (
 	github.com/markus-wa/quickhull-go/v2 v2.2.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/image v0.45.0 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )
 
 replace github.com/markus-wa/demoinfocs-golang/v6 => ../

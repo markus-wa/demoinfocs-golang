@@ -732,7 +732,7 @@ func (ptcp Participants) FindByPawnHandle(handle st.Handle) *cs.Player {
 // FindByControllerHandle attempts to find a player by the entity-handle of its player controller (see FindByPawnHandle for pawns).
 // The entity-handle is often used in entity-properties when referencing other entities such as a weapon's owner.
 //
-// Returns nil if not found or if handle == invalidEntityHandle (used when referencing no entity).
+// Returns nil if not found or if the handle refers to no entity (handle.EntityID() == -1).
 func (ptcp Participants) FindByControllerHandle(handle st.Handle) *cs.Player {
 	return ptcp.playersByEntityID[handle.EntityID()]
 }

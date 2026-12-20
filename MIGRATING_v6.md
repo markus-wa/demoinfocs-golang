@@ -13,9 +13,10 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
 - Package `pkg/demoinfocs/cstv` → `pkg/demoinfocs/broadcast` (`cstv.Reader` → `broadcast.Reader`). The new side of the lines below uses `broadcast.`.
-- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `AdditionalNetMessageCreators`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
+- `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
-- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.NetMessageCreator`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `NetMessageCreator`, `UserCmdParsingMode`, `UserCmdParsing*`.
+- (v6 pre-releases: `option.X(v)`, `option.Option`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `UserCmdParsingMode`, `UserCmdParsing*`.
+- `ParserConfig.AdditionalNetMessageCreators`, `NetMessageCreator` (v6 pre-releases: `option.AdditionalNetMessageCreators`, `option.NetMessageCreator`) → removed; they had no effect. `OnNetMessage` handlers get the message types the parser knows, without a creator.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.
@@ -32,6 +33,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `sendtablescs2.NewParser(onPanic)`, `sendtablescs2.Parser` (v6 pre-releases: `sendtables.NewParser()`, `sendtables.Parser`) → unexported; the server-classes are `demoinfocs.Parser.ServerClasses()`.
 - `sendtablescs2.Parser.FindEntity(i)` → `GameState().Entities()[i]`; `FindEntityByHandle(h)` → `GameState().EntityByHandle(h)`; `FilterEntity(f)` → range over `GameState().Entities()`; `ReadEnterPVS` → removed.
 - `sendtables.PropertyEntry` → removed (unused).
+- `ServerClass.PropertyEntries()` → `ServerClass.PropertyNames()`.
 - `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
 - `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.
@@ -54,6 +56,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `pl.Inventory` (map by entity-ID) → `pl.Weapons()` (slice sorted by entity-ID).
 - `pl.IsPlanting` → `pl.IsPlanting()` (timing differs, see its godoc).
 - `pl.IsReloading` → `pl.IsReloading()` (timing differs, false inside `WeaponReload` handlers; see its godoc).
+- `pl.FlashbangCount()` `uint64` → `int`.
 - `cs.NewPlayer`, `NewEquipment`, `NewHostage`, `NewInferno`, `NewGrenadeProjectile`, `NewTeamState` (+ setting `p.Name`, `p.Team`, …) → unexported; test doubles: `cs/cstest` (`Teams()`, `Equipment(typ)`, `Player(Name(…), Team(…), Health(…), SteamID64(…))`), otherwise parse a demo.
 - `eq.Type`, `eq.Entity`, `eq.OriginalString`, `eq.Owner` → `eq.Type()`, `eq.Entity()`, `eq.OriginalString()`, `eq.Owner()` (read-only).
 - `Equipment.AmmoType()` → removed (always 0 with CS2 demos).
@@ -62,6 +65,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
 - `bomb.LastOnGroundPosition` → `bomb.Position()`.
 - `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
+- `ts.CurrentEquipmentValue()` / `RoundStartEquipmentValue()` / `FreezeTimeEndEquipmentValue()` → `ts.EquipmentValueCurrent()` / `EquipmentValueRoundStart()` / `EquipmentValueFreezeTimeEnd()`, as on `Player`.
 - `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
 - `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.
@@ -69,7 +73,9 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.
+- `cs.Grey`, `Yellow`, `Purple`, `Green`, `Blue`, `Orange` → `cs.ColorGrey`, `ColorYellow`, `ColorPurple`, `ColorGreen`, `ColorBlue`, `ColorOrange`.
 - `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
+- `RankUpdate.SteamID32` `int32`, negative for account IDs from 2³¹ → `uint32`, like `Player.SteamID32()`.
 - `SayText.EntIdx` → `SayText.PlayerIndex`.
 - `SayText2.EntIdx` → `SayText2.EntityIndex` (the entity-ID of the sender's player controller).
 - `events.WarnUnknownDemoCommandMessageType` → `events.WarnTypeUnknownDemoCommandMessageType`.
@@ -89,6 +95,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `PlayerHurt.Player` → `PlayerHurt.Victim`.
 - `HostageHurt.Player` → `HostageHurt.Attacker`.
 - `BulletDamage.IsNoScope` / `IsAttackerInAir` → `BulletDamage.NoScope` / `AttackerInAir`.
+- `BulletDamage.NumPenetrations` → `BulletDamage.PenetratedObjects`.
 - `BulletDamage.DamageDirX` / `DamageDirY` / `DamageDirZ` (`float32`) → `BulletDamage.DamageDir` (`r3.Vector`).
 - `Property.OnUpdate`, `ServerClass.OnEntityCreated`, `Entity.OnCreateFinished`, `OnDestroy`, `OnEnterPVS`, `OnLeavePVS`, `OnPositionUpdate`, `OnUpdateFinished`: no result → `unregister func()`, like `Parser.On`. Calls compile unchanged; only code that stores the method as a value or declares it in an interface breaks.
 - `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).

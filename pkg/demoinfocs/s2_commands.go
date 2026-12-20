@@ -44,7 +44,7 @@ func (p *Parser) handleClassInfo(msg *msg.CDemoClassInfo) {
 	p.eventDispatcher.Dispatch(events.DataTablesParsed{})
 }
 
-var netMsgCreators = map[msg.NET_Messages]NetMessageCreator{
+var netMsgCreators = map[msg.NET_Messages]func() proto.Message{
 	msg.NET_Messages_net_NOP:                        func() proto.Message { return &msg.CNETMsg_NOP{} },
 	msg.NET_Messages_net_SplitScreenUser:            func() proto.Message { return &msg.CNETMsg_SplitScreenUser{} },
 	msg.NET_Messages_net_Tick:                       func() proto.Message { return &msg.CNETMsg_Tick{} },
@@ -59,7 +59,7 @@ var netMsgCreators = map[msg.NET_Messages]NetMessageCreator{
 	msg.NET_Messages_net_DebugOverlay:               func() proto.Message { return &msg.CNETMsg_DebugOverlay{} },
 }
 
-var svcMsgCreators = map[msg.SVC_Messages]NetMessageCreator{
+var svcMsgCreators = map[msg.SVC_Messages]func() proto.Message{
 	msg.SVC_Messages_svc_ServerInfo:              func() proto.Message { return &msg.CSVCMsg_ServerInfo{} },
 	msg.SVC_Messages_svc_FlattenedSerializer:     func() proto.Message { return &msg.CSVCMsg_FlattenedSerializer{} },
 	msg.SVC_Messages_svc_ClassInfo:               func() proto.Message { return &msg.CSVCMsg_ClassInfo{} },
@@ -94,7 +94,7 @@ var svcMsgCreators = map[msg.SVC_Messages]NetMessageCreator{
 	msg.SVC_Messages_svc_EncryptedData:           func() proto.Message { return &msg.CSVCMsg_EncryptedData{} },
 }
 
-var usrMsgCreators = map[msg.EBaseUserMessages]NetMessageCreator{
+var usrMsgCreators = map[msg.EBaseUserMessages]func() proto.Message{
 	msg.EBaseUserMessages_UM_AchievementEvent:        func() proto.Message { return &msg.CUserMessageAchievementEvent{} },
 	msg.EBaseUserMessages_UM_CurrentTimescale:        func() proto.Message { return &msg.CUserMessageCurrentTimescale{} },
 	msg.EBaseUserMessages_UM_DesiredTimescale:        func() proto.Message { return &msg.CUserMessageDesiredTimescale{} },
@@ -146,7 +146,7 @@ var usrMsgCreators = map[msg.EBaseUserMessages]NetMessageCreator{
 	msg.EBaseUserMessages_UM_UsageReport:             func() proto.Message { return &msg.CUserMessage_UsageReport{} },
 }
 
-var emCreators = map[msg.EBaseEntityMessages]NetMessageCreator{
+var emCreators = map[msg.EBaseEntityMessages]func() proto.Message{
 	msg.EBaseEntityMessages_EM_PlayJingle:     func() proto.Message { return &msg.CEntityMessagePlayJingle{} },
 	msg.EBaseEntityMessages_EM_ScreenOverlay:  func() proto.Message { return &msg.CEntityMessageScreenOverlay{} },
 	msg.EBaseEntityMessages_EM_PropagateForce: func() proto.Message { return &msg.CEntityMessagePropagateForce{} },
@@ -154,7 +154,7 @@ var emCreators = map[msg.EBaseEntityMessages]NetMessageCreator{
 	msg.EBaseEntityMessages_EM_FixAngle:       func() proto.Message { return &msg.CEntityMessageFixAngle{} },
 }
 
-var gameEventCreators = map[msg.EBaseGameEvents]NetMessageCreator{
+var gameEventCreators = map[msg.EBaseGameEvents]func() proto.Message{
 	msg.EBaseGameEvents_GE_VDebugGameSessionIDEvent:   func() proto.Message { return &msg.CMsgVDebugGameSessionIDEvent{} },
 	msg.EBaseGameEvents_GE_PlaceDecalEvent:            func() proto.Message { return &msg.CMsgPlaceDecalEvent{} },
 	msg.EBaseGameEvents_GE_ClearWorldDecalsEvent:      func() proto.Message { return &msg.CMsgClearWorldDecalsEvent{} },
@@ -172,14 +172,14 @@ var gameEventCreators = map[msg.EBaseGameEvents]NetMessageCreator{
 	msg.EBaseGameEvents_GE_ClothEffectAnimEvent:       func() proto.Message { return &msg.CMsgClothEffectAnimEvent{} },
 }
 
-var csgoGameEventCreators = map[msg.ECsgoGameEvents]NetMessageCreator{
+var csgoGameEventCreators = map[msg.ECsgoGameEvents]func() proto.Message{
 	msg.ECsgoGameEvents_GE_PlayerAnimEventId: func() proto.Message { return &msg.CMsgTEPlayerAnimEvent{} },
 	msg.ECsgoGameEvents_GE_RadioIconEventId:  func() proto.Message { return &msg.CMsgTERadioIcon{} },
 	msg.ECsgoGameEvents_GE_FireBulletsId:     func() proto.Message { return &msg.CMsgTEFireBullets{} },
 	msg.ECsgoGameEvents_GE_PlayerBulletHitId: func() proto.Message { return &msg.CMsgPlayerBulletHit{} },
 }
 
-var csUsrMsgCreators = map[msg.ECstrike15UserMessages]NetMessageCreator{
+var csUsrMsgCreators = map[msg.ECstrike15UserMessages]func() proto.Message{
 	msg.ECstrike15UserMessages_CS_UM_VGUIMenu:                     func() proto.Message { return &msg.CCSUsrMsg_VGUIMenu{} },
 	msg.ECstrike15UserMessages_CS_UM_Geiger:                       func() proto.Message { return &msg.CCSUsrMsg_Geiger{} },
 	msg.ECstrike15UserMessages_CS_UM_Train:                        func() proto.Message { return &msg.CCSUsrMsg_Train{} },
@@ -256,7 +256,7 @@ var csUsrMsgCreators = map[msg.ECstrike15UserMessages]NetMessageCreator{
 	msg.ECstrike15UserMessages_CS_UM_WeaponMagDrop:                func() proto.Message { return &msg.CCSUsrMsg_WeaponMagDrop{} },
 }
 
-var teCreators = map[msg.ETEProtobufIds]NetMessageCreator{
+var teCreators = map[msg.ETEProtobufIds]func() proto.Message{
 	msg.ETEProtobufIds_TE_EffectDispatchId: func() proto.Message { return &msg.CMsgTEEffectDispatch{} },
 	msg.ETEProtobufIds_TE_ArmorRicochetId:  func() proto.Message { return &msg.CMsgTEArmorRicochet{} },
 	msg.ETEProtobufIds_TE_BeamEntPointId:   func() proto.Message { return &msg.CMsgTEBeamEntPoint{} },
@@ -282,7 +282,7 @@ var teCreators = map[msg.ETEProtobufIds]NetMessageCreator{
 	msg.ETEProtobufIds_TE_SmokeId:          func() proto.Message { return &msg.CMsgTESmoke{} },
 }
 
-var bidirectionalMessageCreators = map[msg.Bidirectional_Messages]NetMessageCreator{
+var bidirectionalMessageCreators = map[msg.Bidirectional_Messages]func() proto.Message{
 	msg.Bidirectional_Messages_bi_RebroadcastGameEvent: func() proto.Message { return &msg.CBidirMsg_RebroadcastGameEvent{} },
 	msg.Bidirectional_Messages_bi_RebroadcastSource:    func() proto.Message { return &msg.CBidirMsg_RebroadcastSource{} },
 	msg.Bidirectional_Messages_bi_GameEvent_DEPRECATED: func() proto.Message { return &msg.CBidirMsg_RebroadcastGameEvent{} },
@@ -317,7 +317,7 @@ func (m *pendingMessage) priority() int {
 }
 
 // msgCreatorForType returns the creator for a net-message type, or nil if the type is unknown.
-func msgCreatorForType(t int32) NetMessageCreator {
+func msgCreatorForType(t int32) func() proto.Message {
 	switch {
 	case t < int32(msg.SVC_Messages_svc_ServerInfo):
 		msgCreator := netMsgCreators[msg.NET_Messages(t)]
