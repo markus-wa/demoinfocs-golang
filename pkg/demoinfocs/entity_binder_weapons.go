@@ -7,36 +7,17 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func (b *entityBinder) bindWeapons() {
 	for _, sc := range b.serverClasses().All() {
-		hasIndexProp := false
-		hasClipProp := false
-		hasThrower := false
-
-		for _, prop := range sc.PropertyNames() {
-			if prop == "m_iItemDefinitionIndex" {
-				hasIndexProp = true
-			}
-
-			if prop == "m_iClip1" {
-				hasClipProp = true
-			}
-
-			if prop == "m_hThrower" {
-				hasThrower = true
-			}
-		}
-
-		isEquipmentClass := hasClipProp && hasIndexProp
-
-		if isEquipmentClass {
+		if stbridge.HasProperty(sc, "m_iClip1") && stbridge.HasProperty(sc, "m_iItemDefinitionIndex") {
 			stOnEntityCreated(sc, b.bindWeapon)
 		}
 
-		if hasThrower {
+		if stbridge.HasProperty(sc, "m_hThrower") {
 			stOnEntityCreated(sc, b.bindGrenadeProjectiles)
 		}
 	}

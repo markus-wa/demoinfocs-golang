@@ -118,6 +118,9 @@ var (
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
 	ArrayLen func(entity any, prop string) (n int, found bool)
 
+	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
+	HasProperty func(class any, prop string) bool
+
 	// Version returns a number that's different after the values or the active polymorphic types of entity *Entity
 	// changed, also in the middle of an update. It's never 0.
 	Version func(entity any) uint64

@@ -600,6 +600,9 @@ func TestPolyPropertyNames(t *testing.T) {
 	cls, _, _ := polyTestClass(t)
 
 	assert.Equal(t, []string{"m_iHealth", "CModeA.m_aField", "CModeB.m_bField"}, cls.PropertyNames())
+	assert.True(t, cls.hasProperty("m_iHealth"))
+	assert.False(t, cls.hasProperty("m_pMode"))
+	assert.False(t, cls.hasProperty("m_aField"))
 }
 
 // On a re-entry, update handlers are passed values read by name (handlerValue, see fireReentry).

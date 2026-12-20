@@ -46,6 +46,18 @@ func (c *ServerClass) PropertyNames() []string {
 	return c.collectFieldsEntries(c.serializer.fields, "")
 }
 
+// hasProperty reports whether PropertyNames() contains name, for names without a serializer prefix ("Serializer.").
+func (c *ServerClass) hasProperty(name string) bool {
+	i, ok := c.serializer.fieldIndexes()[name]
+	if !ok {
+		return false
+	}
+
+	f := c.serializer.fields[i]
+
+	return f.serializer == nil && len(f.polyTypes) == 0
+}
+
 // OnEntityCreated registers a function to be called when a new entity is created from this server-class.
 // It isn't called again when an entity re-enters the PVS, see Entity.OnEnterPVS.
 //
