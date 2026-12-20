@@ -8,8 +8,8 @@ import (
 
 // fieldPath is the path of a field in the tree of an entity's fields, one component per level.
 type fieldPath struct {
-	path [7]int
-	last int
+	path [7]int32
+	last int32
 }
 
 // Field path operations, the symbols of the huffman code the field paths are sent in.
@@ -135,13 +135,13 @@ func (fp *fieldPath) apply(op int, r *reader) {
 		fp.last++
 		fp.path[fp.last] = r.readUBitVarFieldPath() + 1
 	case fpOpPushOneLeftDeltaNRightNonZeroPack6Bits:
-		fp.path[fp.last] += int(r.readBits(3)) + 2
+		fp.path[fp.last] += int32(r.readBits(3)) + 2
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(3)) + 1
+		fp.path[fp.last] = int32(r.readBits(3)) + 1
 	case fpOpPushOneLeftDeltaNRightNonZeroPack8Bits:
-		fp.path[fp.last] += int(r.readBits(4)) + 2
+		fp.path[fp.last] += int32(r.readBits(4)) + 2
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(4)) + 1
+		fp.path[fp.last] = int32(r.readBits(4)) + 1
 	case fpOpPushTwoLeftDeltaZero:
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
@@ -149,9 +149,9 @@ func (fp *fieldPath) apply(op int, r *reader) {
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 	case fpOpPushTwoPack5LeftDeltaZero:
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(5))
+		fp.path[fp.last] = int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(5))
+		fp.path[fp.last] = int32(r.readBits(5))
 	case fpOpPushThreeLeftDeltaZero:
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
@@ -161,11 +161,11 @@ func (fp *fieldPath) apply(op int, r *reader) {
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 	case fpOpPushThreePack5LeftDeltaZero:
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(5))
+		fp.path[fp.last] = int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(5))
+		fp.path[fp.last] = int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] = int(r.readBits(5))
+		fp.path[fp.last] = int32(r.readBits(5))
 	case fpOpPushTwoLeftDeltaOne:
 		fp.path[fp.last]++
 		fp.last++
@@ -175,9 +175,9 @@ func (fp *fieldPath) apply(op int, r *reader) {
 	case fpOpPushTwoPack5LeftDeltaOne:
 		fp.path[fp.last]++
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 	case fpOpPushThreeLeftDeltaOne:
 		fp.path[fp.last]++
 		fp.last++
@@ -189,25 +189,25 @@ func (fp *fieldPath) apply(op int, r *reader) {
 	case fpOpPushThreePack5LeftDeltaOne:
 		fp.path[fp.last]++
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 	case fpOpPushTwoLeftDeltaN:
-		fp.path[fp.last] += int(r.readUBitVar()) + 2
+		fp.path[fp.last] += int32(r.readUBitVar()) + 2
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 	case fpOpPushTwoPack5LeftDeltaN:
-		fp.path[fp.last] += int(r.readUBitVar()) + 2
+		fp.path[fp.last] += int32(r.readUBitVar()) + 2
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 	case fpOpPushThreeLeftDeltaN:
-		fp.path[fp.last] += int(r.readUBitVar()) + 2
+		fp.path[fp.last] += int32(r.readUBitVar()) + 2
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 		fp.last++
@@ -215,25 +215,25 @@ func (fp *fieldPath) apply(op int, r *reader) {
 		fp.last++
 		fp.path[fp.last] += r.readUBitVarFieldPath()
 	case fpOpPushThreePack5LeftDeltaN:
-		fp.path[fp.last] += int(r.readUBitVar()) + 2
+		fp.path[fp.last] += int32(r.readUBitVar()) + 2
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 		fp.last++
-		fp.path[fp.last] += int(r.readBits(5))
+		fp.path[fp.last] += int32(r.readBits(5))
 	case fpOpPushN:
 		n := int(r.readUBitVar())
 
-		fp.path[fp.last] += int(r.readUBitVar())
+		fp.path[fp.last] += int32(r.readUBitVar())
 		for i := 0; i < n; i++ {
 			fp.last++
 			fp.path[fp.last] += r.readUBitVarFieldPath()
 		}
 	case fpOpPushNAndNonTopological:
-		for i := 0; i <= fp.last; i++ {
+		for i := int32(0); i <= fp.last; i++ {
 			if r.readBoolean() {
-				fp.path[i] += int(r.readVarInt32()) + 1
+				fp.path[i] += r.readVarInt32() + 1
 			}
 		}
 
@@ -256,51 +256,51 @@ func (fp *fieldPath) apply(op int, r *reader) {
 		fp.path[0] += r.readUBitVarFieldPath() + 1
 	case fpOpPopAllButOnePlusNPack3Bits:
 		fp.pop(fp.last)
-		fp.path[0] += int(r.readBits(3)) + 1
+		fp.path[0] += int32(r.readBits(3)) + 1
 	case fpOpPopAllButOnePlusNPack6Bits:
 		fp.pop(fp.last)
-		fp.path[0] += int(r.readBits(6)) + 1
+		fp.path[0] += int32(r.readBits(6)) + 1
 	case fpOpPopNPlusOne:
 		fp.pop(r.readUBitVarFieldPath())
 		fp.path[fp.last]++
 	case fpOpPopNPlusN:
 		fp.pop(r.readUBitVarFieldPath())
-		fp.path[fp.last] += int(r.readVarInt32())
+		fp.path[fp.last] += r.readVarInt32()
 	case fpOpPopNAndNonTopographical:
 		fp.pop(r.readUBitVarFieldPath())
 
-		for i := 0; i <= fp.last; i++ {
+		for i := int32(0); i <= fp.last; i++ {
 			if r.readBoolean() {
-				fp.path[i] += int(r.readVarInt32())
+				fp.path[i] += r.readVarInt32()
 			}
 		}
 	case fpOpNonTopoComplex:
-		for i := 0; i <= fp.last; i++ {
+		for i := int32(0); i <= fp.last; i++ {
 			if r.readBoolean() {
-				fp.path[i] += int(r.readVarInt32())
+				fp.path[i] += r.readVarInt32()
 			}
 		}
 	case fpOpNonTopoPenultimatePlusOne:
 		fp.path[fp.last-1]++
 	case fpOpNonTopoComplexPack4Bits:
-		for i := 0; i <= fp.last; i++ {
+		for i := int32(0); i <= fp.last; i++ {
 			if r.readBoolean() {
-				fp.path[i] += int(r.readBits(4)) - 7
+				fp.path[i] += int32(r.readBits(4)) - 7
 			}
 		}
 	}
 }
 
 // pop reduces the last element by n, zeroing values in the popped path
-func (fp *fieldPath) pop(n int) {
-	for i := 0; i < n; i++ {
+func (fp *fieldPath) pop(n int32) {
+	for range n {
 		fp.path[fp.last] = 0
 		fp.last--
 	}
 }
 
 // sibling returns the path of the field at index z next to that at fp.
-func (fp *fieldPath) sibling(z int) fieldPath {
+func (fp *fieldPath) sibling(z int32) fieldPath {
 	path := *fp
 	path.path[path.last] = z
 
@@ -308,15 +308,15 @@ func (fp *fieldPath) sibling(z int) fieldPath {
 }
 
 // components returns a copy of the components, for messages.
-func (fp *fieldPath) components() []int {
+func (fp *fieldPath) components() []int32 {
 	return slices.Clone(fp.path[:fp.last+1])
 }
 
 // String returns a string representing the fieldPath
 func (fp *fieldPath) String() string {
 	ss := make([]string, fp.last+1)
-	for i := 0; i <= fp.last; i++ {
-		ss[i] = strconv.Itoa(fp.path[i])
+	for i := int32(0); i <= fp.last; i++ {
+		ss[i] = strconv.Itoa(int(fp.path[i]))
 	}
 
 	return strings.Join(ss, "/")
@@ -324,7 +324,7 @@ func (fp *fieldPath) String() string {
 
 // newFieldPath returns a new fieldPath ready for use
 func newFieldPath() *fieldPath {
-	return &fieldPath{path: [7]int{-1}}
+	return &fieldPath{path: [7]int32{-1}}
 }
 
 // newHuffmanTree creates a new huffmanTree from the field path table

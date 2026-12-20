@@ -18,7 +18,7 @@ func TestApply_ValueOfFieldWithFieldsBelow(t *testing.T) {
 	var got []any
 
 	onUpdate := PropertyUpdateHandler(func(v PropertyValue) { got = append(got, v.Any) })
-	e.handlers.add([]int{0}, &onUpdate)
+	e.handlers.add([]int32{0}, &onUpdate)
 	e.hasHandlers = true
 
 	budget := newEntityBudget()
@@ -103,5 +103,5 @@ func TestUnreadPath(t *testing.T) {
 		},
 	}
 
-	assert.Equal(t, []int{4, 5, 2}, u.unreadPath())
+	assert.Equal(t, []int32{4, 5, 2}, u.unreadPath())
 }
