@@ -457,13 +457,13 @@ type HostageStateChanged struct {
 // list do not imply the events are emitted. The handler is always wired, so it fires whenever the
 // data is present.
 type BulletDamage struct {
-	Attacker        *cs.Player
-	Victim          *cs.Player
-	Distance        float32
-	DamageDir       r3.Vector
-	NumPenetrations int
-	NoScope         bool
-	AttackerInAir   bool
+	Attacker          *cs.Player
+	Victim            *cs.Player
+	Distance          float32
+	DamageDir         r3.Vector
+	PenetratedObjects int
+	NoScope           bool
+	AttackerInAir     bool
 }
 
 //go:generate go run golang.org/x/tools/cmd/stringer@v0.53.0 -type=HitGroup -trimprefix=HitGroup
