@@ -109,7 +109,7 @@ func (w *stringTableWriter) uBitInt(v uint64) {
 	}
 }
 
-// packetData encodes net-messages the way decodeDemoPacket() reads them.
+// packetData encodes net-messages the way netMsgReader reads them.
 func packetData(msgs ...nestedMessage) []byte {
 	w := new(stringTableWriter)
 

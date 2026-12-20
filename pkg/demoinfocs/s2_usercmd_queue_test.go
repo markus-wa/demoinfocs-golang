@@ -144,13 +144,15 @@ func TestUserCmdButtons_Allocs(t *testing.T) {
 	full := userCmds(t, fullUserCmd(t, 100, baseline())).data
 	delta := userCmds(t, deltaUserCmd(101, clientTickDelta(101))).data
 
+	b := new(frameBatch)
+
 	assert.Zero(t, testing.AllocsPerRun(100, func() {
-		if !p.pendUserCmdButtons(full) || !p.pendUserCmdButtons(delta) || len(p.pendingMsgs) != 1 {
+		if !p.queueUserCmdButtons(b, full) || !p.queueUserCmdButtons(b, delta) || len(b.msgs) != 1 {
 			panic("consecutive messages aren't queued together")
 		}
 
-		p.handleQueuedUserCmds(p.pendingMsgs[0].(*queuedUserCmds))
-		p.pendingMsgs = p.pendingMsgs[:0]
+		p.handleQueuedUserCmds(b.msgs[0].msg.(*queuedUserCmds))
+		b.reset()
 	}))
 }
 

@@ -21,7 +21,7 @@ import (
 // msgBufPool recycles the byte slices that hold frame and embedded-message
 // payloads. proto.Unmarshal always copies bytes fields into the message, so
 // the input buffers are dead once the message is unmarshaled and can be
-// returned to this pool. See parseFrame() and decodeDemoPacket().
+// returned to this pool. See decodeFrame().
 var msgBufPool = sync.Pool{
 	New: func() any {
 		b := make([]byte, 0, 1024)
@@ -281,7 +281,7 @@ func (p *Parser) readerFailure(r any) error {
 
 	case panics.KindEndOfDemo:
 		// Only the main demo stream panics with a bare io.EOF / io.ErrUnexpectedEOF here,
-		// nested readers have their own boundaries (see decodeDemoPacket()).
+		// nested readers have their own boundaries (see netMsgReader).
 		return errUnexpectedEndOfDemo
 
 	case panics.KindRead:
@@ -368,51 +368,36 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 	msg.EDemoCommands_DEM_Recovery:        func() proto.Message { return &msg.CDemoRecovery{} },
 }
 
-// readFramePayload reads (and, if needed, decompresses) the current frame's payload of the given size.
+// readFramePayload reads the current frame's payload of the given size, as it's in the demo (i.e. maybe compressed).
 //
-// Regular demos read into a pooled buffer and reuse the per-parser snappy
-// scratch as the decompression destination; the pool entry is returned so the
-// caller can put it back after proto.Unmarshal (which copies everything it
-// needs). bp is nil whenever buf is not pool-backed.
+// The payload is read into a pooled buffer bp, which the caller puts back with putMsgBuf().
 // Payloads larger than maxPooledBuffer are read into a per-parser buffer instead, see readLargePayload().
+// CSTV broadcasts retain buf in messages, so they get a new one. bp is nil in both cases.
 //
-// CSTV broadcasts retain buf in messages (m.Data = buf), so they get a plain,
-// unpooled read with a fresh snappy destination.
-//
-// Outside of CSTV broadcasts, buf is only valid until the next frame is read (it's reused, see readLargePayload()),
+// Outside of CSTV broadcasts, buf is only valid until the next frame is read,
 // so it must not be retained, e.g. by unmarshaling with aliasing.
 //
 // A payload that's larger than the limit for msgType (see framePayloadLimit()) isn't read, errFrameTooLarge is returned.
-// A compressed payload that can't be decompressed is consumed from the demo stream, an error is returned
-// (the caller decides what to do, see parseFrame()).
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
-func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCompressed, isCSTVBroadcast bool) (buf []byte, bp *[]byte, err error) {
+func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, isCSTVBroadcast bool) (buf []byte, bp *[]byte, err error) {
 	err = checkFramePayloadSize(msgType, size)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	limit := framePayloadLimit(msgType)
-
 	n := int(size)
 
-	if isCSTVBroadcast {
+	switch {
+	case isCSTVBroadcast:
 		buf = make([]byte, 0, min(n, maxPreallocatedPayload))
 		p.readPayloadInto(&buf, n)
 
-		if msgCompressed {
-			buf, err = decodeSnappy(nil, buf, limit)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
-
 		return buf, nil, nil
-	}
 
-	if n > maxPooledBuffer {
+	case n > maxPooledBuffer:
 		buf = p.readLargePayload(n)
-	} else {
+
+	default:
 		bp = getMsgBuf(preallocSize(n, p.largestPayload))
 		p.readPayloadInto(bp, n)
 		buf = *bp
@@ -420,21 +405,15 @@ func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCom
 
 	p.largestPayload = max(p.largestPayload, n)
 
-	if !msgCompressed {
-		return buf, bp, nil
-	}
+	return buf, bp, nil
+}
 
-	// Reuse the per-parser scratch as the snappy destination: the decoded
-	// payload is dead after the caller's proto.Unmarshal, and frame parsing
-	// is single-threaded.
-	buf, err = decodeSnappy(p.snappyScratch, buf, limit)
-
-	// The pooled input is consumed either way; only the decoded scratch
-	// carries data from here on.
-	putMsgBuf(bp)
-
+// decompressPayload decompresses the payload of a frame into a per-parser buffer.
+// The result is only valid until the next frame is read, like the one of readFramePayload().
+func (p *Parser) decompressPayload(payload []byte, msgType msg.EDemoCommands) ([]byte, error) {
+	buf, err := decodeSnappy(p.snappyScratch, payload, framePayloadLimit(msgType))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	p.largestPayload = max(p.largestPayload, len(buf))
@@ -446,7 +425,7 @@ func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCom
 		p.snappyScratch = nil
 	}
 
-	return buf, nil, nil
+	return buf, nil
 }
 
 // readLargePayload reads a payload of n bytes (more than maxPooledBuffer) into p.largeFrameBuf and returns it.
@@ -525,7 +504,15 @@ func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
 	b := p.queue.begin()
 	defer p.queue.publish()
 
-	b.msgs = append(b.msgs, msgs...)
+	for _, m := range msgs {
+		b.msgs = append(b.msgs, queuedMsg{msg: m})
+	}
+
+	p.endFrame(b, tick, counted)
+}
+
+// endFrame ends the frame with the messages added to b since the last one, see queueFrame().
+func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
 	b.endFrame(tick, counted)
 
 	if counted {
@@ -551,7 +538,7 @@ func (p *Parser) handleFrames(b *frameBatch) {
 		p.gameState.handleIngameTickNumber(f.tick)
 
 		for ; i < f.endMsg; i++ {
-			p.msgDispatcher.Dispatch(b.msgs[i])
+			p.handleMsg(&b.msgs[i])
 		}
 
 		if f.counted {
@@ -629,7 +616,7 @@ func (p *Parser) parseFrame() (more bool, err error) {
 		}
 	}()
 
-	err = p.decodeFrame(ingameTick, msgCreator(), size, msgType, msgCompressed, isCSTVBroadcast)
+	err = p.decodeFrame(ingameTick, msgCreator, size, msgType, msgCompressed, isCSTVBroadcast)
 	if err != nil {
 		// Some Valve matchmaking demos (~10% in 2023) contain a broken DEM_FullPacket, which the game skips as well (#409).
 		// Full packets are snapshots of the state that's also sent with the regular packets, so they can be skipped.
@@ -658,12 +645,12 @@ func (p *Parser) parseFrame() (more bool, err error) {
 	return msgType != msg.EDemoCommands_DEM_Stop, nil
 }
 
-// decodeFrame reads and decodes the current frame's payload into m and queues it.
-// For (full) packets, the embedded net-messages are decoded and queued as well (see decodeDemoPacket()),
+// decodeFrame reads and decodes the payload of the current frame and queues it.
+// For (full) packets, the embedded net-messages are queued as well (see queueNetMessages()),
 // nothing is queued for a frame that can't be decoded completely. Broadcast DEM_SpawnGroups frames are skipped (#887).
 func (p *Parser) decodeFrame(
 	tick ingameTickNumber,
-	m proto.Message,
+	msgCreator func() proto.Message,
 	size uint32,
 	msgType msg.EDemoCommands,
 	msgCompressed, isCSTVBroadcast bool,
@@ -680,35 +667,38 @@ func (p *Parser) decodeFrame(
 		return nil
 	}
 
-	buf, bp, err := p.readFramePayload(msgType, size, msgCompressed, isCSTVBroadcast)
+	buf, bp, err := p.readFramePayload(msgType, size, isCSTVBroadcast)
 	if err != nil {
 		return err
 	}
 
-	if isCSTVBroadcast {
-		switch m := m.(type) {
-		case *msg.CDemoPacket:
-			m.Data = buf
+	defer putMsgBuf(bp)
 
-		default:
-			err = proto.Unmarshal(buf, m)
+	if msgType == msg.EDemoCommands_DEM_Packet || msgType == msg.EDemoCommands_DEM_SignonPacket {
+		return p.queueDemoPacket(tick, buf, msgCompressed, isCSTVBroadcast)
+	}
+
+	if msgCompressed {
+		if isCSTVBroadcast {
+			buf, err = decodeSnappy(nil, buf, framePayloadLimit(msgType))
+		} else {
+			buf, err = p.decompressPayload(buf, msgType)
 		}
-	} else {
-		err = proto.Unmarshal(buf, m)
 
-		putMsgBuf(bp)
+		if err != nil {
+			return err
+		}
 	}
 
+	m := msgCreator()
+
+	err = proto.Unmarshal(buf, m)
 	if err != nil {
 		return err
 	}
 
-	switch m := m.(type) {
-	case *msg.CDemoPacket:
-		return p.decodeDemoPacket(tick, m, m, false)
-
-	case *msg.CDemoFullPacket:
-		return p.decodeDemoPacket(tick, m, m.GetPacket(), true)
+	if m, ok := m.(*msg.CDemoFullPacket); ok {
+		return p.queueFullPacket(tick, m)
 	}
 
 	p.queueFrame(tick, true, m)

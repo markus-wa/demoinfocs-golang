@@ -12,15 +12,28 @@ type queuedFrame struct {
 // frameBatch holds consecutive frames.
 type frameBatch struct {
 	frames []queuedFrame
-	msgs   []any // net-messages and the parser's own messages, e.g. queuedParserWarn
+	msgs   []queuedMsg // net-messages and the parser's own messages, e.g. queuedParserWarn
+
+	// Memory of the encoded messages, reused once all frames were handled.
+	arena       []byte
+	entities    []*packetEntities
+	numEntities int // how many of entities are in use
 }
+
+const (
+	minArena = 64 << 10
+
+	// maxArena is the largest arena that's reused. Batches with a larger one aren't added to.
+	maxArena = 1 << 20
+)
 
 // maxBatchFrames is the number of frames after which the parsing goroutine starts a new batch.
 const maxBatchFrames = 64
 
 // size is the number of objects in the batch: the messages, and the tick and end of each frame.
+// Each KB of the arena counts as one more, as the queue's size is meant to limit its memory.
 func (b *frameBatch) size() int {
-	return len(b.msgs) + 2*len(b.frames)
+	return len(b.msgs) + 2*len(b.frames) + cap(b.arena)>>10
 }
 
 // endFrame adds a frame with the messages added since the last one.
@@ -28,11 +41,58 @@ func (b *frameBatch) endFrame(tick ingameTickNumber, counted bool) {
 	b.frames = append(b.frames, queuedFrame{tick: tick, endMsg: len(b.msgs), counted: counted})
 }
 
+// dropFrame removes the messages added since the last frame.
+func (b *frameBatch) dropFrame() {
+	end := 0
+	if len(b.frames) > 0 {
+		end = b.frames[len(b.frames)-1].endMsg
+	}
+
+	clear(b.msgs[end:])
+	b.msgs = b.msgs[:end]
+}
+
+// full reports whether later frames should be added to another batch.
+func (b *frameBatch) full() bool {
+	return len(b.frames) >= maxBatchFrames || len(b.arena) >= maxArena/2
+}
+
+// alloc returns n bytes that can be used until the batch was handled.
+func (b *frameBatch) alloc(n int) []byte {
+	if cap(b.arena)-len(b.arena) < n {
+		// Earlier messages keep using the previous arena.
+		b.arena = make([]byte, 0, max(n, minArena, min(2*cap(b.arena), maxArena)))
+	}
+
+	start := len(b.arena)
+	b.arena = b.arena[:start+n]
+
+	return b.arena[start : start+n : start+n]
+}
+
+// allocEntities returns a packetEntities that can be used until the batch was handled.
+func (b *frameBatch) allocEntities() *packetEntities {
+	if b.numEntities == len(b.entities) {
+		b.entities = append(b.entities, new(packetEntities))
+	}
+
+	b.numEntities++
+
+	return b.entities[b.numEntities-1]
+}
+
 func (b *frameBatch) reset() {
 	clear(b.msgs)
 
 	b.msgs = b.msgs[:0]
 	b.frames = b.frames[:0]
+	b.numEntities = 0
+
+	if cap(b.arena) > maxArena {
+		b.arena = nil
+	}
+
+	b.arena = b.arena[:0]
 }
 
 // frameQueue hands frames from the parsing goroutine to the message-handling goroutine.
@@ -69,19 +129,19 @@ func newFrameQueue(bufferSize int, handle func(*frameBatch)) *frameQueue {
 }
 
 // begin returns the batch to add frames to, they're queued by publish().
-// It waits while the queue is full.
+// It waits while the queue is full, with a limit of 0 also while a frame is being handled.
 func (q *frameQueue) begin() *frameBatch {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	for q.size > q.limit && !q.closed {
+	for (q.size > q.limit || q.limit == 0 && q.handling) && !q.closed {
 		q.changed.Wait()
 	}
 
 	last := len(q.queued) - 1
 
 	switch {
-	case last >= 0 && len(q.queued[last].frames) < maxBatchFrames:
+	case last >= 0 && !q.queued[last].full():
 		// The message-handling goroutine hasn't taken it yet.
 		q.current = q.queued[last]
 		q.queued = q.queued[:last]

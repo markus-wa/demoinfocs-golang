@@ -1,6 +1,7 @@
 package demoinfocs
 
 import (
+	"bytes"
 	"testing"
 	"testing/synctest"
 
@@ -10,7 +11,7 @@ import (
 
 func queueTestFrame(q *frameQueue, tick int) {
 	b := q.begin()
-	b.msgs = append(b.msgs, tick)
+	b.msgs = append(b.msgs, queuedMsg{msg: tick})
 	b.endFrame(ingameTickNumber(tick), true)
 	q.publish()
 }
@@ -34,7 +35,7 @@ func TestFrameQueue_Order(t *testing.T) {
 			}
 
 			for _, m := range b.msgs {
-				msgs = append(msgs, m.(int))
+				msgs = append(msgs, m.msg.(int))
 			}
 		})
 
@@ -61,12 +62,12 @@ func TestFrameQueue_Order(t *testing.T) {
 }
 
 // The parsing goroutine waits once the buffer is full: there are never more objects than that in the queue
-// and being handled (but for one frame each). With a size of 0 only the frame after the handled one is queued.
+// and being handled (but for one frame each). With a size of 0 nothing is queued while a frame is being handled.
 func TestFrameQueue_Bounded(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ bufferSize, want int }{
-		{0, 2},
+		{0, 1},
 		{60, 2 * 11}, // a frame with one message has 3 objects
 	} {
 		synctest.Test(t, func(t *testing.T) {
@@ -108,4 +109,52 @@ func TestFrameQueue_HandledRightAway(t *testing.T) {
 		queueTestFrame(q, tick)
 		assert.Equal(t, 1, <-handled)
 	}
+}
+
+// The bytes of encoded messages count as well, and batches keep them apart until they're reset.
+func TestFrameQueue_BoundedBytes(t *testing.T) {
+	t.Parallel()
+
+	const msgSize = 100 << 10
+
+	synctest.Test(t, func(t *testing.T) {
+		blocked := make(chan struct{})
+		queued, handled := 0, 0
+
+		q := newFrameQueue(1000, func(b *frameBatch) {
+			<-blocked
+
+			for _, m := range b.msgs {
+				assert.Equal(t, bytes.Repeat([]byte{byte(handled)}, msgSize), m.encoded)
+
+				handled++
+			}
+		})
+
+		go func() {
+			for tick := range 200 {
+				b := q.begin()
+
+				encoded := b.alloc(msgSize)
+				for i := range encoded {
+					encoded[i] = byte(tick)
+				}
+
+				b.msgs = append(b.msgs, queuedMsg{encoded: encoded})
+				b.endFrame(ingameTickNumber(tick), true)
+				q.publish()
+
+				queued++
+			}
+		}()
+
+		synctest.Wait()
+		assert.Less(t, queued, 20)
+
+		close(blocked)
+		synctest.Wait()
+		assert.Equal(t, 200, handled)
+
+		q.close()
+	})
 }

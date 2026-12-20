@@ -123,9 +123,9 @@ type queuedUserCmds struct {
 
 var queuedUserCmdsPool = sync.Pool{New: func() any { return new(queuedUserCmds) }}
 
-// pendUserCmdButtons adds the live svc_UserCmds buf to p.pendingMsgs without unmarshalling it.
+// queueUserCmdButtons adds the live svc_UserCmds buf to b without unmarshalling it.
 // It's false if buf has to be unmarshalled, because more than its buttons are needed or it isn't what the game sends.
-func (p *Parser) pendUserCmdButtons(buf []byte) bool {
+func (p *Parser) queueUserCmdButtons(b *frameBatch, buf []byte) bool {
 	if p.config.UserCmdParsing != UserCmdParsingButtonsOnly || p.userCmdsHandled.Load() {
 		return false
 	}
@@ -136,13 +136,13 @@ func (p *Parser) pendUserCmdButtons(buf []byte) bool {
 	}
 
 	var queued *queuedUserCmds
-	if n := len(p.pendingMsgs); n > 0 {
-		queued, _ = p.pendingMsgs[n-1].(*queuedUserCmds)
+	if n := len(b.msgs); n > 0 {
+		queued, _ = b.msgs[n-1].msg.(*queuedUserCmds)
 	}
 
 	if queued == nil {
 		queued = queuedUserCmdsPool.Get().(*queuedUserCmds)
-		p.pendingMsgs = append(p.pendingMsgs, queued)
+		b.msgs = append(b.msgs, queuedMsg{msg: queued})
 	}
 
 	queued.buttons = append(queued.buttons, cmd)

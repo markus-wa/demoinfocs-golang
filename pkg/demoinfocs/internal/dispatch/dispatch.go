@@ -25,11 +25,17 @@ type Dispatcher struct {
 }
 
 // typeHandlers are the handlers of a type of object. They aren't changed but replaced, see Dispatcher.byType.
-type typeHandlers = atomic.Pointer[[]*handler]
+type typeHandlers = atomic.Pointer[handlerList]
+
+type handlerList struct {
+	handlers []*handler
+	user     bool // whether some of them are user code
+}
 
 type handler struct {
 	call func(object any)
 	t    reflect.Type // the parameter type of the handler
+	user bool
 }
 
 // RegisterHandler registers a handler of user code for objects of type T, or of a type that's assignable to T
@@ -39,7 +45,7 @@ type handler struct {
 // The returned function removes the handler, calling it more than once has no further effect.
 // Dispatch() calls that are in progress aren't affected by registering or removing handlers.
 func (d *Dispatcher) RegisterHandler[T any](h func(T)) (unregister func()) {
-	return d.register(reflect.TypeFor[T](), func(object any) {
+	return d.register(reflect.TypeFor[T](), true, func(object any) {
 		defer panics.GuardUser()
 
 		h(assign[T](object))
@@ -48,7 +54,7 @@ func (d *Dispatcher) RegisterHandler[T any](h func(T)) (unregister func()) {
 
 // RegisterInternalHandler is RegisterHandler() for handlers of the library itself: their panics aren't tagged.
 func (d *Dispatcher) RegisterInternalHandler[T any](h func(T)) {
-	d.register(reflect.TypeFor[T](), func(object any) {
+	d.register(reflect.TypeFor[T](), false, func(object any) {
 		h(assign[T](object))
 	})
 }
@@ -63,8 +69,8 @@ func assign[T any](object any) T {
 	return reflect.ValueOf(object).Convert(reflect.TypeFor[T]()).Interface().(T) //nolint:forcetypeassert // converted to T
 }
 
-func (d *Dispatcher) register(t reflect.Type, call func(any)) (unregister func()) {
-	h := &handler{call: call, t: t}
+func (d *Dispatcher) register(t reflect.Type, user bool, call func(any)) (unregister func()) {
+	h := &handler{call: call, t: t, user: user}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -105,22 +111,23 @@ func (d *Dispatcher) update(t reflect.Type) {
 }
 
 // find returns the handlers of a type of object, d.mu must be held.
-func (d *Dispatcher) find(object reflect.Type) *[]*handler {
-	var handlers []*handler
+func (d *Dispatcher) find(object reflect.Type) *handlerList {
+	list := new(handlerList)
 
 	for _, h := range d.handlers {
 		if object.AssignableTo(h.t) {
-			handlers = append(handlers, h)
+			list.handlers = append(list.handlers, h)
+			list.user = list.user || h.user
 		}
 	}
 
-	return &handlers
+	return list
 }
 
-func (d *Dispatcher) handlersOf(object reflect.Type) []*handler {
+func (d *Dispatcher) handlersOf(object reflect.Type) *handlerList {
 	if byType := d.byType.Load(); byType != nil {
 		if handlers, ok := (*byType)[object]; ok {
-			return *handlers.Load()
+			return handlers.Load()
 		}
 	}
 
@@ -138,18 +145,28 @@ func (d *Dispatcher) handlersOf(object reflect.Type) []*handler {
 	byType[object] = handlers
 	d.byType.Store(&byType)
 
-	return *handlers.Load()
+	return handlers.Load()
 }
 
 // HasHandlers reports whether objects of type T have a handler.
 func (d *Dispatcher) HasHandlers[T any]() bool {
-	return len(d.handlersOf(reflect.TypeFor[T]())) > 0
+	return d.HasHandlersOf(reflect.TypeFor[T]())
+}
+
+// HasHandlersOf reports whether objects of type t have a handler.
+func (d *Dispatcher) HasHandlersOf(t reflect.Type) bool {
+	return len(d.handlersOf(t).handlers) > 0
+}
+
+// HasUserHandlersOf reports whether objects of type t have a handler registered with RegisterHandler().
+func (d *Dispatcher) HasUserHandlersOf(t reflect.Type) bool {
+	return d.handlersOf(t).user
 }
 
 // Dispatch calls the handlers of the object's type in the order in which they were registered.
 // If a handler panics, the handlers after it aren't called.
 func (d *Dispatcher) Dispatch(object any) {
-	for _, h := range d.handlersOf(reflect.TypeOf(object)) {
+	for _, h := range d.handlersOf(reflect.TypeOf(object)).handlers {
 		h.call(object)
 	}
 }
