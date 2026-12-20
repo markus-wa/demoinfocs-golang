@@ -105,7 +105,7 @@ type demoInfo struct {
 }
 
 func (d *demoInfo) FindEntityByHandle(handle st.Handle) *st.Entity {
-	return d.FindEntityByID(int(handle)) // not EntityID(): the IDs of lastEntityID can exceed its 14 bits
+	return d.FindEntityByID(int(handle))
 }
 
 func (d *demoInfo) FindEntityByID(id int) *st.Entity {

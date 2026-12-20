@@ -25,7 +25,7 @@ func (h Handle) EntityID() int {
 	return int(h & constants.EntityHandleIndexMaskSource2)
 }
 
-// SerialNum returns the serial number in the handle, the lower 10 bits of Entity.SerialNum().
+// SerialNum returns the serial number in the handle. Networked handles only have the lower 10 bits of Entity.SerialNum().
 func (h Handle) SerialNum() int {
 	return int(h >> constants.MaxEdictBitsSource2)
 }
