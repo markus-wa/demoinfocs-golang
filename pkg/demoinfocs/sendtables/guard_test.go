@@ -59,7 +59,7 @@ func TestGuards_OnUpdate(t *testing.T) {
 	requireTagged(t, recoverPanic(func() { syntheticSet(e, nil, []string{"m_x"}, []any{2}, true, false) }))
 
 	_, e = newGuardTestEntity()
-	e.Property("m_x").onUpdate(func(PropertyValue) { userCallbackThatPanics() })
+	e.Property("m_x").onUpdate(new(PropertyUpdateHandler(func(PropertyValue) { userCallbackThatPanics() })))
 
 	requireUntagged(t, recoverPanic(func() { syntheticSet(e, nil, []string{"m_x"}, []any{2}, true, false) }))
 }
@@ -99,12 +99,12 @@ func TestGuards_OnDestroy(t *testing.T) {
 	p, e := newGuardTestEntity()
 	e.OnDestroy(userCallbackThatPanics)
 
-	requireTagged(t, recoverPanic(func() { syntheticDestroy(e, p) }))
+	requireTagged(t, recoverPanic(func() { syntheticDestroy(e, p, false) }))
 
 	p, e = newGuardTestEntity()
 	e.addOnDestroy(userCallbackThatPanics)
 
-	requireUntagged(t, recoverPanic(func() { syntheticDestroy(e, p) }))
+	requireUntagged(t, recoverPanic(func() { syntheticDestroy(e, p, false) }))
 }
 
 func TestGuards_OnCreateFinished(t *testing.T) {

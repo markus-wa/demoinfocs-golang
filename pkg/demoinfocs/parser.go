@@ -160,7 +160,7 @@ func (p *Parser) CurrentFrame() int {
 
 // CurrentTime returns the time elapsed since the start of the demo
 func (p *Parser) CurrentTime() time.Duration {
-	return time.Duration(float32(p.gameState.ingameTick) * p.tickInterval * float32(time.Second))
+	return time.Duration(float64(p.gameState.ingameTick) * float64(p.tickInterval) * float64(time.Second))
 }
 
 // TickRate returns the tick-rate the server ran on during the game.
@@ -193,7 +193,7 @@ func legacyTickRate(h header) float64 {
 // Otherwise returns tick time based on demo header or -1 if the header info isn't available.
 func (p *Parser) TickTime() time.Duration {
 	if p.tickInterval != 0 {
-		return time.Duration(float32(time.Second) * p.tickInterval)
+		return time.Duration(float64(time.Second) * float64(p.tickInterval))
 	}
 
 	if p.header != nil {

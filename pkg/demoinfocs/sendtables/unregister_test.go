@@ -16,6 +16,20 @@ type callbackMethod struct {
 	name     string
 	register func(p *parser, e *Entity, f func()) (unregister func())
 	fire     func(p *parser, e *Entity)
+	// handlers returns how many handlers dispatch goes through.
+	handlers func(p *parser, e *Entity) int
+}
+
+func updateHandlerCount(_ *parser, e *Entity) (n int) {
+	for _, hs := range e.updateHandlers {
+		n += len(hs)
+	}
+
+	for _, hs := range e.handlersByFP {
+		n += len(hs)
+	}
+
+	return n
 }
 
 var callbackMethods = []callbackMethod{
@@ -24,25 +38,29 @@ var callbackMethods = []callbackMethod{
 		register: func(p *parser, _ *Entity, f func()) func() {
 			return p.classesByName[guardTestClass].OnEntityCreated(func(*Entity) { f() })
 		},
-		fire: func(p *parser, e *Entity) { syntheticCreate(e, p) },
+		fire:     func(p *parser, e *Entity) { syntheticCreate(e, p) },
+		handlers: func(p *parser, _ *Entity) int { return len(p.classesByName[guardTestClass].createdHandlers) },
 	},
 	{
 		name:     "Entity.OnCreateFinished",
 		register: func(_ *parser, e *Entity, f func()) func() { return e.OnCreateFinished(f) },
 		fire:     func(p *parser, e *Entity) { syntheticCreate(e, p) },
+		handlers: func(_ *parser, e *Entity) int { return len(e.onCreateFinished) },
 	},
 	{
 		name:     "Entity.OnUpdateFinished",
 		register: func(_ *parser, e *Entity, f func()) func() { return e.OnUpdateFinished(f) },
 		fire:     func(p *parser, e *Entity) { syntheticSet(e, p, []string{"m_x"}, []any{2}, true, true) },
+		handlers: func(_ *parser, e *Entity) int { return len(e.onUpdateFinished) },
 	},
 	{
 		name:     "Entity.OnDestroy",
 		register: func(_ *parser, e *Entity, f func()) func() { return e.OnDestroy(f) },
 		fire: func(p *parser, e *Entity) {
 			e.active = true // so it can be destroyed more than once
-			syntheticDestroy(e, p)
+			syntheticDestroy(e, p, false)
 		},
+		handlers: func(_ *parser, e *Entity) int { return len(e.onDestroy) },
 	},
 	{
 		name:     "Entity.OnLeavePVS",
@@ -51,18 +69,21 @@ var callbackMethods = []callbackMethod{
 			e.inPVS = true // so it can leave more than once
 			syntheticLeave(e, p)
 		},
+		handlers: func(_ *parser, e *Entity) int { return len(e.onLeavePVS) },
 	},
 	{
 		name:     "Entity.OnEnterPVS",
 		register: func(_ *parser, e *Entity, f func()) func() { return e.OnEnterPVS(f) },
 		fire:     func(_ *parser, e *Entity) { e.fireEnterPVS() },
+		handlers: func(_ *parser, e *Entity) int { return len(e.onEnterPVS) },
 	},
 	{
 		name: "Property.OnUpdate",
 		register: func(_ *parser, e *Entity, f func()) func() {
 			return e.Property("m_x").OnUpdate(func(PropertyValue) { f() })
 		},
-		fire: func(_ *parser, e *Entity) { syntheticSet(e, nil, []string{"m_x"}, []any{2}, true, false) },
+		fire:     func(_ *parser, e *Entity) { syntheticSet(e, nil, []string{"m_x"}, []any{2}, true, false) },
+		handlers: updateHandlerCount,
 	},
 	{
 		name: "Entity.OnPositionUpdate",
@@ -75,6 +96,7 @@ var callbackMethods = []callbackMethod{
 			syntheticSet(e, nil, syntheticPositionProps, []any{cellX, uint64(1), uint64(1), float32(1), float32(1), float32(1)}, false, false)
 			syntheticSet(e, nil, []string{propCellX}, []any{cellX + 1}, true, false)
 		},
+		handlers: updateHandlerCount,
 	},
 }
 
@@ -111,6 +133,29 @@ func TestUnregister(t *testing.T) {
 
 			m.fire(p, e)
 			assert.Equal(t, []string{"a", "c", "d"}, fired)
+		})
+	}
+}
+
+func TestUnregister_LeavesNothingToDispatch(t *testing.T) {
+	t.Parallel()
+
+	for _, m := range callbackMethods {
+		t.Run(m.name, func(t *testing.T) {
+			t.Parallel()
+
+			p, e := newGuardTestEntity()
+
+			m.register(p, e, func() {})
+
+			before := m.handlers(p, e)
+			require.Positive(t, before)
+
+			for range 3 {
+				m.register(p, e, func() {})()
+			}
+
+			assert.Equal(t, before, m.handlers(p, e))
 		})
 	}
 }
@@ -173,6 +218,9 @@ func TestUnregister_OnUpdate_PolyTypeSwitch(t *testing.T) {
 
 	e.dispatchUpdate(polySubPath(), int32(1))
 	assert.Equal(t, []string{"kept"}, fired)
+
+	key, _ := fpFlatKey(polySubPath())
+	assert.Len(t, e.handlersByFP[key], 1)
 }
 
 // A re-entry compares each handler's value from before with the one after, by the handler's position in handlerLog:

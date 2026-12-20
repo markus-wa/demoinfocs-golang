@@ -177,7 +177,13 @@ func UpdateUnfinished(e *st.Entity, props ...Prop) {
 // then the parser's entity handlers (Left|Deleted). Destroying an entity again does nothing,
 // unless it was re-activated by Set, Update or UpdateUnfinished in between.
 func Destroy(e *st.Entity) {
-	stbridge.Destroy(e, parserOf(e))
+	stbridge.Destroy(e, parserOf(e), false)
+}
+
+// Replace is like Destroy, but like an entity packet that creates a new entity at e's index without deleting e first:
+// e.Replaced() is true, also for the OnDestroy delegates. It doesn't create the new entity.
+func Replace(e *st.Entity) {
+	stbridge.Destroy(e, parserOf(e), true)
 }
 
 // Leave makes the entity leave the PVS without deleting it, like an entity packet does:

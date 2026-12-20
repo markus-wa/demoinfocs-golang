@@ -47,6 +47,15 @@ func TestParser_CurrentTime(t *testing.T) {
 	assert.Equal(t, 6*time.Second, p.CurrentTime())
 }
 
+func TestParser_CurrentTime_Exact(t *testing.T) {
+	p := &Parser{
+		tickInterval: 0.015625,
+		gameState:    &GameState{ingameTick: 64*60*60 + 1},
+	}
+
+	assert.Equal(t, time.Hour+15625*time.Microsecond, p.CurrentTime())
+}
+
 func TestParser_TickRate(t *testing.T) {
 	assert.Equal(t, float64(5), math.Round((&Parser{tickInterval: 0.2}).TickRate()))
 }
@@ -63,7 +72,9 @@ func TestParser_TickRate_FallbackToHeader(t *testing.T) {
 }
 
 func TestParser_TickTime(t *testing.T) {
-	assert.Equal(t, time.Duration(200)*time.Millisecond, (&Parser{tickInterval: 0.2}).TickTime())
+	assert.Equal(t, 15625*time.Microsecond, (&Parser{tickInterval: 0.015625}).TickTime())
+	// the float32 closest to 0.2 is 0.20000000298
+	assert.Equal(t, 200*time.Millisecond+2*time.Nanosecond, (&Parser{tickInterval: 0.2}).TickTime())
 }
 
 func TestParser_TickTime_FallbackToHeader(t *testing.T) {

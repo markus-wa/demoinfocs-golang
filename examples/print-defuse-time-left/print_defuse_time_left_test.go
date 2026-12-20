@@ -42,28 +42,28 @@ func TestDefuseTimeLeft(t *testing.T) {
 	_, _ = io.Copy(&stderrBuf, errReader)
 
 	expected := `> Round 4 / Site B
-Bomb planted by Twister    [6m29.593759744s]
-Bomb defused by Fynjy      [6m50.92186112s]
+Bomb planted by Twister    [6m29.59375s]
+Bomb defused by Fynjy      [6m50.921875s]
 Time remaining on the bomb: 18.67 seconds
 
 > Round 7 / Site B
-Bomb planted by KEP      [10m34.531217408s]
-Bomb defused by САВВА    [10m52.437487616s]
+Bomb planted by KEP      [10m34.53125s]
+Bomb defused by САВВА    [10m52.4375s]
 Time remaining on the bomb: 22.09 seconds
 
 > Round 12 / Site A
-Bomb planted by ezKenni        [19m18.85932544s]
-Bomb defused by PLAKAL_KLEN    [19m40.750053376s]
+Bomb planted by ezKenni        [19m18.859375s]
+Bomb defused by PLAKAL_KLEN    [19m40.75s]
 Time remaining on the bomb: 18.11 seconds
 
 > Round 15 / Site B
-Bomb planted by ⸸ДУКАЛИС⸸    [23m3.43743488s]
-Bomb defused by САВВА        [23m37.796911104s]
+Bomb planted by ⸸ДУКАЛИС⸸    [23m3.4375s]
+Bomb defused by САВВА        [23m37.796875s]
 Time remaining on the bomb: 5.64 seconds
 
 > Round 19 / Site B
-Bomb planted by САВВА        [28m23.421935616s]
-Bomb defused by ⸸ДУКАЛИС⸸    [28m59.374985216s]
+Bomb planted by САВВА        [28m23.421875s]
+Bomb defused by ⸸ДУКАЛИС⸸    [28m59.375s]
 Time remaining on the bomb: 4.05 seconds
 
 `

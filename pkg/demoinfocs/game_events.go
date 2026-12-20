@@ -435,7 +435,7 @@ func (geh gameEventHandler) playerSound(data map[string]*msg.CMsgSource1LegacyGa
 	geh.dispatch(events.PlayerSound{
 		Player:   geh.playerByUserID32(data["userid"].GetValShort()),
 		Radius:   int(data["radius"].GetValLong()),
-		Duration: time.Duration(data["duration"].GetValFloat() * float32(time.Second)),
+		Duration: time.Duration(float64(data["duration"].GetValFloat()) * float64(time.Second)),
 	})
 }
 

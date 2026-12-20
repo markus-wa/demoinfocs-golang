@@ -41,19 +41,19 @@ type Entity struct {
 	// budgetSlots are the live slots charged for the entity, see entityBudget.
 	budgetSlots int64
 
-	onCreateFinished []func()
-	onUpdateFinished []func()
-	onDestroy        []func()
-	onLeavePVS       []func()
-	onEnterPVS       []func()
-	updateHandlers   map[string][]PropertyUpdateHandler
+	onCreateFinished []*func()
+	onUpdateFinished []*func()
+	onDestroy        []*func()
+	onLeavePVS       []*func()
+	onEnterPVS       []*func()
+	updateHandlers   map[string][]*PropertyUpdateHandler
 	// handlerLog preserves the global registration order of update handlers.
 	// updateHandlers remains the name-keyed index for lookup; this log is the
 	// single source of truth for dispatch ordering (handlersByFP rebuilds and
-	// the initial entity-creation dispatch). Unregistered handlers stay in it as
-	// no-ops (see guardHandler), so the log is append-only and never stale.
+	// the initial entity-creation dispatch). An unregistered handler's entry stays
+	// in it without the handler: reentry refers to the entries by position.
 	handlerLog   []handlerRegistration
-	handlersByFP map[uint64][]PropertyUpdateHandler
+	handlersByFP map[uint64][]*PropertyUpdateHandler
 	// handlerRoots has rootBit(fp) set for every key in handlersByFP,
 	// so dispatchUpdate skips the map lookup for most updates, which have no handler.
 	// shortcut: filters on path[0] only, so updates of unhandled sub-fields under a handled root
@@ -67,7 +67,7 @@ type Entity struct {
 // dispatch order can follow registration order instead of map-iteration order.
 type handlerRegistration struct {
 	name    string
-	handler PropertyUpdateHandler
+	handler *PropertyUpdateHandler // nil once unregistered
 }
 
 // ServerClass returns the entity's server-class.
@@ -154,31 +154,24 @@ func (p *Property) Value() PropertyValue {
 // The returned function unregisters the handler; calling it more than once has no further effect.
 // Only call it from inside a handler or while the parser isn't parsing. It takes effect at once: a handler that's
 // unregistered by another one isn't called for the current update anymore (demoinfocs.Parser.On() still delivers
-// the current event). A small wrapper of the handler stays registered.
+// the current event).
+//
+// A handler registered by OnUpdate or Entity.OnPositionUpdate leaves a small record in the entity when it's
+// unregistered, other handlers leave nothing behind.
 func (p *Property) OnUpdate(handler PropertyUpdateHandler) (unregister func()) {
-	guarded, unregister := guardHandler(handler)
-	p.onUpdate(guarded)
-
-	return unregister
-}
-
-// guardHandler tags the panics of a user's handler as user-code panics.
-func guardHandler[T any](handler func(T)) (guarded func(T), unregister func()) {
-	guarded = func(v T) {
-		if handler == nil {
-			return
-		}
-
+	guarded := PropertyUpdateHandler(func(v PropertyValue) {
 		defer panics.GuardUser()
 
 		handler(v)
-	}
+	})
+	logStart := len(p.entity.handlerLog)
+	p.onUpdate(&guarded)
 
-	return guarded, func() { handler = nil }
+	return func() { p.entity.removeUpdateHandler(&guarded, logStart) }
 }
 
 // onUpdate is OnUpdate without tagging the handler's panics as user-code panics.
-func (p *Property) onUpdate(handler PropertyUpdateHandler) {
+func (p *Property) onUpdate(handler *PropertyUpdateHandler) {
 	p.entity.updateHandlers[p.name] = append(p.entity.updateHandlers[p.name], handler)
 	p.entity.handlerLog = append(p.entity.handlerLog, handlerRegistration{name: p.name, handler: handler})
 	p.entity.addHandlerByFP(p.name, handler)
@@ -187,7 +180,7 @@ func (p *Property) onUpdate(handler PropertyUpdateHandler) {
 
 // addHandlerByFP registers handler in the fast field-path-keyed lookup table.
 // Called alongside every updateHandlers insertion so the two maps stay in sync.
-func (e *Entity) addHandlerByFP(name string, handler PropertyUpdateHandler) {
+func (e *Entity) addHandlerByFP(name string, handler *PropertyUpdateHandler) {
 	fp := newFieldPath()
 	defer fp.release()
 
@@ -201,11 +194,43 @@ func (e *Entity) addHandlerByFP(name string, handler PropertyUpdateHandler) {
 	}
 
 	if e.handlersByFP == nil {
-		e.handlersByFP = make(map[uint64][]PropertyUpdateHandler)
+		e.handlersByFP = make(map[uint64][]*PropertyUpdateHandler)
 	}
 
 	e.handlersByFP[key] = append(e.handlersByFP[key], handler)
 	e.handlerRoots |= rootBit(fp)
+}
+
+// removeUpdateHandler unregisters handler from all properties it's registered on.
+// logStart is the position of its first entry in e.handlerLog.
+func (e *Entity) removeUpdateHandler(handler *PropertyUpdateHandler, logStart int) {
+	noop := func(PropertyValue) {}
+
+	for i := logStart; i < len(e.handlerLog); i++ {
+		if r := &e.handlerLog[i]; r.handler == handler {
+			r.handler = nil
+			e.updateHandlers[r.name] = removeHandler(e.updateHandlers[r.name], handler, noop)
+		}
+	}
+
+	for key, handlers := range e.handlersByFP {
+		e.handlersByFP[key] = removeHandler(handlers, handler, noop)
+	}
+}
+
+// registerHandler adds handler to handlers, see removeHandler() for noop.
+func registerHandler[F any](handlers *[]*F, handler, noop F) (unregister func()) {
+	*handlers = append(*handlers, &handler)
+
+	return func() { *handlers = removeHandler(*handlers, &handler, noop) }
+}
+
+// removeHandler returns a copy of handlers without handler. A dispatch that's ranging over handlers goes on
+// undisturbed, but calls noop instead of handler.
+func removeHandler[F any](handlers []*F, handler *F, noop F) []*F {
+	*handler = noop
+
+	return slices.DeleteFunc(slices.Clone(handlers), func(h *F) bool { return h == handler })
 }
 
 // rootBit is fp's bit in Entity.handlerRoots.
@@ -267,10 +292,12 @@ func (e *Entity) rebuildHandlersByFP() {
 		return
 	}
 
-	e.handlersByFP = make(map[uint64][]PropertyUpdateHandler, len(e.updateHandlers))
+	e.handlersByFP = make(map[uint64][]*PropertyUpdateHandler, len(e.updateHandlers))
 
 	for _, r := range e.handlerLog {
-		e.addHandlerByFP(r.name, r.handler)
+		if r.handler != nil {
+			e.addHandlerByFP(r.name, r.handler)
+		}
 	}
 }
 
@@ -281,7 +308,9 @@ func (e *Entity) rebuildHandlersByFP() {
 // initial state immediately.
 func (e *Entity) fireInitialUpdateHandlers() {
 	for _, r := range e.handlerLog {
-		r.handler(e.MustPropertyValue(r.name))
+		if r.handler != nil {
+			(*r.handler)(e.MustPropertyValue(r.name))
+		}
 	}
 }
 
@@ -329,7 +358,8 @@ var bindFactoryByType = map[stbridge.PropertyValueType]bindFactory{
 // t indicates which field of the PropertyValue to use.
 // Only for the parser's own bindings, its panics (e.g. a wrong pointer type) aren't tagged as user-code panics.
 func (p *Property) bind(variable any, t stbridge.PropertyValueType) {
-	p.onUpdate(bindFactoryByType[t](variable))
+	handler := bindFactoryByType[t](variable)
+	p.onUpdate(&handler)
 }
 
 // Property finds a property on the entity by name.
@@ -503,56 +533,45 @@ func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
 	}
 
 	pos := new(r3.Vector)
-	firePosUpdate := func(PropertyValue) {
-		if h == nil {
-			return
-		}
-
+	firePosUpdate := PropertyUpdateHandler(func(PropertyValue) {
 		newPos := e.Position()
 		if *pos != newPos {
 			guarded(newPos)
 			*pos = newPos
 		}
-	}
+	})
 
-	e.Property(propCellX).onUpdate(firePosUpdate)
-	e.Property(propCellY).onUpdate(firePosUpdate)
-	e.Property(propCellZ).onUpdate(firePosUpdate)
-	e.Property(propVecX).onUpdate(firePosUpdate)
-	e.Property(propVecY).onUpdate(firePosUpdate)
-	e.Property(propVecZ).onUpdate(firePosUpdate)
+	logStart := len(e.handlerLog)
 
-	return func() { h = nil }
+	e.Property(propCellX).onUpdate(&firePosUpdate)
+	e.Property(propCellY).onUpdate(&firePosUpdate)
+	e.Property(propCellZ).onUpdate(&firePosUpdate)
+	e.Property(propVecX).onUpdate(&firePosUpdate)
+	e.Property(propVecY).onUpdate(&firePosUpdate)
+	e.Property(propVecZ).onUpdate(&firePosUpdate)
+
+	return func() { e.removeUpdateHandler(&firePosUpdate, logStart) }
 }
 
 // OnDestroy registers a function to be called on the entity's destruction.
 //
 // The returned function unregisters the delegate, see Property.OnUpdate().
 func (e *Entity) OnDestroy(delegate func()) (unregister func()) {
-	guarded, unregister := guardDelegate(delegate)
-	e.addOnDestroy(guarded)
-
-	return unregister
+	return registerDelegate(&e.onDestroy, delegate)
 }
 
-// guardDelegate tags the panics of a user's delegate as user-code panics.
-func guardDelegate(delegate func()) (guarded, unregister func()) {
-	guarded = func() {
-		if delegate == nil {
-			return
-		}
-
+// registerDelegate adds a user's delegate to delegates and tags its panics as user-code panics.
+func registerDelegate(delegates *[]*func(), delegate func()) (unregister func()) {
+	return registerHandler(delegates, func() {
 		defer panics.GuardUser()
 
 		delegate()
-	}
-
-	return guarded, func() { delegate = nil }
+	}, func() {})
 }
 
 // addOnDestroy is OnDestroy without tagging the delegate's panics as user-code panics.
 func (e *Entity) addOnDestroy(delegate func()) {
-	e.onDestroy = append(e.onDestroy, delegate)
+	e.onDestroy = append(e.onDestroy, &delegate)
 }
 
 // Replaced returns true if the entity was destroyed because the server created a new entity (new serial) at its index
@@ -569,7 +588,7 @@ func (e *Entity) destroy() {
 	e.inPVS = false
 
 	for _, delegate := range e.onDestroy {
-		delegate()
+		(*delegate)()
 	}
 }
 
@@ -592,10 +611,7 @@ func (e *Entity) InPVS() bool {
 //
 // The returned function unregisters the delegate, see Property.OnUpdate().
 func (e *Entity) OnLeavePVS(delegate func()) (unregister func()) {
-	guarded, unregister := guardDelegate(delegate)
-	e.onLeavePVS = append(e.onLeavePVS, guarded)
-
-	return unregister
+	return registerDelegate(&e.onLeavePVS, delegate)
 }
 
 // OnEnterPVS registers a function to be called when the entity re-enters the snapshot (the PVS) - the same object,
@@ -613,15 +629,12 @@ func (e *Entity) OnLeavePVS(delegate func()) (unregister func()) {
 //
 // The returned function unregisters the delegate, see Property.OnUpdate().
 func (e *Entity) OnEnterPVS(delegate func()) (unregister func()) {
-	guarded, unregister := guardDelegate(delegate)
-	e.onEnterPVS = append(e.onEnterPVS, guarded)
-
-	return unregister
+	return registerDelegate(&e.onEnterPVS, delegate)
 }
 
 func (e *Entity) fireEnterPVS() {
 	for _, delegate := range e.onEnterPVS {
-		delegate()
+		(*delegate)()
 	}
 }
 
@@ -658,7 +671,9 @@ func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget
 	re := &reentry{values: make([]any, len(e.handlerLog))}
 
 	for i, h := range e.handlerLog {
-		re.values[i] = e.handlerValue(h.name)
+		if h.handler != nil {
+			re.values[i] = e.handlerValue(h.name)
+		}
 	}
 
 	e.state = &fieldState{state: make([]any, 0, entityInitialStateSlots)}
@@ -701,12 +716,16 @@ func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget
 // Handlers registered after reenter() (by the parser's entity handlers) don't fire.
 func (e *Entity) fireReentry(re *reentry) {
 	for i, h := range e.handlerLog[:len(re.values)] {
+		if h.handler == nil {
+			continue
+		}
+
 		v := e.handlerValue(h.name)
 		if v == nil || sameHandlerValue(re.values[i], v) {
 			continue
 		}
 
-		h.handler(PropertyValue{Any: v})
+		(*h.handler)(PropertyValue{Any: v})
 	}
 
 	e.fireEnterPVS()
@@ -742,7 +761,7 @@ func (e *Entity) leavePVS() {
 	e.inPVS = false
 
 	for _, delegate := range e.onLeavePVS {
-		delegate()
+		(*delegate)()
 	}
 }
 
@@ -765,20 +784,17 @@ func (e *Entity) leavePVS() {
 //
 // The returned function unregisters the delegate, see Property.OnUpdate().
 func (e *Entity) OnUpdateFinished(delegate func()) (unregister func()) {
-	guarded, unregister := guardDelegate(delegate)
-	e.addOnUpdateFinished(guarded)
-
-	return unregister
+	return registerDelegate(&e.onUpdateFinished, delegate)
 }
 
 // addOnUpdateFinished is OnUpdateFinished without tagging the delegate's panics as user-code panics.
 func (e *Entity) addOnUpdateFinished(delegate func()) {
-	e.onUpdateFinished = append(e.onUpdateFinished, delegate)
+	e.onUpdateFinished = append(e.onUpdateFinished, &delegate)
 }
 
 func (e *Entity) fireUpdateFinished() {
 	for _, f := range e.onUpdateFinished {
-		f()
+		(*f)()
 	}
 }
 
@@ -787,15 +803,12 @@ func (e *Entity) fireUpdateFinished() {
 //
 // The returned function unregisters the delegate, see Property.OnUpdate().
 func (e *Entity) OnCreateFinished(delegate func()) (unregister func()) {
-	guarded, unregister := guardDelegate(delegate)
-	e.addOnCreateFinished(guarded)
-
-	return unregister
+	return registerDelegate(&e.onCreateFinished, delegate)
 }
 
 // addOnCreateFinished is OnCreateFinished without tagging the delegate's panics as user-code panics.
 func (e *Entity) addOnCreateFinished(delegate func()) {
-	e.onCreateFinished = append(e.onCreateFinished, delegate)
+	e.onCreateFinished = append(e.onCreateFinished, &delegate)
 }
 
 // newEntity returns a new entity for the given index, serial and class
@@ -821,7 +834,7 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 		polySerializers:  polySerializers,
 		onCreateFinished: nil,
 		onDestroy:        nil,
-		updateHandlers:   make(map[string][]PropertyUpdateHandler),
+		updateHandlers:   make(map[string][]*PropertyUpdateHandler),
 		propCache:        map[string]*Property{},
 	}
 }
@@ -982,7 +995,7 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 			}
 
 			for _, h := range e.handlersByFP[key] {
-				h(PropertyValue{Any: val})
+				(*h)(PropertyValue{Any: val})
 			}
 
 			return
@@ -991,7 +1004,7 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 	// Fallback: deep/large path — look up by name
 	name := e.class.getNameForFieldPath(fp, e.polySerializers)
 	for _, h := range e.updateHandlers[name] {
-		h(PropertyValue{Any: val})
+		(*h)(PropertyValue{Any: val})
 	}
 }
 
@@ -1307,12 +1320,12 @@ func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass
 
 	// Fire created-handlers so update-handlers can be registered
 	for _, h := range class.createdHandlers {
-		h(e)
+		(*h)(e)
 	}
 
 	// Fire all post-creation actions
 	for _, f := range e.onCreateFinished {
-		f()
+		(*f)()
 	}
 
 	return e

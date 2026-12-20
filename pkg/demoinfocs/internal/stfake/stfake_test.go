@@ -213,6 +213,19 @@ func TestCreate_Order(t *testing.T) {
 	assert.False(t, e.Replaced())
 }
 
+func TestReplace(t *testing.T) {
+	e := stfake.NewEntity(1)
+
+	var replaced []bool
+
+	e.OnDestroy(func() { replaced = append(replaced, e.Replaced()) })
+
+	stfake.Replace(e)
+	stfake.Replace(e)
+
+	assert.Equal(t, []bool{true}, replaced)
+}
+
 func TestCreate_WithoutParser(t *testing.T) {
 	e := stfake.NewEntity(1, stfake.P("m_a", int32(1)))
 

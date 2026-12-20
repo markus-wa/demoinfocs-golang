@@ -9,7 +9,8 @@ func init() {
 		return newParser()
 	}
 	stbridge.OnUpdate = func(prop, handler any) {
-		prop.(*Property).onUpdate(handler.(PropertyUpdateHandler))
+		h := handler.(PropertyUpdateHandler)
+		prop.(*Property).onUpdate(&h)
 	}
 	stbridge.OnEntityCreated = func(class, handler any) {
 		class.(*ServerClass).onEntityCreated(handler.(EntityCreatedHandler))

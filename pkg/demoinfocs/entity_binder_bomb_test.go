@@ -183,7 +183,10 @@ func createFakeC4(stParser stfake.Parser, owner uint64) (func(owner uint64), *st
 
 // addFakeBombCarrier registers a player whose pawn has the handle testBombPawnHandle.
 func addFakeBombCarrier(gs *GameState) *cs.Player {
-	gs.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID)
+	gs.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID,
+		stfake.P("m_hController", uint64(testBombControllerID)),
+		stfake.P("m_nWhichBombZone", int32(1)),
+	)
 
 	pl := csNewPlayer(gs.demoInfo)
 	state := csPlayer(pl)
@@ -191,6 +194,7 @@ func addFakeBombCarrier(gs *GameState) *cs.Player {
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
 	)
+	gs.entities[testBombControllerID] = state.Entity
 	state.EntityID = testBombControllerID
 	state.UserID = 1
 	gs.playersByUserID[pl.UserID()] = pl
@@ -583,6 +587,36 @@ func TestEntityBinder_BindBomb(t *testing.T) {
 
 		assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, dispatchedOf[events.BombPickup](h.dispatched))
 		assert.Equal(t, []events.BombDropped{{BombEventBase: events.BombEventBase{Player: pl}, EntityID: testBombC4ID}}, dispatchedOf[events.BombDropped](h.dispatched))
+	})
+
+	t.Run("C4 re-created mid-plant", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			destroy func(c4 *st.Entity)
+			aborted bool
+		}{
+			{name: "replaced", destroy: stfake.Replace, aborted: true},
+			{name: "deleted", destroy: stfake.Destroy}, // e.g. the plant was finished
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h := newBombHarness()
+				base := events.BombEventBase{Player: addFakeBombCarrier(h.gameState)}
+
+				_, c4 := createFakeC4(h.stParser, testBombPawnHandle)
+				stfake.Update(c4, stfake.P("m_bStartedArming", true))
+				assert.Equal(t, []events.BombPlantBegin{{BombEventBase: base, Site: events.BombsiteA}}, dispatchedOf[events.BombPlantBegin](h.dispatched))
+
+				tc.destroy(c4)
+
+				var want []events.BombPlantAborted
+				if tc.aborted {
+					want = append(want, events.BombPlantAborted{BombEventBase: base})
+				}
+
+				assert.Equal(t, want, dispatchedOf[events.BombPlantAborted](h.dispatched))
+				assert.Nil(t, h.gameState.currentPlanter)
+			})
+		}
 	})
 
 	t.Run("planted and exploded", func(t *testing.T) {
