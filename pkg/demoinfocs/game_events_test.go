@@ -7,6 +7,7 @@ import (
 
 	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
@@ -15,6 +16,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 // See #90
@@ -977,6 +979,130 @@ func TestBombEvents_Site(t *testing.T) {
 		events.BombDefused{Site: events.BombsiteB},
 		events.BombExplode{Site: events.BombsiteB},
 	}, got)
+}
+
+// The type of the site key differs between demos, see gameEventKeyTypeLong.
+func TestBombEvents_SiteAsLong(t *testing.T) {
+	p := NewParser(rand.Reader)
+	p.entityBinder.bombsiteA.index = 70_000
+
+	base, site, err := p.gameEventHandler.bombEvent(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {Type: proto.Int32(3), ValLong: proto.Int32(70_000)},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, events.BombEventBase{}, base)
+	assert.Equal(t, events.BombsiteA, site)
+}
+
+func TestBombEvents_UnknownSiteIndex(t *testing.T) {
+	data := map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"site": {ValShort: proto.Int32(7)},
+	}
+
+	for _, tc := range []struct {
+		name       string
+		ignore     bool
+		wantErr    error
+		wantEvents []events.BombEvent
+	}{
+		{"error", false, ErrBombsiteIndexNotFound, nil},
+		{"ignored", true, nil, []events.BombEvent{events.BombExplode{Site: events.BombsiteUnknown}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(rand.Reader, WithIgnoreErrBombsiteIndexNotFound(tc.ignore))
+			p.disableMimicSource1GameEvents = true
+
+			var got []events.BombEvent
+			p.On(func(e events.BombEvent) {
+				got = append(got, e)
+			})
+
+			p.gameEventHandler.bombExploded(data)
+
+			assert.ErrorIs(t, errorOf(&p.abort), tc.wantErr)
+			assert.Equal(t, tc.wantEvents, got)
+		})
+	}
+}
+
+func TestBombBeginDefuse(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		c4       *st.Entity
+		wantSite events.Bombsite
+	}{
+		{"closest bombsite", stfake.NewEntity(1, stfake.Pos(r3.Vector{X: 90})), events.BombsiteB},
+		{"unknown bomb position", nil, events.BombsiteUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(rand.Reader)
+			p.disableMimicSource1GameEvents = true
+			p.entityBinder.bombsiteA.center = r3.Vector{X: 10}
+			p.entityBinder.bombsiteB.center = r3.Vector{X: 100}
+			csBomb(&p.gameState.bomb).PlantedC4 = tc.c4
+			defuser := addFakeBombCarrier(p.gameState)
+
+			var got []events.BombDefuseStart
+			p.On(func(e events.BombDefuseStart) {
+				got = append(got, e)
+			})
+
+			p.gameEventHandler.bombBeginDefuse(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+				"userid": {ValShort: proto.Int32(int32(defuser.UserID()))},
+				"haskit": {ValBool: proto.Bool(true)},
+			})
+
+			assert.Equal(t, []events.BombDefuseStart{{
+				BombEventBase: events.BombEventBase{Player: defuser},
+				Site:          tc.wantSite,
+				HasKit:        true,
+			}}, got)
+			assert.Same(t, defuser, p.gameState.currentDefuser)
+		})
+	}
+}
+
+func TestHostageHurt(t *testing.T) {
+	const hostageID = 200
+
+	p := NewParser(rand.Reader)
+	attacker := addFakeBombCarrier(p.gameState)
+	hostage := csNewHostage(p.demoInfoProvider, stfake.NewEntity(hostageID))
+	p.gameState.hostages[hostageID] = hostage
+
+	var got []events.HostageHurt
+	p.On(func(e events.HostageHurt) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.hostageHurt(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid":  {ValShort: proto.Int32(int32(attacker.UserID()))},
+		"hostage": {ValShort: proto.Int32(hostageID)},
+	})
+
+	assert.Equal(t, []events.HostageHurt{{Attacker: attacker, Hostage: hostage}}, got)
+}
+
+func TestWeaponFire(t *testing.T) {
+	p := NewParser(rand.Reader)
+	p.disableMimicSource1GameEvents = true
+	shooter := addFakeBombCarrier(p.gameState)
+
+	var got []events.WeaponFire
+	p.On(func(e events.WeaponFire) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.weaponFire(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"userid": {ValShort: proto.Int32(int32(shooter.UserID()))},
+		"weapon": {ValString: proto.String("weapon_ak47")},
+	})
+
+	require.Len(t, got, 1)
+	assert.Same(t, shooter, got[0].Shooter)
+	assert.Equal(t, cs.EqAK47, got[0].Weapon.Type())
+	assert.Equal(t, "weapon_ak47", got[0].Weapon.OriginalString())
 }
 
 func TestBulletDamage(t *testing.T) {
