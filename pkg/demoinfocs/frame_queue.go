@@ -122,7 +122,7 @@ type frameQueue struct {
 	done   chan struct{} // closed when the message-handling goroutine ends
 
 	mu sync.Mutex
-	// The state below changed in a way that the goroutine may wait for.
+	// Signaled when the goroutine can go on, not for other changes: waking one up costs more than handling a small frame.
 	wakeParsing, wakePreparing, wakeHandling sync.Cond
 
 	queued   []*frameBatch
@@ -135,6 +135,7 @@ type frameQueue struct {
 
 	prepares  bool // whether the preparing goroutine exists
 	preparing bool // whether it has a batch
+	stopped   bool // whether the last call of prepare returned false
 }
 
 // newFrameQueue starts the message-handling goroutine, which calls handle for each batch until close() is called.
@@ -191,7 +192,7 @@ func (q *frameQueue) publish() {
 	q.current = nil
 
 	if q.prepares {
-		q.wakePreparing.Signal()
+		q.signalPreparing()
 	} else {
 		q.wakeHandling.Signal()
 	}
@@ -215,8 +216,8 @@ func (q *frameQueue) runPreparing(prepare func(*frameBatch) (goOn bool)) {
 	defer q.mu.Unlock()
 
 	for {
-		for len(q.queued) == 0 {
-			if q.closed {
+		for !q.canPrepare() {
+			if q.closed && len(q.queued) == 0 {
 				q.prepares = false
 				q.wakeHandling.Signal()
 
@@ -237,12 +238,25 @@ func (q *frameQueue) runPreparing(prepare func(*frameBatch) (goOn bool)) {
 		q.mu.Lock()
 
 		q.preparing = false
+		q.stopped = !goOn
 		q.ready = append(q.ready, b)
 		q.wakeHandling.Signal()
+	}
+}
 
-		for len(q.ready) > maxReadyBatches || !goOn && (len(q.ready) > 0 || q.handling) {
-			q.wakePreparing.Wait()
-		}
+// canPrepare reports whether there's a batch for the preparing goroutine,
+// and it doesn't have to wait for the message-handling goroutine.
+func (q *frameQueue) canPrepare() bool {
+	if q.stopped && (len(q.ready) > 0 || q.handling) {
+		return false
+	}
+
+	return len(q.queued) > 0 && len(q.ready) <= maxReadyBatches
+}
+
+func (q *frameQueue) signalPreparing() {
+	if q.canPrepare() {
+		q.wakePreparing.Signal()
 	}
 }
 
@@ -276,8 +290,6 @@ func (q *frameQueue) next(handled []*frameBatch) []*frameBatch {
 
 	q.free = append(q.free, handled...)
 	q.handling = false
-	q.wakeParsing.Signal()
-	q.wakePreparing.Signal()
 
 	clear(handled)
 
@@ -289,6 +301,8 @@ func (q *frameQueue) next(handled []*frameBatch) []*frameBatch {
 
 		taken := *from
 		if len(taken) == 0 && (!q.closed || q.prepares) {
+			q.wakeParsing.Signal() // for sync()
+			q.signalPreparing()
 			q.wakeHandling.Wait()
 
 			continue
@@ -301,8 +315,12 @@ func (q *frameQueue) next(handled []*frameBatch) []*frameBatch {
 			q.size -= b.size()
 		}
 
-		q.wakeParsing.Signal()
-		q.wakePreparing.Signal()
+		// Not as soon as the size is below the limit, so the parsing goroutine can add several batches until it waits again.
+		if q.size <= q.limit/2 {
+			q.wakeParsing.Signal()
+		}
+
+		q.signalPreparing()
 
 		return taken
 	}
