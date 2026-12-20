@@ -116,34 +116,31 @@ func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
 		}
 
 		slots := stbridge.ArrayElements(pawn, constants.PlayerWeaponsProp)
-		slots = slots[:min(len(slots), MaxPawnWeapons)]
+		if slots == nil {
+			return
+		}
 
-		for i, slot := range slots {
-			id, ok := weaponID(slot)
-			if !ok || slices.ContainsFunc(slots[:i], func(prev any) bool {
-				prevID, ok := weaponID(prev)
+		var (
+			seen [MaxPawnWeapons]int
+			n    int
+		)
 
-				return ok && prevID == id
-			}) {
+		for i := range min(slots.Len(), MaxPawnWeapons) {
+			handle, ok := slots.Uint64(i)
+			id := st.Handle(handle).EntityID()
+
+			if !ok || id < 0 || id == constants.InvalidEntityIndexSource2 || slices.Contains(seen[:n], id) {
 				continue
 			}
+
+			seen[n] = id
+			n++
 
 			if !yield(id) {
 				return
 			}
 		}
 	}
-}
-
-// weaponID returns the entity ID of the weapon in slot, an element of constants.PlayerWeaponsProp.
-func weaponID(slot any) (int, bool) {
-	if slot == nil {
-		return 0, false
-	}
-
-	id := st.PropertyValue{Any: slot}.Handle().EntityID()
-
-	return id, id >= 0 && id != constants.InvalidEntityIndexSource2
 }
 
 // SetTeamStateEntity sets the CCSTeam entity of ts, a *cs.TeamState.

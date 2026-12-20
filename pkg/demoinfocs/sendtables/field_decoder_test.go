@@ -7,6 +7,25 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// readValue returns the next value of r, decoded by d.
+func readValue(d fieldDecoder, r *reader) any {
+	var (
+		u  fieldUpdates
+		up fieldUpdate
+		c  cell
+	)
+
+	if value, size := d.number(r.peek()); size != 0 {
+		r.skip(size)
+		c.setNumber(d.typ, value)
+	} else {
+		u.decodeOther(&up, &field{decoder: d}, r, nil)
+		(&Entity{}).applyOther(&c, &up, &u, nil, nil)
+	}
+
+	return c.value()
+}
+
 // TestQAngleFactory_Noscale32Bit verifies that a QAngle with 32-bit components is decoded as
 // full-precision noscale float32s (raw IEEE bits) rather than as scaled bit-angles mapped into
 // [0,360). See the m_aimPunchAngle / m_pAimPunchServices.m_predictableBaseAngle cases.
@@ -26,7 +45,7 @@ func TestQAngleFactory_Noscale32Bit(t *testing.T) {
 		}
 	}
 
-	val := dec(newReader(raw)).([3]float32)
+	val := readValue(dec, newReader(raw)).([3]float32)
 
 	assert.Equal(t, [3]float32{1.5, -4.25, 350.0}, val)
 }
@@ -42,7 +61,7 @@ func TestQAngleFactory_ScaledBitAngle(t *testing.T) {
 	dec := qangleFactory(&f)
 
 	// A raw 20-bit value of 0x80000 (largest magnitude) maps to ~359.65 degrees.
-	val := dec(newReader([]byte{0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x00})).([3]float32)
+	val := readValue(dec, newReader([]byte{0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x00})).([3]float32)
 
 	assert.Less(t, val[0], float32(360.0))
 	assert.Less(t, val[1], float32(360.0))
@@ -58,9 +77,9 @@ func TestFindDecoder_Fixed8ReadsRawBytes(t *testing.T) {
 	dec := findDecoder(&f)
 	r := newReader([]byte{0xFF, 0x01, 0x80})
 
-	assert.Equal(t, uint64(0xFF), dec(r))
-	assert.Equal(t, uint64(0x01), dec(r))
-	assert.Equal(t, uint64(0x80), dec(r))
+	assert.Equal(t, uint64(0xFF), readValue(dec, r))
+	assert.Equal(t, uint64(0x01), readValue(dec, r))
+	assert.Equal(t, uint64(0x80), readValue(dec, r))
 	assert.Zero(t, r.remBytes())
 }
 
@@ -69,10 +88,10 @@ func TestFindDecoder_Fixed16And32(t *testing.T) {
 	t.Parallel()
 
 	f16 := field{encoder: "fixed16", fieldType: newFieldType("uint16")}
-	assert.Equal(t, uint64(0xBEEF), findDecoder(&f16)(newReader([]byte{0xEF, 0xBE})))
+	assert.Equal(t, uint64(0xBEEF), readValue(findDecoder(&f16), newReader([]byte{0xEF, 0xBE})))
 
 	f32 := field{encoder: "fixed32", fieldType: newFieldType("uint32")}
-	assert.Equal(t, uint64(0xDEADBEEF), findDecoder(&f32)(newReader([]byte{0xEF, 0xBE, 0xAD, 0xDE})))
+	assert.Equal(t, uint64(0xDEADBEEF), readValue(findDecoder(&f32), newReader([]byte{0xEF, 0xBE, 0xAD, 0xDE})))
 }
 
 // TestFindDecoder_Uint8WithoutEncoderStaysVarint guards the default: no encoder is still a varint.
@@ -81,7 +100,7 @@ func TestFindDecoder_Uint8WithoutEncoderStaysVarint(t *testing.T) {
 
 	f := field{varName: "m_x", varType: "uint8", fieldType: newFieldType("uint8")}
 
-	assert.Equal(t, uint64(300), findDecoder(&f)(newReader([]byte{0xAC, 0x02})))
+	assert.Equal(t, uint64(300), readValue(findDecoder(&f), newReader([]byte{0xAC, 0x02})))
 }
 
 // TestFindDecoder_FixedSignedKeepsInt32 verifies that signed fixedN fields are sign-extended to
@@ -94,19 +113,19 @@ func TestFindDecoder_FixedSignedKeepsInt32(t *testing.T) {
 	dec := findDecoder(&f8)
 	r := newReader([]byte{0xFF, 0x0B, 0x80, 0x7F})
 
-	assert.Equal(t, int32(-1), dec(r))
-	assert.Equal(t, int32(11), dec(r))
-	assert.Equal(t, int32(-128), dec(r))
-	assert.Equal(t, int32(127), dec(r))
+	assert.Equal(t, int32(-1), readValue(dec, r))
+	assert.Equal(t, int32(11), readValue(dec, r))
+	assert.Equal(t, int32(-128), readValue(dec, r))
+	assert.Equal(t, int32(127), readValue(dec, r))
 	assert.Zero(t, r.remBytes())
 
-	assert.Equal(t, -1, PropertyValue{Any: findDecoder(&f8)(newReader([]byte{0xFF}))}.Int())
+	assert.Equal(t, -1, PropertyValue{Any: readValue(findDecoder(&f8), newReader([]byte{0xFF}))}.Int())
 
 	f16 := field{encoder: "fixed16", fieldType: newFieldType("int16")}
-	assert.Equal(t, int32(-2), findDecoder(&f16)(newReader([]byte{0xFE, 0xFF})))
+	assert.Equal(t, int32(-2), readValue(findDecoder(&f16), newReader([]byte{0xFE, 0xFF})))
 
 	f32 := field{encoder: "fixed32", fieldType: newFieldType("int32")}
-	assert.Equal(t, int32(-3), findDecoder(&f32)(newReader([]byte{0xFD, 0xFF, 0xFF, 0xFF})))
+	assert.Equal(t, int32(-3), readValue(findDecoder(&f32), newReader([]byte{0xFD, 0xFF, 0xFF, 0xFF})))
 }
 
 // TestFindDecoderByBaseType_Fixed8VectorElements verifies the elements of a uint8 vector with
@@ -118,8 +137,8 @@ func TestFindDecoderByBaseType_Fixed8VectorElements(t *testing.T) {
 	dec := findDecoderByBaseType(&f)
 	r := newReader([]byte{0xFF, 0x80})
 
-	assert.Equal(t, uint64(0xFF), dec(r))
-	assert.Equal(t, uint64(0x80), dec(r))
+	assert.Equal(t, uint64(0xFF), readValue(dec, r))
+	assert.Equal(t, uint64(0x80), readValue(dec, r))
 	assert.Zero(t, r.remBytes())
 }
 
@@ -145,7 +164,7 @@ func TestFindDecoder_FixedKeepsVarintType(t *testing.T) {
 		f := field{varName: "m_x", varType: tc.baseType, encoder: "fixed8", fieldType: newFieldType(tc.baseType)}
 		r := newReader(tc.in)
 
-		assert.Equal(t, tc.want, findDecoder(&f)(r), tc.baseType)
+		assert.Equal(t, tc.want, readValue(findDecoder(&f), r), tc.baseType)
 		assert.Zero(t, r.remBytes(), tc.baseType)
 	}
 }
@@ -156,8 +175,8 @@ func TestFindDecoder_FixedIgnoredForNonIntegers(t *testing.T) {
 	t.Parallel()
 
 	fBool := field{varName: "m_b", varType: "bool", encoder: "fixed8", fieldType: newFieldType("bool")}
-	assert.Equal(t, true, findDecoder(&fBool)(newReader([]byte{0x01})))
+	assert.Equal(t, true, readValue(findDecoder(&fBool), newReader([]byte{0x01})))
 
 	fFloat := field{varName: "m_f", varType: "float32", encoder: "fixed32", fieldType: newFieldType("float32")}
-	assert.Equal(t, float32(1), findDecoder(&fFloat)(newReader([]byte{0x00, 0x00, 0x80, 0x3F})))
+	assert.Equal(t, float32(1), readValue(findDecoder(&fFloat), newReader([]byte{0x00, 0x00, 0x80, 0x3F})))
 }
