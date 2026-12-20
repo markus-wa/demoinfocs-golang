@@ -186,7 +186,7 @@ func legacyTickRate(h header) float64 {
 	return float64(h.PlaybackTicks) / h.PlaybackTime.Seconds()
 }
 
-// TickTime returns the time a single tick takes in seconds.
+// TickTime returns the time a single tick takes.
 //
 // Returns tick time based on CSVCMsg_ServerInfo if possible.
 // Otherwise returns tick time based on demo header or -1 if the header info isn't available.
