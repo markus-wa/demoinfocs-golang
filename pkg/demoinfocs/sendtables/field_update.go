@@ -13,6 +13,8 @@ type fieldUpdates struct {
 	paths   []fieldPath
 	vectors [][3]float32
 	others  []any
+
+	first int // index of the first update of the entity that was decoded last
 }
 
 // fieldUpdate is the update of a field, without pointers to keep it cheap.
@@ -20,7 +22,8 @@ type fieldUpdate struct {
 	// value has the bits of a number (see cell), the size of a collection or the position of another value in fieldUpdates.
 	value uint64
 	// index is the last component of the field's path.
-	// The other ones are those of the last path with kindPath: successive updates mostly have the same.
+	// The other ones are those of the last path with kindPath, as successive updates mostly have the same.
+	// Before the first one, the updates are those of the entity's own fields.
 	index uint32
 	kind  valueKind
 }
@@ -41,12 +44,11 @@ const maxFieldUpdates = 1 << 20
 //nolint:funlen
 func (u *fieldUpdates) readPaths(r *reader) {
 	var (
-		updates   = u.updates[:min(cap(u.updates), maxFieldUpdates)]
-		n         = len(u.updates)
-		buf, pos  = r.buf, r.pos
-		fp        fieldPath
-		last      = -1 // last component of fp, only up to date there when fp is added
-		newParent = true
+		updates  = u.updates[:min(cap(u.updates), maxFieldUpdates)]
+		n        = len(u.updates)
+		buf, pos = r.buf, r.pos
+		fp       fieldPath
+		last     = -1 // last component of fp, only up to date there when fp is added
 	)
 
 	for {
@@ -73,23 +75,15 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			size, op = uint(code.bits), code.op
 		}
 
-		// room for 3 Plus operations and the op, each with a new parent
+		// room for 3 Plus operations, and the op with its new parent
 		// len(updates) is at most maxFieldUpdates, so the limit is only checked when the buffer is full, not per path
-		if n+6 > len(updates) {
-			if n+6 > maxFieldUpdates {
+		if n+5 > len(updates) {
+			if n+5 > maxFieldUpdates {
 				_panicf("entity data reaches the limit of %d field updates: corrupt or desynced demo bitstream", maxFieldUpdates)
 			}
 
 			updates = slices.Grow(updates[:n], 64)
 			updates = updates[:min(cap(updates), maxFieldUpdates)]
-		}
-
-		if newParent && run.count != 0 {
-			fp.path[fp.last] = int32(last + int(run.last[0]))
-			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
-			u.paths = append(u.paths, fp)
-			newParent = false
-			n++
 		}
 
 		// all 3, as that's faster than branching on the count
@@ -126,14 +120,9 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			fp.apply(int(op), r)
 			last = int(fp.path[fp.last])
 			pos = r.pos
-			newParent = true
-		}
 
-		if newParent {
-			fp.path[fp.last] = int32(last)
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
 			u.paths = append(u.paths, fp)
-			newParent = false
 			n++
 		}
 
@@ -163,10 +152,14 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (fai
 
 	u.readPaths(r)
 
+	if len(u.updates) == u.first {
+		return // the only case in which ser may be nil
+	}
+
 	var (
-		level    fieldLevel
+		level    = fieldLevel{fields: ser.fields}
 		buf, pos = r.buf, r.pos
-		updates  = u.updates[first:]
+		updates  = u.updates[u.first:]
 	)
 
 	for i := range updates {
@@ -229,15 +222,15 @@ func (u *fieldUpdates) dropUnread(first int) {
 
 // unreadPath returns the path of the first field whose value wasn't decoded, for messages.
 func (u *fieldUpdates) unreadPath() []int32 {
-	var parent uint64
+	var fp fieldPath
 
-	for _, up := range u.updates {
+	for _, up := range u.updates[u.first:] {
 		if up.kind == kindPath {
-			parent = up.value
+			fp = u.paths[up.value]
 		}
 
 		if up.kind == kindUnread {
-			fp := u.paths[parent].sibling(int32(up.index))
+			fp = fp.sibling(int32(up.index))
 
 			return fp.components()
 		}
