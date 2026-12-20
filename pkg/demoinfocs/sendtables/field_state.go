@@ -340,11 +340,3 @@ const maxStateCap = maxFieldIndex + 2
 func grownCap(old, need int) int {
 	return max(need, min(2*old, maxStateCap))
 }
-
-func max(a, b int) int { //nolint:revive
-	if a > b {
-		return a
-	}
-
-	return b
-}

@@ -31,6 +31,16 @@ func (u *fieldUpdates) reset() {
 	u.updates, u.paths, u.vectors, u.others = u.updates[:0], u.paths[:0], u.vectors[:0], u.others[:0]
 }
 
+// grow returns s with room for n more elements. It at least doubles the capacity if there isn't enough,
+// as append() grows large slices by so little that they'd be copied many times.
+func grow[E any](s []E, n int) []E {
+	if cap(s)-len(s) >= n {
+		return s
+	}
+
+	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
+}
+
 // readPaths reads the field paths of an entity update and adds an update of kindUnread for each.
 //
 //nolint:funlen
@@ -64,14 +74,14 @@ func (u *fieldUpdates) readPaths(r *reader) {
 
 		// room for 3 Plus operations and the op, each with a new parent
 		if n+6 > len(updates) {
-			updates = slices.Grow(updates[:n], 64)
+			updates = grow(updates[:n], 6)
 			updates = updates[:cap(updates)]
 		}
 
 		if newParent && run.count != 0 {
 			fp.path[fp.last] = last + int(run.last[0])
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
-			u.paths = append(u.paths, fp)
+			u.paths = append(grow(u.paths, 1), fp)
 			newParent = false
 			n++
 		}
@@ -112,7 +122,7 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		if newParent {
 			fp.path[fp.last] = last
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
-			u.paths = append(u.paths, fp)
+			u.paths = append(grow(u.paths, 1), fp)
 			newParent = false
 			n++
 		}
@@ -271,7 +281,7 @@ func (u *fieldUpdates) decodeOther(up *fieldUpdate, f *field, r *reader, ps []*s
 
 func (u *fieldUpdates) addVector(up *fieldUpdate, v [3]float32) {
 	up.value, up.kind = uint64(len(u.vectors)), kindVector
-	u.vectors = append(u.vectors, v)
+	u.vectors = append(grow(u.vectors, 1), v)
 }
 
 func (u *fieldUpdates) addOther(up *fieldUpdate, kind valueKind, v any) {

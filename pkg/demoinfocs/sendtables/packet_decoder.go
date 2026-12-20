@@ -181,7 +181,7 @@ func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities
 		}
 
 		ent.endUpdate = len(d.updates)
-		d.entities = append(d.entities, ent)
+		d.entities = append(grow(d.entities, 1), ent)
 
 		if ent.failure != nil {
 			return ent.failure
