@@ -333,7 +333,7 @@ func TestEntityBudget_Churn(t *testing.T) {
 				}
 			}
 
-			e := p.entities[5]
+			e := p.entities.at(5)
 			require.NotNil(t, e)
 			assert.Equal(t, e.budgetSlots, p.entityBudget.liveSlots, "only the last entity is live")
 		})
@@ -604,7 +604,7 @@ func TestParsePacket_Resent(t *testing.T) {
 	}
 
 	require.NoError(t, applyPacketEntities(p, rest))
-	require.Len(t, p.entities, 161)
+	require.Len(t, p.entities.all(), 161)
 }
 
 // fsvBytes returns the FlattenedSerializer message, length-prefixed as ParsePacket expects.
@@ -843,5 +843,5 @@ func TestEntityBudget_CopiesForHandlers(t *testing.T) {
 
 	p, err := update(true)
 	assertBudgetExceeded(t, err, "allocated slots")
-	assert.Equal(t, heldSlots(p.entities[5]), p.entities[5].budgetSlots, "the copies aren't live")
+	assert.Equal(t, heldSlots(p.entities.at(5)), p.entities.at(5).budgetSlots, "the copies aren't live")
 }

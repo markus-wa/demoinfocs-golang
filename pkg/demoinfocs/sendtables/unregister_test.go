@@ -242,7 +242,7 @@ func TestUnregister_OnUpdate_PVSReentry(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 2})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 
 	var fired []string
 
@@ -272,7 +272,7 @@ func TestUnregister_OnUpdate_PVSReentry(t *testing.T) {
 	assert.Empty(t, fired)
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 3})
-	require.Same(t, e, p.entities[5])
+	require.Same(t, e, p.entities.at(5))
 	assert.Equal(t, []string{"a=3", "b=3"}, fired)
 
 	fired = nil

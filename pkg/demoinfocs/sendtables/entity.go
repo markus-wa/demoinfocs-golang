@@ -1272,7 +1272,7 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 	for i := range entities {
 		var (
 			ent = &entities[i]
-			e   = p.entities[ent.index]
+			e   = p.entities.at(ent.index)
 			op  stbridge.EntityOp
 			re  *reentry
 		)
@@ -1379,7 +1379,7 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
 func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity) *Entity {
 	e := newEntity(ent.index, ent.serial, ent.class)
-	p.entities[ent.index] = e
+	p.entities.set(ent.index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 

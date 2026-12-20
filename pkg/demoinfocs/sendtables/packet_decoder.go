@@ -7,14 +7,13 @@ import (
 // packetDecoder is the part of the parser that decodes PacketEntities messages, see parser.DecodePacketEntities().
 type packetDecoder struct {
 	fullPackets int
-	entities    map[int32]*decoderEntity
+	entities    entityTable[decoderEntity]
 	baselines   map[int32]*decodedBaseline // by class ID, decoded when they're used first
 	released    chan *decodedPackets       // to reuse. Not a sync.Pool, the GC empties those so often that most were allocated anew
 }
 
 func newPacketDecoder() packetDecoder {
 	return packetDecoder{
-		entities:  make(map[int32]*decoderEntity),
 		baselines: make(map[int32]*decodedBaseline),
 		released:  make(chan *decodedPackets, 8),
 	}
@@ -164,7 +163,7 @@ func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities
 			continue
 		}
 
-		known := p.decoder.entities[index]
+		known := p.decoder.entities.at(index)
 		if known == nil {
 			_panicf("unable to find existing entity %d", index)
 		}
@@ -193,10 +192,10 @@ func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities
 
 // create sets the entity at ent.index to a new one.
 func (d *packetDecoder) create(ent *decodedEntity) {
-	e := d.entities[ent.index]
+	e := d.entities.at(ent.index)
 	if e == nil {
 		e = new(decoderEntity)
-		d.entities[ent.index] = e
+		d.entities.set(ent.index, e)
 	}
 
 	e.class = ent.class

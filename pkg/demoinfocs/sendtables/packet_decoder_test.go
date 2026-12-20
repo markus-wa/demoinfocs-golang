@@ -34,8 +34,8 @@ func readFields(e *Entity, r *reader, updates *fieldUpdates, budget *entityBudge
 }
 
 func entityStates(p *parser) map[int32]string {
-	states := make(map[int32]string, len(p.entities))
-	for id, e := range p.entities {
+	states := make(map[int32]string)
+	for id, e := range p.entities.all() {
 		states[id] = e.String()
 	}
 
@@ -99,15 +99,15 @@ func TestDecodePacketEntities_FailureAhead(t *testing.T) {
 		decoded = p.DecodePacketEntities(decoded, m)
 	}
 
-	arrLen := func(index int32) int { return len(p.entities[index].MustPropertyValue("m_arr").Array()) }
+	arrLen := func(index int32) int { return len(p.entities.at(index).MustPropertyValue("m_arr").Array()) }
 
 	require.NoError(t, p.ApplyPacketEntities(decoded))
 	assert.Equal(t, 2, arrLen(5))
 
 	require.ErrorContains(t, p.ApplyPacketEntities(decoded), "out of range [0, 65536] (path [0])")
 	assert.Equal(t, 3, arrLen(5))
-	assert.Contains(t, p.entities, int32(6))
-	assert.NotContains(t, p.entities, int32(7))
+	assert.Contains(t, p.entities.all(), int32(6))
+	assert.NotContains(t, p.entities.all(), int32(7))
 
 	require.ErrorContains(t, p.ApplyPacketEntities(decoded), "unable to find existing entity 7")
 
@@ -140,7 +140,7 @@ func TestApplyPacketEntities_EntityMissingAfterFailure(t *testing.T) {
 			"unable to find existing entity")
 	}
 
-	assert.Len(t, p.entities[7].MustPropertyValue("m_arr").Array(), 2)
+	assert.Len(t, p.entities.at(7).MustPropertyValue("m_arr").Array(), 2)
 }
 
 // A decoded baseline is replaced when the baseline or the class's serializer changes.
@@ -152,7 +152,7 @@ func TestSetInstanceBaseline_Changed(t *testing.T) {
 	create := func(serial uint64) int {
 		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: serial, noArr: true})))
 
-		return len(p.entities[5].MustPropertyValue("m_arr").Array())
+		return len(p.entities.at(5).MustPropertyValue("m_arr").Array())
 	}
 
 	for i, n := range []uint64{3, 3, 5} {

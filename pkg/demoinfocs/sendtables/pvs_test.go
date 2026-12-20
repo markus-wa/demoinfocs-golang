@@ -52,7 +52,7 @@ func TestPVS_LeaveAndReenter(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 	require.True(t, e.InPVS())
 
 	assert.Equal(t, []string{"5/1 leave", "5/1 Left"}, pvsPacket(t, p, log, entityOp{index: 5, leave: true}))
@@ -65,7 +65,7 @@ func TestPVS_LeaveAndReenter(t *testing.T) {
 	// rare: an update without a re-create brings the same object back into the PVS
 	assert.Equal(t, []string{"5/1 Updated+Entered"}, pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 2}))
 	assert.True(t, e.InPVS())
-	assert.Same(t, e, p.entities[5])
+	assert.Same(t, e, p.entities.at(5))
 	assert.Len(t, e.MustPropertyValue("m_arr").Any, 2)
 
 	assert.Equal(t, []string{"5/1 Updated"}, pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 3}))
@@ -83,7 +83,7 @@ func TestPVS_LeaveThenDelete(t *testing.T) {
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 	pvsPacket(t, p, log, entityOp{index: 5, leave: true})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 
 	assert.Equal(t, []string{"5/1 destroy", "5/1 Deleted+Left"}, pvsPacket(t, p, log, entityOp{index: 5, delete: true}))
 	assert.False(t, e.active)
@@ -102,11 +102,11 @@ func TestPVS_DeleteDoesntFireLeave(t *testing.T) {
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 
 	assert.Equal(t, []string{"5/1 destroy", "5/1 Deleted+Left"}, pvsPacket(t, p, log, entityOp{index: 5, delete: true}))
-	assert.False(t, p.entities[5].InPVS())
+	assert.False(t, p.entities.at(5).InPVS())
 
 	// an update re-activates the destroyed entity (Entered)
 	assert.Equal(t, []string{"5/1 Updated+Entered"}, pvsPacket(t, p, log, entityOp{index: 5, update: true}))
-	assert.True(t, p.entities[5].InPVS())
+	assert.True(t, p.entities.at(5).InPVS())
 }
 
 // An entity that left the PVS is destroyed (Replaced) when its index is reused for a new entity (#712).
@@ -119,7 +119,7 @@ func TestPVS_LeaveThenRecreatedNewSerial(t *testing.T) {
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 	assert.Equal(t, []string{"5/1 leave", "5/1 Left"}, pvsPacket(t, p, log, entityOp{index: 5, leave: true}))
 
-	old := p.entities[5]
+	old := p.entities.at(5)
 
 	assert.Equal(t, []string{"5/1 destroy", "5/1 Deleted+Left", "5/2 Created+Entered"},
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 2}))
@@ -127,7 +127,7 @@ func TestPVS_LeaveThenRecreatedNewSerial(t *testing.T) {
 	assert.False(t, old.active)
 	assert.False(t, old.InPVS())
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 	require.NotSame(t, old, e)
 	assert.True(t, e.InPVS())
 	assert.False(t, e.Replaced())
@@ -165,11 +165,11 @@ func TestPVS_LeaveThenRecreatedSameSerial(t *testing.T) {
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 2}))
 	assert.Equal(t, []string{"5/1 leave", "5/1 Left"}, pvsPacket(t, p, log, entityOp{index: 5, leave: true}))
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 
 	assert.Equal(t, []string{"5/1 Updated+Entered", "5/1 m_arr=3", "5/1 enter", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 3}))
-	assert.Same(t, e, p.entities[5])
+	assert.Same(t, e, p.entities.at(5))
 	assert.True(t, e.InPVS())
 	assert.True(t, e.active)
 	assert.False(t, e.Replaced())
@@ -223,11 +223,11 @@ func TestPVS_RecreatedSameSerialWithoutLeave(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 2})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 
 	assert.Equal(t, []string{"5/1 Updated+Entered", "5/1 enter", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 2}))
-	assert.Same(t, e, p.entities[5])
+	assert.Same(t, e, p.entities.at(5))
 	assert.True(t, e.InPVS())
 	assert.False(t, e.Replaced())
 }
@@ -253,7 +253,7 @@ func TestPVS_ReentryReadsBaseline(t *testing.T) {
 	// not sent: the baseline's value
 	assert.Equal(t, []string{"5/1 Updated+Entered", "5/1 m_arr=4", "5/1 enter", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, noArr: true}))
-	assert.Len(t, p.entities[5].MustPropertyValue("m_arr").Array(), 4)
+	assert.Len(t, p.entities.at(5).MustPropertyValue("m_arr").Array(), 4)
 }
 
 // A property without a value after the re-entry (no baseline, not sent) doesn't fire its update handlers.
@@ -266,7 +266,7 @@ func TestPVS_ReentryWithoutValue(t *testing.T) {
 
 	assert.Equal(t, []string{"5/1 Updated+Entered", "5/1 enter", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, noArr: true}))
-	assert.Nil(t, p.entities[5].MustPropertyValue("m_arr").Any)
+	assert.Nil(t, p.entities.at(5).MustPropertyValue("m_arr").Any)
 }
 
 // A same-serial re-create with a different class, or of a destroyed entity, creates a new object.
@@ -280,11 +280,11 @@ func TestPVS_RecreatedSameSerialNewObject(t *testing.T) {
 
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 
-		old := p.entities[5]
+		old := p.entities.at(5)
 
 		assert.Equal(t, []string{"5/1 Created+Entered"}, pvsPacket(t, p, log, entityOp{index: 5, serial: 1, classID: 1}))
-		assert.NotSame(t, old, p.entities[5])
-		assert.Equal(t, "CArr2", p.entities[5].ServerClass().Name())
+		assert.NotSame(t, old, p.entities.at(5))
+		assert.Equal(t, "CArr2", p.entities.at(5).ServerClass().Name())
 	})
 
 	t.Run("destroyed", func(t *testing.T) {
@@ -295,11 +295,11 @@ func TestPVS_RecreatedSameSerialNewObject(t *testing.T) {
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 		pvsPacket(t, p, log, entityOp{index: 5, delete: true})
 
-		old := p.entities[5]
+		old := p.entities.at(5)
 
 		assert.Equal(t, []string{"5/1 created", "5/1 Created+Entered", "5/1 m_arr=0", "5/1 finished"},
 			pvsPacket(t, p, log, entityOp{index: 5, serial: 1}))
-		assert.NotSame(t, old, p.entities[5])
+		assert.NotSame(t, old, p.entities.at(5))
 	})
 }
 
@@ -313,7 +313,7 @@ func TestPVS_ReentryBudget(t *testing.T) {
 		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 10, entityOp{index: 5, serial: 1, arrSize: uint64(100 + i%3)})), "message %d", i)
 	}
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 	assert.Equal(t, e.budgetSlots, p.entityBudget.liveSlots)
 	assert.Less(t, e.budgetSlots, int64(entityFixedSlots+200))
 }

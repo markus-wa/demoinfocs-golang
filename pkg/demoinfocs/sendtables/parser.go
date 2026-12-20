@@ -71,7 +71,7 @@ type parser struct {
 	classesById    map[int32]*ServerClass //nolint:revive
 	classesByName  map[string]*ServerClass
 	decoder        packetDecoder
-	entities       map[int32]*Entity
+	entities       entityTable[Entity]
 	entityHandlers []func(*Entity, stbridge.EntityOp) error
 	tuplesCache    []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to
@@ -161,7 +161,6 @@ func newParser() *parser {
 		classesById:    make(map[int32]*ServerClass),
 		classesByName:  make(map[string]*ServerClass),
 		decoder:        newPacketDecoder(),
-		entities:       make(map[int32]*Entity),
 		polyMaxCache:   make(map[*serializer]int),
 		entityBudget:   newEntityBudget(),
 	}
