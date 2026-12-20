@@ -48,12 +48,21 @@ func (c *ServerClass) PropertyEntries() []string {
 
 // OnEntityCreated registers a function to be called when a new entity is created from this server-class.
 // It isn't called again when an entity re-enters the PVS, see Entity.OnEnterPVS.
-func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) {
+//
+// The returned function unregisters the handler, see Property.OnUpdate(). The wrapper that stays registered adds up
+// if you register and unregister repeatedly, since a server-class lives for the whole parse.
+func (c *ServerClass) OnEntityCreated(handler EntityCreatedHandler) (unregister func()) {
 	c.onEntityCreated(func(e *Entity) {
+		if handler == nil {
+			return // unregistered
+		}
+
 		defer panics.GuardUser()
 
 		handler(e)
 	})
+
+	return func() { handler = nil }
 }
 
 // onEntityCreated is OnEntityCreated without tagging the handler's panics as user-code panics.

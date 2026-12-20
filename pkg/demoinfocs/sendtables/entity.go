@@ -150,17 +150,32 @@ func (p *Property) Value() PropertyValue {
 // Handlers registered before the entity is fully created (e.g. in a ServerClass.OnEntityCreated() handler)
 // are called once with the initial value after the creation; handlers registered later are only
 // called on subsequent updates.
-func (p *Property) OnUpdate(handler PropertyUpdateHandler) {
-	p.onUpdate(guardUpdateHandler(handler))
+//
+// The returned function unregisters the handler; calling it more than once has no further effect.
+// Only call it from inside a handler or while the parser isn't parsing. It takes effect at once: a handler that's
+// unregistered by another one isn't called for the current update anymore (demoinfocs.Parser.On() still delivers
+// the current event). A small wrapper of the handler stays registered.
+func (p *Property) OnUpdate(handler PropertyUpdateHandler) (unregister func()) {
+	guarded, unregister := guardUpdateHandler(handler)
+	p.onUpdate(guarded)
+
+	return unregister
 }
 
 // guardUpdateHandler tags the panics of a user's update handler as user-code panics.
-func guardUpdateHandler(handler PropertyUpdateHandler) PropertyUpdateHandler {
-	return func(v PropertyValue) {
+// After unregister, guarded does nothing.
+func guardUpdateHandler(handler PropertyUpdateHandler) (guarded PropertyUpdateHandler, unregister func()) {
+	guarded = func(v PropertyValue) {
+		if handler == nil {
+			return
+		}
+
 		defer panics.GuardUser()
 
 		handler(v)
 	}
+
+	return guarded, func() { handler = nil }
 }
 
 // onUpdate is OnUpdate without tagging the handler's panics as user-code panics.
@@ -477,8 +492,10 @@ func (e *Entity) Position() r3.Vector {
 // OnPositionUpdate registers a handler for the entity's position update.
 // The handler is called with the new position every time a position-relevant property is updated.
 //
+// The returned function unregisters the handler, see Property.OnUpdate().
+//
 // See also Position()
-func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) {
+func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
 	// Only the user's handler is guarded, firing it is library code.
 	guarded := func(pos r3.Vector) {
 		defer panics.GuardUser()
@@ -488,6 +505,10 @@ func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) {
 
 	pos := new(r3.Vector)
 	firePosUpdate := func(PropertyValue) {
+		if h == nil {
+			return // unregistered
+		}
+
 		newPos := e.Position()
 		if *pos != newPos {
 			guarded(newPos)
@@ -501,20 +522,34 @@ func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) {
 	e.Property(propVecX).onUpdate(firePosUpdate)
 	e.Property(propVecY).onUpdate(firePosUpdate)
 	e.Property(propVecZ).onUpdate(firePosUpdate)
+
+	return func() { h = nil }
 }
 
 // OnDestroy registers a function to be called on the entity's destruction.
-func (e *Entity) OnDestroy(delegate func()) {
-	e.addOnDestroy(guardDelegate(delegate))
+//
+// The returned function unregisters the delegate, see Property.OnUpdate().
+func (e *Entity) OnDestroy(delegate func()) (unregister func()) {
+	guarded, unregister := guardDelegate(delegate)
+	e.addOnDestroy(guarded)
+
+	return unregister
 }
 
 // guardDelegate tags the panics of a user's delegate as user-code panics.
-func guardDelegate(delegate func()) func() {
-	return func() {
+// After unregister, guarded does nothing.
+func guardDelegate(delegate func()) (guarded, unregister func()) {
+	guarded = func() {
+		if delegate == nil {
+			return
+		}
+
 		defer panics.GuardUser()
 
 		delegate()
 	}
+
+	return guarded, func() { delegate = nil }
 }
 
 // addOnDestroy is OnDestroy without tagging the delegate's panics as user-code panics.
@@ -556,8 +591,13 @@ func (e *Entity) InPVS() bool {
 // It isn't called when the entity is deleted, only OnDestroy is.
 //
 // Like OnDestroy, it's called while the entity packet is parsed: other entities of the packet may not be updated yet.
-func (e *Entity) OnLeavePVS(delegate func()) {
-	e.onLeavePVS = append(e.onLeavePVS, guardDelegate(delegate))
+//
+// The returned function unregisters the delegate, see Property.OnUpdate().
+func (e *Entity) OnLeavePVS(delegate func()) (unregister func()) {
+	guarded, unregister := guardDelegate(delegate)
+	e.onLeavePVS = append(e.onLeavePVS, guarded)
+
+	return unregister
 }
 
 // OnEnterPVS registers a function to be called when the entity re-enters the snapshot (the PVS) - the same object,
@@ -572,8 +612,13 @@ func (e *Entity) OnLeavePVS(delegate func()) {
 //
 // Rarely, the server sends an update instead of a re-create (not yet seen during testing),
 // then OnEnterPVS fires after the update's handlers, before OnUpdateFinished.
-func (e *Entity) OnEnterPVS(delegate func()) {
-	e.onEnterPVS = append(e.onEnterPVS, guardDelegate(delegate))
+//
+// The returned function unregisters the delegate, see Property.OnUpdate().
+func (e *Entity) OnEnterPVS(delegate func()) (unregister func()) {
+	guarded, unregister := guardDelegate(delegate)
+	e.onEnterPVS = append(e.onEnterPVS, guarded)
+
+	return unregister
 }
 
 func (e *Entity) fireEnterPVS() {
@@ -719,8 +764,13 @@ func (e *Entity) leavePVS() {
 //
 // The parser of package demoinfocs applies player controllers' changes (e.g. Player.Name(), SteamID64(), UserID())
 // here too, so inside a controller's own update handlers the bound Player isn't updated yet.
-func (e *Entity) OnUpdateFinished(delegate func()) {
-	e.addOnUpdateFinished(guardDelegate(delegate))
+//
+// The returned function unregisters the delegate, see Property.OnUpdate().
+func (e *Entity) OnUpdateFinished(delegate func()) (unregister func()) {
+	guarded, unregister := guardDelegate(delegate)
+	e.addOnUpdateFinished(guarded)
+
+	return unregister
 }
 
 // addOnUpdateFinished is OnUpdateFinished without tagging the delegate's panics as user-code panics.
@@ -736,8 +786,13 @@ func (e *Entity) fireUpdateFinished() {
 
 // OnCreateFinished registers a function to be called once the entity is fully created -
 // i.e. once all property updates have been sent out.
-func (e *Entity) OnCreateFinished(delegate func()) {
-	e.addOnCreateFinished(guardDelegate(delegate))
+//
+// The returned function unregisters the delegate, see Property.OnUpdate().
+func (e *Entity) OnCreateFinished(delegate func()) (unregister func()) {
+	guarded, unregister := guardDelegate(delegate)
+	e.addOnCreateFinished(guarded)
+
+	return unregister
 }
 
 // addOnCreateFinished is OnCreateFinished without tagging the delegate's panics as user-code panics.
