@@ -72,7 +72,7 @@ type parser struct {
 	entityFullPackets int
 	entities          map[int32]*Entity
 	entityHandlers    []func(*Entity, stbridge.EntityOp) error
-	pathCache         []*fieldPath
+	updatesCache      fieldUpdates
 	tuplesCache       []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to
 	// polymorphic fixed-table fields as they are encountered during ParsePacket.

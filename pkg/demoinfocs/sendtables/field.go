@@ -290,8 +290,8 @@ func (f *field) getFieldPathForName(fp *fieldPath, name string, ps []*serializer
 }
 
 //nolint:gocognit,funlen
-func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []*fieldPath {
-	x := make([]*fieldPath, 0, 1)
+func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []fieldPath {
+	x := make([]fieldPath, 0, 1)
 
 	switch f.model {
 	case fieldModelFixedArray:
@@ -301,7 +301,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 			for i, v := range sub.state {
 				if v != nil {
 					fp.path[fp.last] = i
-					x = append(x, fp.copy())
+					x = append(x, *fp)
 				}
 			}
 
@@ -329,7 +329,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 			for i, v := range sub.state {
 				if v != nil {
 					fp.path[fp.last] = i
-					x = append(x, fp.copy())
+					x = append(x, *fp)
 				}
 			}
 
@@ -351,7 +351,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 		}
 
 	case fieldModelSimple:
-		x = append(x, fp.copy())
+		x = append(x, *fp)
 	}
 
 	return x

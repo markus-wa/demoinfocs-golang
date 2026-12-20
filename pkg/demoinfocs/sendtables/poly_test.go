@@ -318,7 +318,7 @@ func propertyNames(t *testing.T, e *Entity) []string {
 	fps := e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers)
 	names := make([]string, 0, len(fps))
 	for _, fp := range fps {
-		names = append(names, e.class.getNameForFieldPath(fp, e.polySerializers))
+		names = append(names, e.class.getNameForFieldPath(&fp, e.polySerializers))
 	}
 
 	return names

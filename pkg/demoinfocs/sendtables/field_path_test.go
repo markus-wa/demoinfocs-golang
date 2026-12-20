@@ -1,262 +1,142 @@
 package sendtables
 
 import (
+	"math/rand/v2"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// huffmanCodes derives the LSB-first huffman codes of every op in
-// fieldPathTable from the flat tree built at init.
-func huffmanCodes() []struct {
-	op   int16
-	code uint32
-	bits int
-} {
-	type codeT = struct {
-		op   int16
-		code uint32
-		bits int
-	}
+// Every operation is decoded from its code, whatever bits follow.
+func TestFieldPathCodes(t *testing.T) {
+	t.Parallel()
 
-	codes := make([]codeT, 0, len(fieldPathTable))
+	rng := rand.New(rand.NewPCG(1, 2))
 
-	var walk func(node int16, code uint32, depth int)
-	walk = func(node int16, code uint32, depth int) {
-		n := fpHuffNodes[node]
-		if n.left < 0 {
-			codes = append(codes, codeT{n.value, code, depth})
+	for op, o := range fieldPathTable {
+		w := &bitWriter{}
+		w.fieldPathOp(t, o.name)
 
-			return
+		for range 100 {
+			w := &bitWriter{buf: append([]byte{}, w.buf...), n: w.n}
+			w.bits(rng.Uint64(), 64)
+
+			want := fpHuffCode{op: uint8(op), bits: uint8(w.n - 64)}
+			x := newReader(w.buf).peek()
+
+			assert.Equal(t, want, longFieldPathOp(x), o.name)
+
+			if want.bits > fpHuffBits {
+				want = fpHuffCode{op: fpOpLong}
+			}
+
+			assert.Equal(t, want, fpHuffLUT[x&(1<<fpHuffBits-1)], o.name)
 		}
-
-		// the reader's bit order is LSB-first: left (0) leaves the bit unset,
-		// right (1) sets bit `depth`
-		walk(n.left, code, depth+1)
-		walk(n.right, code|1<<uint(depth), depth+1)
 	}
-	walk(0, 0, 0)
-
-	return codes
 }
 
-// TestFpHuffLUTMatchesTree verifies, for every possible fpHuffBits-bit peek
-// value, that the LUT entry agrees with walking the tree bit-by-bit: a leaf
-// entry must carry the same op and consumed-bit count; an internal entry must
-// name the tree node reached after fpHuffBits bits.
-func TestFpHuffLUTMatchesTree(t *testing.T) {
-	for idx := uint32(0); idx < 1<<fpHuffBits; idx++ {
-		node := int16(0)
-		consumed := 0
-		leafOp := int16(-1)
+// refFieldPaths reads field paths like readFieldPaths, one bit and one path at a time.
+func refFieldPaths(r *reader) (paths []fieldPath) {
+	fp := newFieldPath()
 
-		for bit := uint(0); bit < fpHuffBits; bit++ { // LSB-first: bit i = idx bit i
-			next := fpHuffNodes[node].left
-			if (idx>>bit)&1 == 1 {
-				next = fpHuffNodes[node].right
+	for {
+		node := fpHuffNodes[0]
+		for node.left >= 0 {
+			if r.readBoolean() {
+				node = fpHuffNodes[node.right]
+			} else {
+				node = fpHuffNodes[node.left]
 			}
-
-			consumed++
-
-			if fpHuffNodes[next].left < 0 {
-				leafOp = fpHuffNodes[next].value
-
-				break
-			}
-
-			node = next
 		}
 
-		lut := fpHuffLUT[idx]
+		switch op := int(node.value); op {
+		case fpOpPlusOne:
+			fp.path[fp.last]++
+		case fpOpPlusTwo:
+			fp.path[fp.last] += 2
+		case fpOpPlusThree:
+			fp.path[fp.last] += 3
+		case fpOpPlusFour:
+			fp.path[fp.last] += 4
+		case fpOpPlusN:
+			fp.path[fp.last] += r.readUBitVarFieldPath() + 5
+		case fpOpFieldPathEncodeFinish:
+			return paths
+		default:
+			fp.apply(op, r)
 
-		if leafOp < 0 {
-			if lut.node != node {
-				t.Fatalf("idx %#x: node mismatch: got %d, want %d", idx, lut.node, node)
+			_ = fp.path[fp.last] // panics if all components were popped
+		}
+
+		paths = append(paths, *fp)
+	}
+}
+
+// expand returns the full paths of u.
+func (u *fieldUpdates) expand() (paths []fieldPath) {
+	var fp fieldPath
+
+	next := 0
+
+	for _, index := range u.index {
+		if index&newParent != 0 {
+			fp = u.paths[next]
+			next++
+		}
+
+		fp.path[fp.last] = int(index &^ newParent)
+		paths = append(paths, fp)
+	}
+
+	return paths
+}
+
+// Random operations with random operands are decoded like by refFieldPaths, up to corrupt ones.
+func TestReadFieldPaths_MatchesReference(t *testing.T) {
+	t.Parallel()
+
+	var (
+		u       fieldUpdates
+		decoded int
+	)
+
+	for seed := range uint64(20_000) {
+		rng := rand.New(rand.NewPCG(seed, 799))
+		w := &bitWriter{}
+
+		for range rng.IntN(20) {
+			// mostly the operations that don't change the depth, so the paths don't get too deep
+			op := rng.IntN(fpOpPlusN + 1)
+			if rng.IntN(4) == 0 {
+				op = rng.IntN(len(fieldPathTable))
 			}
 
-			if lut.consumed != fpHuffBits {
-				t.Fatalf("idx %#x: internal entry must consume %d bits, got %d", idx, fpHuffBits, lut.consumed)
-			}
+			w.fieldPathOp(t, fieldPathTable[op].name)
+			w.bits(rng.Uint64(), rng.IntN(30))
+		}
 
+		var want []fieldPath
+
+		wantPanic := recoverPanic(func() { want = refFieldPaths(newReader(w.buf)) })
+		gotPanic := recoverPanic(func() { readFieldPaths(newReader(w.buf), &u) })
+
+		require.Equal(t, wantPanic == nil, gotPanic == nil, "seed %d: %v vs. %v", seed, wantPanic, gotPanic)
+
+		if wantPanic != nil {
 			continue
 		}
 
-		if lut.node >= 0 {
-			t.Fatalf("idx %#x: expected leaf entry, got node %d", idx, lut.node)
-		}
-
-		if got := ^lut.node; got != leafOp {
-			t.Fatalf("idx %#x: op mismatch: got %d, want %d", idx, got, leafOp)
-		}
-
-		if lut.consumed != uint32(consumed) {
-			t.Fatalf("idx %#x: consumed mismatch: got %d, want %d", idx, lut.consumed, consumed)
-		}
-	}
-}
-
-const nDifferentialSymbols = 200000
-
-// TestReadFieldPathsLUTDifferential encodes a weighted-random sequence of
-// huffman codes into a bitstream and verifies that the LUT decode loop of
-// readFieldPaths (mirrored in decodeOpsLUT) yields the exact same op sequence
-// as the per-bit tree walk. This exercises the continuation path for codes
-// longer than fpHuffBits.
-func TestReadFieldPathsLUTDifferential(t *testing.T) {
-	bits := randomHuffmanStream(nDifferentialSymbols)
-
-	ra := newReader(bits)
-	opsWalk := decodeOpsWalk(ra, nDifferentialSymbols)
-	ra.release()
-
-	rb := newReader(bits)
-	opsLUT := decodeOpsLUT(rb, nDifferentialSymbols)
-	rb.release()
-
-	for i := range opsWalk {
-		if opsWalk[i] != opsLUT[i] {
-			t.Fatalf("op mismatch at %d: walk %d, LUT %d", i, opsWalk[i], opsLUT[i])
-		}
-	}
-}
-
-func opWeight(op int16) int {
-	return max(fieldPathTable[op].weight, 1)
-}
-
-// randomHuffmanStream returns n weighted-random op codes, LSB-first.
-// Ops are not executed, since many read further bits from the stream.
-func randomHuffmanStream(n int) []byte {
-	codes := huffmanCodes()
-
-	totalWeight := 0
-	for _, c := range codes {
-		totalWeight += opWeight(c.op)
-	}
-
-	state := uint32(0x12345678) // xorshift32, deterministic
-
-	var (
-		bits   []byte
-		bitPos int
-	)
-
-	for range n {
-		state ^= state << 13
-		state ^= state >> 17
-		state ^= state << 5
-		r := int(state % uint32(totalWeight))
-
-		chosen := codes[0]
-		for _, c := range codes {
-			r -= opWeight(c.op)
-			if r < 0 {
-				chosen = c
-
-				break
+		for i := range want {
+			if z := &want[i].path[want[i].last]; *z < 0 || *z > maxFieldIndex {
+				*z = maxFieldIndex + 1
 			}
 		}
 
-		for i := range chosen.bits {
-			if bitPos/8 >= len(bits) {
-				bits = append(bits, 0)
-			}
+		require.Equal(t, want, u.expand(), "seed %d", seed)
 
-			bits[bitPos/8] |= byte((chosen.code>>uint(i))&1) << uint(bitPos%8)
-			bitPos++
-		}
+		decoded += len(want)
 	}
 
-	return bits
-}
-
-func decodeOpsWalk(r *reader, n int) []int16 {
-	ops := make([]int16, 0, n)
-	node := int16(0)
-
-	for len(ops) < n {
-		next := fpHuffNodes[node].left
-		if r.readBoolean() {
-			next = fpHuffNodes[node].right
-		}
-
-		if fpHuffNodes[next].left < 0 {
-			ops = append(ops, fpHuffNodes[next].value)
-			node = 0
-		} else {
-			node = next
-		}
-	}
-
-	return ops
-}
-
-// decodeOpsLUT is a verbatim copy of the op decode in readFieldPaths, which
-// can't be called directly as it executes ops; keep the two in sync.
-func decodeOpsLUT(r *reader, n int) []int16 {
-	ops := make([]int16, 0, n)
-
-	for len(ops) < n {
-		lut := &fpHuffLUT[r.peekBits(fpHuffBits)]
-		node := lut.node
-		r.skipBits(lut.consumed)
-
-		op := int16(-1)
-		for op < 0 {
-			if node < 0 {
-				op = ^node
-
-				break
-			}
-
-			var next int16
-			if r.readBoolean() {
-				next = fpHuffNodes[node].right
-			} else {
-				next = fpHuffNodes[node].left
-			}
-
-			if fpHuffNodes[next].left < 0 {
-				op = fpHuffNodes[next].value
-
-				break
-			}
-
-			node = next
-		}
-
-		ops = append(ops, op)
-	}
-
-	return ops
-}
-
-// TestReaderPeekSkip checks peekBits/skipBits accounting against readBits.
-func TestReaderPeekSkip(t *testing.T) {
-	buf := make([]byte, 128)
-	for i := range buf {
-		buf[i] = byte(i * 37)
-	}
-
-	ra := newReader(buf)
-	rb := newReader(buf)
-
-	for _, n := range []uint32{1, 3, 7, 10, 17, 31, 32} {
-		want := ra.readBits(n)
-
-		got := rb.peekBits(n)
-		rb.skipBits(n)
-
-		if got != want {
-			t.Fatalf("peekBits(%d) = %d, want %d", n, got, want)
-		}
-	}
-
-	// both readers must now be perfectly in sync
-	for i := 0; i < 100; i++ {
-		a := ra.readBits(5)
-		b := rb.readBits(5)
-
-		if a != b {
-			t.Fatalf("diverged after peek/skip: readBits(5) = %d, want %d", b, a)
-		}
-	}
+	assert.Greater(t, decoded, 10_000)
 }

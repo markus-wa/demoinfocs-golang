@@ -22,7 +22,7 @@ const maxFieldIndex = 1 << 16
 
 func validateFieldIndex(z int, fp *fieldPath) {
 	if z < 0 || z > maxFieldIndex {
-		_panicf("field path component %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", z, maxFieldIndex, fp.path[:fp.last+1])
+		_panicf("field path component %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", z, maxFieldIndex, fp.components())
 	}
 }
 

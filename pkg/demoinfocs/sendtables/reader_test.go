@@ -2,6 +2,7 @@ package sendtables
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"testing"
 
@@ -134,6 +135,36 @@ func (r *refReader) varUint32() (uint32, bool) {
 	return x, true
 }
 
+func (r *refReader) uBitVar() (uint32, bool) {
+	x, ok := r.read(6)
+	if !ok {
+		return 0, false
+	}
+
+	hi, ok := r.read([]int{0, 4, 8, 28}[x>>4])
+
+	return uint32(x&15 | hi<<4), ok
+}
+
+func (r *refReader) uBitVarFP() (uint32, bool) {
+	for _, n := range []int{2, 4, 10, 17} {
+		x, ok := r.read(1)
+		if !ok {
+			return 0, false
+		}
+
+		if x == 1 {
+			x, ok = r.read(n)
+
+			return uint32(x), ok
+		}
+	}
+
+	x, ok := r.read(31)
+
+	return uint32(x), ok
+}
+
 // TestReader_MatchesReference runs random op sequences on random buffers against refReader,
 // covering refills near the end of the buffer, mixed alignments and end-of-buffer panics.
 func TestReader_MatchesReference(t *testing.T) {
@@ -172,7 +203,7 @@ func TestReader_MatchesReference(t *testing.T) {
 // refStep picks a random op, applies it to ref and returns its name, the expected result,
 // whether it must succeed, and a func applying it to r.
 func refStep(rng *rand.Rand, r *reader, ref *refReader) (string, any, bool, func() any) {
-	switch rng.IntN(7) {
+	switch rng.IntN(9) {
 	case 0:
 		n := 1 + rng.IntN(32)
 		x, ok := ref.read(n)
@@ -202,20 +233,44 @@ func refStep(rng *rand.Rand, r *reader, ref *refReader) (string, any, bool, func
 
 		return fmt.Sprintf("readBytes(%d)", n), want, ok, func() any { return append([]byte{}, r.readBytes(uint32(n))...) }
 	case 5:
-		n := 1 + rng.IntN(32)
-		k := rng.IntN(min(n, ref.left()) + 1)
-		x := uint32(ref.peek(n))
-		ref.pos += k
+		k := rng.IntN(peekedBits + 1)
+		x := ref.peek(peekedBits)
+		_, ok := ref.read(k)
 
-		return fmt.Sprintf("peekBits(%d)+skipBits(%d)", n, k), x, true, func() any {
-			x := r.peekBits(uint32(n))
-			r.skipBits(uint32(k))
+		return fmt.Sprintf("peek+skip(%d)", k), x, ok, func() any {
+			x := r.peek() & (1<<peekedBits - 1)
+			r.skip(uint(k))
 
 			return x
 		}
+	case 6:
+		x, ok := ref.uBitVar()
+
+		return "readUBitVar", x, ok, func() any { return r.readUBitVar() }
+	case 7:
+		x, ok := ref.uBitVarFP()
+
+		return "readUBitVarFP", x, ok, func() any { return r.readUBitVarFP() }
 	default:
 		x, ok := ref.read(32)
 
 		return "readLeUint32", uint32(x), ok, func() any { return r.readLeUint32() }
 	}
+}
+
+// Sizes come from the demo's schema and may be anything. With 32-bit ints, skipping some of them
+// must not overflow the position, which would move the reader back.
+func TestSkip_HugeSize(t *testing.T) {
+	t.Parallel()
+
+	for _, n := range []uint{25, 1 << 31, math.MaxUint32, math.MaxUint} {
+		r := newReader([]byte{1, 2, 3, 4})
+		r.skip(8)
+
+		assert.Panics(t, func() { r.skip(n) }, n)
+		assert.Equal(t, uint(8), r.pos)
+	}
+
+	// e.g. a QAngle with a BitCount of -1
+	assert.Panics(t, func() { newReader(make([]byte, 100)).readBits(math.MaxUint32) })
 }

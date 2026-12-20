@@ -90,7 +90,7 @@ func (e *Entity) Properties() []*Property {
 	var out []*Property
 
 	for _, fp := range e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers) {
-		prop := e.Property(e.class.getNameForFieldPath(fp, e.polySerializers))
+		prop := e.Property(e.class.getNameForFieldPath(&fp, e.polySerializers))
 		if prop == nil {
 			continue // a generated name must always resolve; don't hand out nil properties if it doesn't
 		}
@@ -211,7 +211,6 @@ func (p *Property) onUpdate(handler *PropertyUpdateHandler) {
 // Called alongside every updateHandlers insertion so the two maps stay in sync.
 func (e *Entity) addHandlerByFP(name string, handler *PropertyUpdateHandler) {
 	fp := newFieldPath()
-	defer fp.release()
 
 	if !e.class.getFieldPathForName(fp, name, e.polySerializers) {
 		return
@@ -415,8 +414,6 @@ func (e *Entity) Property(name string) *Property {
 
 		fp := newFieldPath()
 		ok = e.class.getFieldPathForName(fp, name, e.polySerializers)
-		fp.release()
-
 		if !ok {
 			e.fpNoop[name] = true
 
@@ -762,7 +759,7 @@ func copyState(state []any) []any {
 // with the same serial (see OnEnterPVS). Update handlers don't fire while it's read: they'd see the baseline's values
 // before the sent ones. fireReentry() fires them for the changed values once the parser's entity handlers ran.
 // The caller refunded e's live budget before.
-func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget *entityBudget) *reentry {
+func (e *Entity) reenter(r *reader, baseline []byte, updates *fieldUpdates, budget *entityBudget) *reentry {
 	re := &reentry{values: make([]any, len(e.handlerLog))}
 
 	for i, h := range e.handlerLog {
@@ -794,11 +791,11 @@ func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget
 		budget.spendBaseline(len(baseline), e.class.classId)
 
 		br := newReader(baseline)
-		e.readFields(br, paths, budget)
+		e.readFields(br, updates, budget)
 		br.release()
 	}
 
-	e.readFields(r, paths, budget)
+	e.readFields(r, updates, budget)
 
 	e.active = true
 	e.inPVS = true
@@ -940,7 +937,7 @@ func (e *Entity) String() string {
 	props := make([]string, 0, len(paths))
 
 	for _, fp := range paths {
-		props = append(props, fmt.Sprintf("%s: %v", e.class.getNameForFieldPath(fp, e.polySerializers), e.state.get(fp)))
+		props = append(props, fmt.Sprintf("%s: %v", e.class.getNameForFieldPath(&fp, e.polySerializers), e.state.get(&fp)))
 	}
 
 	return fmt.Sprintf("%d <%s>\n %s", e.index, e.class.name, strings.Join(props, "\n "))
@@ -962,8 +959,6 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	if !e.class.getFieldPathForName(fp, name, e.polySerializers) {
 		e.fpNoop[name] = true
 
-		fp.release()
-
 		return nil
 	}
 
@@ -973,14 +968,26 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 }
 
 //nolint:gocognit,funlen
-func (e *Entity) readFields(r *reader, paths *[]*fieldPath, budget *entityBudget) {
+func (e *Entity) readFields(r *reader, updates *fieldUpdates, budget *entityBudget) {
 	if len(e.polySerializers) < e.class.polyCount {
 		e.growPolySerializers(budget)
 	}
 
-	n := readFieldPaths(r, paths)
+	readFieldPaths(r, updates)
 
-	for _, fp := range (*paths)[:n] {
+	var (
+		path  fieldPath
+		fp    = &path
+		paths = updates.paths
+	)
+
+	for _, index := range updates.index {
+		if index&newParent != 0 {
+			path, paths = paths[0], paths[1:]
+		}
+
+		fp.path[fp.last] = int(index &^ newParent)
+
 		decoder, updateCollection := e.class.serializer.getDecoderAndCollection(fp, 0, e.polySerializers)
 
 		if decoder == nil {
@@ -991,7 +998,7 @@ func (e *Entity) readFields(r *reader, paths *[]*fieldPath, budget *entityBudget
 			// tracked per-entity type has desynced from the encoder's. Fail
 			// loudly instead of skipping the value bits and misreading the
 			// rest of the packet.
-			_panicf("no serializer for polymorphic pointer at field path %v: corrupt or desynced demo bitstream", fp.path[:fp.last+1])
+			_panicf("no serializer for polymorphic pointer at field path %v: corrupt or desynced demo bitstream", fp.components())
 		}
 
 		val := decoder(r)
@@ -1007,7 +1014,7 @@ func (e *Entity) readFields(r *reader, paths *[]*fieldPath, budget *entityBudget
 		if updateCollection { //nolint:nestif
 			newLen := val.(uint64)
 			if newLen > maxFieldIndex {
-				_panicf("variable collection size %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", newLen, maxFieldIndex, fp.path[:fp.last+1])
+				_panicf("variable collection size %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", newLen, maxFieldIndex, fp.components())
 			}
 
 			// Retrieve the *fieldState pointer stored on the first update.
@@ -1175,7 +1182,7 @@ func (b *entityBudget) credit(n int) {
 func (b *entityBudget) spendState(e *Entity, allocated, freed int, fp *fieldPath) {
 	if exceeded := b.spendSlots(e, allocated, freed); exceeded != "" {
 		_panicf("entity state exceeds the budget of %s per byte of entity data (path %v): corrupt or desynced demo bitstream",
-			exceeded, fp.path[:fp.last+1])
+			exceeded, fp.components())
 	}
 }
 
@@ -1311,7 +1318,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
 				if old != nil && old.active && old.serial == serial && old.class == class {
 					e = old
-					re = e.reenter(r, baseline, &p.pathCache, &p.entityBudget)
+					re = e.reenter(r, baseline, &p.updatesCache, &p.entityBudget)
 					op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 				} else {
 					e = p.createEntity(r, index, serial, class, baseline)
@@ -1336,7 +1343,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 					op |= stbridge.EntityOpEntered
 				}
 
-				e.readFields(r, &p.pathCache, &p.entityBudget)
+				e.readFields(r, &p.updatesCache, &p.entityBudget)
 
 				if op&stbridge.EntityOpEntered != 0 {
 					e.fireEnterPVS()
@@ -1407,11 +1414,11 @@ func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass
 		p.entityBudget.spendBaseline(len(baseline), class.classId)
 
 		br := newReader(baseline)
-		e.readFields(br, &p.pathCache, &p.entityBudget)
+		e.readFields(br, &p.updatesCache, &p.entityBudget)
 		br.release()
 	}
 
-	e.readFields(r, &p.pathCache, &p.entityBudget)
+	e.readFields(r, &p.updatesCache, &p.entityBudget)
 
 	// Fire created-handlers so update-handlers can be registered
 	for _, h := range class.createdHandlers {
