@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/golang/geo/r3"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -1440,18 +1441,9 @@ func (p *Parser) processFrameGameEvents() {
 // Not gated on DisableMimicSource1Events: InfernoFireOut is not a source1-mimic event, it's new
 // functionality driven by entity state.
 func (p *Parser) processInfernoFireOut() {
-	// Iterate in a stable entity-ID order rather than Go's randomised map order, so that when two
-	// infernos flame out on the same frame their InfernoFireOut events dispatch deterministically.
-	ids := make([]int, 0, len(p.gameState.infernos))
-	for id := range p.gameState.infernos {
-		ids = append(ids, id)
-	}
+	var firedOut []int
 
-	sort.Ints(ids)
-
-	for _, id := range ids {
-		inf := p.gameState.infernos[id]
-
+	for id, inf := range p.gameState.infernos {
 		state := p.gameState.infernoFireStates[id]
 		if state == nil {
 			state = &infernoFireState{}
@@ -1467,8 +1459,16 @@ func (p *Parser) processInfernoFireOut() {
 		} else if state.wasBurning {
 			state.firedOut = true
 
-			p.eventDispatcher.Dispatch(events.InfernoFireOut{Inferno: inf})
+			firedOut = append(firedOut, id)
 		}
+	}
+
+	// Dispatch in a stable entity-ID order rather than Go's randomised map order, when several
+	// infernos flame out on the same frame.
+	slices.Sort(firedOut)
+
+	for _, id := range firedOut {
+		p.eventDispatcher.Dispatch(events.InfernoFireOut{Inferno: p.gameState.infernos[id]})
 	}
 }
 
@@ -1478,17 +1478,19 @@ func (p *Parser) processInfernoFireOut() {
 // value were never sent and hold the default, e.g. after a re-entry into the PVS on POV demos
 // (an extinguished fire's flag isn't sent again).
 //
-// Cheaper than Inferno.Fires().Active() because it reads only the m_bFireIsBurning flags and
-// stops at the first burning one, instead of also reading every fire's position and building
-// the full Fire slice.
+// Called for every burning inferno on every frame, so it reads the flags without allocating
+// and stops at the first burning one, unlike Inferno.Fires().Active().
 func infernoHasBurningFire(entity *st.Entity) bool {
 	countVal, _ := entity.PropertyValue("m_fireCount")
 	nFires, _ := countVal.Any.(int32)
 
-	for i := 0; i < int(nFires); i++ {
-		burningVal, _ := entity.PropertyValue(fmt.Sprintf("m_bFireIsBurning.%04d", i))
+	burning := stbridge.ArrayElements(entity, "m_bFireIsBurning")
+	if burning == nil {
+		return false
+	}
 
-		if burning, _ := burningVal.Any.(bool); burning {
+	for i := range min(burning.Len(), int(nFires)) {
+		if burning.Bool(i) {
 			return true
 		}
 	}

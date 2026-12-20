@@ -950,8 +950,7 @@ func TestProcessInfernoFireOut_UndecodedFireProperties(t *testing.T) {
 
 	infEntity := stfake.NewEntity(infernoID,
 		stfake.P("m_fireCount", nil),
-		stfake.P("m_bFireIsBurning.0000", nil),
-		stfake.P("m_bFireIsBurning.0001", nil),
+		stfake.P("m_bFireIsBurning", make([]any, 2)),
 	)
 
 	inf := csNewInferno(p.demoInfoProvider, infEntity, nil, 1)
@@ -986,6 +985,46 @@ func TestProcessInfernoFireOut_MissingFireCount(t *testing.T) {
 
 	assert.NotPanics(t, p.processInfernoFireOut)
 	assert.False(t, p.gameState.infernoFireStates[infernoID].wasBurning)
+}
+
+// Infernos that flame out on the same frame are dispatched in entity-ID order.
+// The check runs for every inferno on every frame, so it mustn't allocate while nothing changes.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestProcessInfernoFireOut_SeveralInfernos(t *testing.T) {
+	const nInfernos, nBurntOut = 20, 2
+
+	p := NewParser(rand.Reader)
+
+	var got []int
+
+	want := make([]int, 0, nInfernos)
+
+	p.On(func(e events.InfernoFireOut) { got = append(got, e.Inferno.Entity().ID()) })
+
+	for id := range nInfernos {
+		entity := stfake.NewEntity(id,
+			stfake.P("m_fireCount", int32(nBurntOut+1)),
+			stfake.P("m_bFireIsBurning", []any{false, false, true, true}),
+		)
+		p.gameState.infernos[id] = csNewInferno(p.demoInfoProvider, entity, nil, 1)
+		want = append(want, id)
+	}
+
+	p.processInfernoFireOut()
+
+	if !raceEnabled {
+		assert.Zero(t, testing.AllocsPerRun(100, p.processInfernoFireOut))
+	}
+
+	for _, inf := range p.gameState.infernos {
+		stfake.Set(inf.Entity(), stfake.P("m_fireCount", int32(nBurntOut)))
+	}
+
+	assert.Empty(t, got)
+	p.processInfernoFireOut()
+	p.processInfernoFireOut()
+	assert.Equal(t, want, got)
 }
 
 func TestBombEvents_Site(t *testing.T) {

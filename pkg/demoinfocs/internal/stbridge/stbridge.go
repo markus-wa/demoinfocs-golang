@@ -86,6 +86,8 @@ type Array interface {
 	Len() int
 	// Uint64 returns element i of an array of uint64, false if it has no value.
 	Uint64(i int) (uint64, bool)
+	// Bool reports whether element i is true, false if it has no value.
+	Bool(i int) bool
 }
 
 // Hooks for the parser's own entity callbacks and reads.
