@@ -19,6 +19,7 @@ type frameBatch struct {
 
 	// Memory of the encoded messages, reused once all frames were handled.
 	arena       []byte
+	fullArenas  int // bytes of the previous arenas, which messages still use
 	entities    []*packetEntities
 	numEntities int // how many of entities are in use
 
@@ -37,9 +38,9 @@ const (
 const maxBatchFrames = 64
 
 // size is the number of objects in the batch: the messages, and the tick and end of each frame.
-// Each KB of the arena counts as one more, as the queue's size is meant to limit its memory.
+// Each KB of the arenas counts as one more, as the queue's size is meant to limit its memory.
 func (b *frameBatch) size() int {
-	return len(b.msgs) + 2*len(b.frames) + cap(b.arena)>>10
+	return len(b.msgs) + 2*len(b.frames) + (b.fullArenas+cap(b.arena))>>10
 }
 
 // endFrame adds a frame with the messages added since the last one.
@@ -60,13 +61,13 @@ func (b *frameBatch) dropFrame() {
 
 // full reports whether later frames should be added to another batch.
 func (b *frameBatch) full() bool {
-	return len(b.frames) >= maxBatchFrames || len(b.arena) >= maxArena/2
+	return len(b.frames) >= maxBatchFrames || b.fullArenas+len(b.arena) >= maxArena/2
 }
 
 // alloc returns n bytes that can be used until the batch was handled.
 func (b *frameBatch) alloc(n int) []byte {
 	if cap(b.arena)-len(b.arena) < n {
-		// Earlier messages keep using the previous arena.
+		b.fullArenas += cap(b.arena)
 		b.arena = make([]byte, 0, max(n, minArena, min(2*cap(b.arena), maxArena)))
 	}
 
@@ -99,6 +100,7 @@ func (b *frameBatch) reset() {
 	}
 
 	b.arena = b.arena[:0]
+	b.fullArenas = 0
 
 	b.decoded = nil
 	b.decodedAhead = 0

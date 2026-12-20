@@ -177,6 +177,27 @@ func TestFrameQueue_BoundedBytes(t *testing.T) {
 	})
 }
 
+// All messages of a batch count, also if they don't fit into one arena.
+func TestFrameBatch_SizeOfAllMessages(t *testing.T) {
+	t.Parallel()
+
+	const msgSize = 2 * maxArena
+
+	b := new(frameBatch)
+
+	for n := range 10 {
+		assert.GreaterOrEqual(t, b.size(), n*msgSize>>10)
+
+		b.alloc(msgSize)
+		b.alloc(1) // in a new arena
+		assert.True(t, b.full())
+	}
+
+	b.reset()
+	assert.LessOrEqual(t, b.size(), maxArena>>10)
+	assert.False(t, b.full())
+}
+
 // Only a few batches are prepared ahead of the handled one. After prepare returned false for a batch,
 // the next one is prepared once that one was handled.
 func TestFrameQueue_PrepareBounded(t *testing.T) {
