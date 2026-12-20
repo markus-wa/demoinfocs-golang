@@ -296,7 +296,7 @@ func TestPlayer_BotTakeOver(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, []*Equipment{ak47}, pl.Weapons())
 			assert.Same(t, ak47, pl.ActiveWeapon())
-			assert.Equal(t, uint64(2), pl.FlashbangCount())
+			assert.Equal(t, 2, pl.FlashbangCount())
 			assert.Equal(t, 4500*time.Millisecond, pl.FlashDuration())
 			assert.True(t, pl.IsDefusing())
 			assert.True(t, pl.IsPlanting())
@@ -1173,11 +1173,11 @@ func TestPlayer_Score(t *testing.T) {
 }
 
 func TestPlayer_Color(t *testing.T) {
-	pl := playerWithProperty("m_iCompTeammateColor", st.PropertyValue{Any: int32(Yellow)})
+	pl := playerWithProperty("m_iCompTeammateColor", st.PropertyValue{Any: int32(ColorYellow)})
 
 	color, err := pl.Color()
 	assert.NoError(t, err)
-	assert.Equal(t, Yellow, color)
+	assert.Equal(t, ColorYellow, color)
 
 	pl = &Player{
 		state:            csbridge.PlayerState{EntityID: 1},
@@ -1186,6 +1186,20 @@ func TestPlayer_Color(t *testing.T) {
 
 	_, err = pl.Color()
 	assert.ErrorIs(t, ErrDataNotAvailable, err)
+}
+
+func TestColor_String(t *testing.T) {
+	for color, want := range map[Color]string{
+		ColorGrey:   "Grey",
+		ColorYellow: "Yellow",
+		ColorPurple: "Purple",
+		ColorGreen:  "Green",
+		ColorBlue:   "Blue",
+		ColorOrange: "Orange",
+		5:           "Unknown-Color",
+	} {
+		assert.Equal(t, want, color.String())
+	}
 }
 
 func TestPlayer_Kills(t *testing.T) {

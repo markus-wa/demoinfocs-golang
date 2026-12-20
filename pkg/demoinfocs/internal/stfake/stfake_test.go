@@ -246,11 +246,11 @@ func TestNew_UnknownClassPanics(t *testing.T) {
 	assert.Panics(t, func() { stfake.New(stfake.Spec{Parser: p, Class: "CBar"}) })
 }
 
-func TestServerClass_PropertyEntries(t *testing.T) {
+func TestServerClass_PropertyNames(t *testing.T) {
 	e := stfake.New(stfake.Spec{Class: "CFoo", Props: []stfake.Prop{stfake.P("m_a", nil)}})
 
 	assert.Equal(t, "CFoo", e.ServerClass().Name())
-	assert.Contains(t, e.ServerClass().PropertyEntries(), "m_a")
+	assert.Contains(t, e.ServerClass().PropertyNames(), "m_a")
 }
 
 func TestDestroy_AfterUpdateUnfinished(t *testing.T) {

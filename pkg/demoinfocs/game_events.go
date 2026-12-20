@@ -747,9 +747,9 @@ func (geh gameEventHandler) bulletDamage(data map[string]*msg.CMsgSource1LegacyG
 			Y: float64(data["damage_dir_y"].GetValFloat()),
 			Z: float64(data["damage_dir_z"].GetValFloat()),
 		},
-		NumPenetrations: int(data["num_penetrations"].GetValShort()),
-		NoScope:         data["no_scope"].GetValBool(),
-		AttackerInAir:   data["in_air"].GetValBool(),
+		PenetratedObjects: int(data["num_penetrations"].GetValShort()),
+		NoScope:           data["no_scope"].GetValBool(),
+		AttackerInAir:     data["in_air"].GetValBool(),
 	}
 
 	geh.dispatch(event)

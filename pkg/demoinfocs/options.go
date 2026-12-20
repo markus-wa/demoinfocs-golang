@@ -1,9 +1,5 @@
 package demoinfocs
 
-import (
-	"google.golang.org/protobuf/proto"
-)
-
 // Option configures a Parser, see the With* functions.
 //
 // Options are applied in order on top of the defaults, so the last one wins if an option is passed more than once.
@@ -26,7 +22,6 @@ type Option func(*config)
 // config is the configuration of a Parser, see the With* functions for the documentation of the fields.
 type config struct {
 	MsgQueueBufferSize              int
-	AdditionalNetMessageCreators    map[int]NetMessageCreator
 	IgnoreErrBombsiteIndexNotFound  bool
 	NetMessageDecryptionKey         []byte
 	DisableMimicSource1Events       bool
@@ -60,11 +55,6 @@ const (
 	demoFormatCSTVBroadcast
 )
 
-// NetMessageCreator creates additional net-messages to be dispatched to net-message handlers.
-//
-// See also: WithAdditionalNetMessageCreators() & Parser.OnNetMessage()
-type NetMessageCreator func() proto.Message
-
 // UserCmdParsingMode controls how CSVCMsg_UserCommands messages are handled, see WithUserCmdParsing().
 type UserCmdParsingMode uint8
 
@@ -96,17 +86,6 @@ func (m UserCmdParsingMode) reconstructsUserCmds() bool {
 func WithMsgQueueBufferSize(size int) Option {
 	return func(c *config) {
 		c.MsgQueueBufferSize = size
-	}
-}
-
-// WithAdditionalNetMessageCreators maps net-message-IDs to creators (instantiators).
-// The creators should return a new instance of the correct protobuf-message type (from the msg package).
-// Interesting net-message-IDs can easily be discovered with the build-tag 'debugdemoinfocs'; when looking for 'UnhandledMessage'.
-// Check out parsing.go of this package to see which net-messages are already being parsed by default.
-// This is a beta feature and may be changed or replaced without notice.
-func WithAdditionalNetMessageCreators(creators map[int]NetMessageCreator) Option {
-	return func(c *config) {
-		c.AdditionalNetMessageCreators = creators
 	}
 }
 

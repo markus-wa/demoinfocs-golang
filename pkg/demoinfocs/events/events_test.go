@@ -23,6 +23,10 @@ func TestPlayerFlashed_FlashDuration(t *testing.T) {
 	assert.Equal(t, 2299999952*time.Nanosecond, PlayerFlashed{Player: p}.FlashDuration())
 }
 
+func TestPlayerFlashed_FlashDuration_NilPlayer(t *testing.T) {
+	assert.Equal(t, time.Duration(0), PlayerFlashed{}.FlashDuration())
+}
+
 func TestGrenadeEvent_Base(t *testing.T) {
 	base := GrenadeEventBase{GrenadeEntityID: 1}
 	flashEvent := FlashExplode{base}

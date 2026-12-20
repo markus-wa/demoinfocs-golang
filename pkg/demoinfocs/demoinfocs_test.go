@@ -67,12 +67,7 @@ func TestDemoInfoCs(t *testing.T) {
 
 	defer mustClose(t, f)
 
-	p := demoinfocs.NewParser(f,
-		demoinfocs.WithMsgQueueBufferSize(1000),
-		demoinfocs.WithAdditionalNetMessageCreators(map[int]demoinfocs.NetMessageCreator{
-			4: func() proto.Message { return new(msg.CNETMsg_Tick) },
-		}),
-	)
+	p := demoinfocs.NewParser(f, demoinfocs.WithMsgQueueBufferSize(1000))
 
 	var actual bytes.Buffer
 	p.On(func(e any) {

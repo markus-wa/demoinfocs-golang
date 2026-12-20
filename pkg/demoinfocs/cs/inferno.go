@@ -14,7 +14,7 @@ import (
 // Inferno is a list of Fires with helper functions.
 // Also contains already extinguished fires.
 //
-// See also: Inferno.Active() and Fire.IsBurning
+// See also: Fires.Active() and Fire.IsBurning
 type Inferno struct {
 	entity *st.Entity
 

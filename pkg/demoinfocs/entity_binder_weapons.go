@@ -16,7 +16,7 @@ func (b *entityBinder) bindWeapons() {
 		hasClipProp := false
 		hasThrower := false
 
-		for _, prop := range sc.PropertyEntries() {
+		for _, prop := range sc.PropertyNames() {
 			if prop == "m_iItemDefinitionIndex" {
 				hasIndexProp = true
 			}
