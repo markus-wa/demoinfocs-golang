@@ -17,6 +17,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -85,7 +86,7 @@ type Parser struct {
 	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	entityBinder                    entityBinder
-	eventDispatcher                 *dp.Dispatcher
+	eventDispatcher                 *dispatch.Dispatcher
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
 	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrameParsed()
@@ -266,7 +267,7 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 		panic(fmt.Sprintf("Parser.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
 	}
 
-	id := p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
+	return p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
 		if p.aborted() {
 			return
@@ -274,8 +275,6 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 
 		h(e)
 	})
-
-	return func() { p.eventDispatcher.UnregisterHandler(id) }
 }
 
 /*
@@ -495,7 +494,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	// Only the message dispatcher has a queue, events are dispatched synchronously
 	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them).
 	p.msgDispatcher = dp.NewDispatcherWithConfig(dp.Config{PanicHandler: p.handlePanic})
-	p.eventDispatcher = new(dp.Dispatcher)
+	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 
 	// Created up front so ServerClasses() values obtained before the header is parsed stay live.
