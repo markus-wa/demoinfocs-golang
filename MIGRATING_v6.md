@@ -136,6 +136,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `p.CurrentTime()`, `p.TickTime()`, `PlayerSound.Duration`: rounded by `float32` maths (`CurrentTime()` to steps of 262 µs around one hour of game time) → computed in `float64`.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
+- `GameState().Weapons()` for an invalid handle in a weapon slot: an `EqUnknown` placeholder at key `16383` → no entry.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
 - `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially on one goroutine.

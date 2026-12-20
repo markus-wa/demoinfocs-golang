@@ -514,8 +514,8 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 		handle := wepSlotPropertyValue.Handle()
 
 		entityID := handle.EntityID()
-		if entityID < 0 {
-			entityID = constants.InvalidEntityIndexSource2
+		if entityID < 0 || entityID == constants.InvalidEntityIndexSource2 {
+			return nil
 		}
 
 		wep := b.gameState.weapons[entityID]
@@ -541,7 +541,9 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 				return
 			}
 
-			csEquipment(getWep(val)).Owner = currentPlayer()
+			if wep := getWep(val); wep != nil {
+				csEquipment(wep).Owner = currentPlayer()
+			}
 
 			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
 			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
