@@ -12,6 +12,7 @@ import (
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func grenadeEventData(entityID int32) map[string]*msg.CMsgSource1LegacyGameEventKeyT {
@@ -104,15 +105,15 @@ func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 func TestLinkInfernoProjectile(t *testing.T) {
 	const (
 		frame      = 100
-		owner      = uint64(1234)
-		otherOwner = uint64(5678)
+		owner      = st.Handle(1234)
+		otherOwner = st.Handle(5678)
 		infernoID  = 77
 	)
 
-	projectileLink := func(proj *cs.GrenadeProjectile, frame int, owner uint64) pendingInfernoLink {
+	projectileLink := func(proj *cs.GrenadeProjectile, frame int, owner st.Handle) pendingInfernoLink {
 		return pendingInfernoLink{frame: frame, ownerHandle: owner, projectile: proj}
 	}
-	infernoLink := func(frame int, owner uint64) pendingInfernoLink {
+	infernoLink := func(frame int, owner st.Handle) pendingInfernoLink {
 		return pendingInfernoLink{frame: frame, ownerHandle: owner, infernoEntityID: infernoID}
 	}
 

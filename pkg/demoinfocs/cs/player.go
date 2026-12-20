@@ -113,7 +113,7 @@ func (p *Player) actingPawn() *st.Entity {
 }
 
 // pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
-func (p *Player) pawnByHandle(handle uint64) *st.Entity {
+func (p *Player) pawnByHandle(handle st.Handle) *st.Entity {
 	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
 	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
 		return nil
@@ -232,7 +232,7 @@ func (p *Player) activeWeaponEntity() *st.Entity {
 }
 
 // activeWeaponHandle returns the handle of the pawn's active weapon, false if the pawn is nil or has none.
-func activeWeaponHandle(pawn *st.Entity) (uint64, bool) {
+func activeWeaponHandle(pawn *st.Entity) (st.Handle, bool) {
 	if pawn == nil {
 		return 0, false
 	}
@@ -283,7 +283,7 @@ func (p *Player) IsBlinded() bool {
 
 // IsAirborne returns true if the player is jumping or falling.
 func (p *Player) IsAirborne() bool {
-	groundEntityHandle := getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_hGroundEntity")
+	groundEntityHandle := getHandle(p.demoInfoProvider, p.PlayerPawnEntity(), "m_hGroundEntity")
 
 	return groundEntityHandle == constants.InvalidEntityHandleSource2
 }
@@ -348,7 +348,7 @@ func (p *Player) activeWeaponID() int {
 		return 0
 	}
 
-	return int(handle & constants.EntityHandleIndexMaskSource2)
+	return handle.EntityID()
 }
 
 // ActiveWeapon returns the currently active / equipped weapon of the player (m_hActiveWeapon of the pawn the player
@@ -529,7 +529,7 @@ func (p *Player) ControlledBot() *Player {
 		return nil
 	}
 
-	controllerHandle := getUint64(p.demoInfoProvider, p.state.Entity, "m_hOriginalControllerOfCurrentPawn")
+	controllerHandle := getHandle(p.demoInfoProvider, p.state.Entity, "m_hOriginalControllerOfCurrentPawn")
 
 	return p.demoInfoProvider.FindPlayerByControllerHandle(controllerHandle)
 }
@@ -1098,10 +1098,10 @@ func (p *Player) IsGrabbingHostage() bool {
 type demoInfoProvider interface {
 	IngameTick() int   // current in-game tick, used for IsBlinded()
 	TickRate() float64 // in-game tick rate, used for Player.IsBlinded()
-	FindPlayerByControllerHandle(handle uint64) *Player
-	FindPlayerByPawnHandle(handle uint64) *Player
+	FindPlayerByControllerHandle(handle st.Handle) *Player
+	FindPlayerByPawnHandle(handle st.Handle) *Player
 	FindWeaponByEntityID(id int) *Equipment
-	FindEntityByHandle(handle uint64) *st.Entity
+	FindEntityByHandle(handle st.Handle) *st.Entity
 	FindEntityByID(id int) *st.Entity
 	NetworkProtocol() int     // demo network protocol (patch version), 0 if unknown, used for Player.Velocity()
 	RecordingPlayerSlot() int // player slot of the POV demo's recording player, -1 for GOTV demos

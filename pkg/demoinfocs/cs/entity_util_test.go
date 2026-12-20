@@ -13,7 +13,7 @@ import (
 func TestPlayerByHandleProp_InvalidHandle(t *testing.T) {
 	entity := entityWithProperty("m_hOwnerEntity", st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)})
 
-	assert.Nil(t, playerByHandleProp(entity, "m_hOwnerEntity", func(uint64) *Player {
+	assert.Nil(t, playerByHandleProp(entity, "m_hOwnerEntity", func(st.Handle) *Player {
 		t.Error("find must not be called for the invalid handle")
 
 		return nil

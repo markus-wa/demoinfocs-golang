@@ -190,7 +190,7 @@ func TestGetThrownGrenade_CircularControlledBot(t *testing.T) {
 
 	// Create circular bot references: playerA.ControlledBot() returns playerB and vice versa.
 	// ControlledBot() reads "m_hOriginalControllerOfCurrentPawn" from the entity and calls
-	// FindPlayerByControllerHandle. entityIDFromHandle(2) == 2, entityIDFromHandle(1) == 1.
+	// FindPlayerByControllerHandle. Handle(2).EntityID() == 2, Handle(1).EntityID() == 1.
 	csPlayer(playerA).Entity = stfake.NewEntity(1, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(2)))
 	csPlayer(playerB).Entity = stfake.NewEntity(2, stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(1)))
 
@@ -407,7 +407,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 		p.gameState.infernos[infernoID] = csNewInferno(p.demoInfoProvider, stfake.NewEntity(infernoID), nil, 100)
 		p.gameState.pendingInfernoLinks = []pendingInfernoLink{{
 			frame:           p.CurrentFrame(),
-			ownerHandle:     ownerHandle,
+			ownerHandle:     st.Handle(ownerHandle),
 			infernoEntityID: infernoID,
 		}}
 
