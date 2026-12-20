@@ -216,8 +216,8 @@ func uBitVarFP(x uint64) (v uint32, n uint) {
 	return uint32(x >> 4 & (1<<31 - 1)), 4 + 31
 }
 
-func (r *reader) readUBitVarFieldPath() int {
-	return int(r.readUBitVarFP())
+func (r *reader) readUBitVarFieldPath() int32 {
+	return int32(r.readUBitVarFP())
 }
 
 // readString reads a null terminated string

@@ -86,7 +86,7 @@ func (u *fieldUpdates) expand() (paths []fieldPath) {
 		if up.kind == kindPath {
 			fp = u.paths[up.value]
 		} else {
-			paths = append(paths, fp.sibling(int(up.index)))
+			paths = append(paths, fp.sibling(int32(up.index)))
 		}
 	}
 
@@ -126,11 +126,6 @@ func TestReadFieldPaths_MatchesReference(t *testing.T) {
 
 		if wantPanic != nil {
 			continue
-		}
-
-		for i := range want {
-			z := &want[i].path[want[i].last]
-			*z = int(uint32(*z)) // as in fieldUpdate.index
 		}
 
 		require.Equal(t, want, u.expand(), "seed %d", seed)

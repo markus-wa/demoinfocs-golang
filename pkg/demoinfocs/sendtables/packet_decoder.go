@@ -159,13 +159,10 @@ func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities
 		ent.cmd = entityCmd(x >> size & 3)
 		r.skip(size + 2)
 
-		switch ent.cmd {
-		case entityCreate:
+		if ent.cmd == entityCreate {
 			p.decodeCreate(r, &ent)
-		case entityUpdate:
-			if hasVisBits && r.readBits(2)&0x01 != 0 {
-				continue
-			}
+		} else if ent.cmd == entityUpdate && hasVisBits && r.readBits(2)&0x01 != 0 {
+			continue
 		}
 
 		known := p.decoder.entities.at(ent.index)

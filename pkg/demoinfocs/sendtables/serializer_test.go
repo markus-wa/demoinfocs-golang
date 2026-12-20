@@ -48,11 +48,11 @@ func TestResolveFieldNameCollisions(t *testing.T) {
 	for _, s := range []*serializer{base, derived} {
 		fp := newFieldPath()
 		assert.True(t, s.getFieldPathForName(fp, "m_vecVelocity.m_vecX", nil))
-		assert.Equal(t, 0, fp.path[0])
+		assert.EqualValues(t, 0, fp.path[0])
 
 		fp = newFieldPath()
 		assert.True(t, s.getFieldPathForName(fp, "m_vecViewOffset.m_vecX", nil))
-		assert.Equal(t, 1, fp.path[0])
+		assert.EqualValues(t, 1, fp.path[0])
 
 		// the ambiguous bare name no longer resolves; callers must use the
 		// sendNode-prefixed name (see #674)
@@ -61,7 +61,7 @@ func TestResolveFieldNameCollisions(t *testing.T) {
 
 		fp = newFieldPath()
 		assert.True(t, s.getFieldPathForName(fp, "m_iHealth", nil))
-		assert.Equal(t, 2, fp.path[0])
+		assert.EqualValues(t, 2, fp.path[0])
 	}
 
 	// the partial serializer uses the same canonical name as every other
@@ -144,13 +144,13 @@ func TestResolveFieldNameCollisions_NonLeafRoundTrip(t *testing.T) {
 
 	fp = newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, name, nil))
-	assert.Equal(t, []int{0, 7, 0}, fp.path[:3])
-	assert.Equal(t, 2, fp.last)
+	assert.Equal(t, []int32{0, 7, 0}, fp.path[:3])
+	assert.EqualValues(t, 2, fp.last)
 
 	// same through the other declaration
 	fp = newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, "m_weaponPurchasesThisRound.m_weaponPurchases.0003.m_nCount", nil))
-	assert.Equal(t, []int{1, 3, 0}, fp.path[:3])
+	assert.Equal(t, []int32{1, 3, 0}, fp.path[:3])
 
 	// the ambiguous bare name doesn't resolve child names either
 	fp = newFieldPath()
@@ -191,13 +191,13 @@ func TestGetFieldPathForName_Backtracking(t *testing.T) {
 	// the walk must restore fp.last and succeed via the "m_x.m_sub" prefix.
 	fp := newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, "m_x.m_sub.0001.m_y2", nil))
-	assert.Equal(t, []int{1, 1, 0}, fp.path[:3])
-	assert.Equal(t, 2, fp.last)
+	assert.Equal(t, []int32{1, 1, 0}, fp.path[:3])
+	assert.EqualValues(t, 2, fp.last)
 
 	// plain table lookups keep working
 	fp = newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, "m_x.0002.m_y", nil))
-	assert.Equal(t, []int{0, 2, 0}, fp.path[:3])
+	assert.Equal(t, []int32{0, 2, 0}, fp.path[:3])
 
 	fp = newFieldPath()
 	assert.False(t, s.getFieldPathForName(fp, "m_x.m_sub.0001.m_nope", nil))
@@ -224,9 +224,9 @@ func TestResolveFieldNameCollisions_EmptySendNodeMember(t *testing.T) {
 
 	fp := newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, "m_LightGroup", nil))
-	assert.Equal(t, 0, fp.path[0])
+	assert.EqualValues(t, 0, fp.path[0])
 
 	fp = newFieldPath()
 	assert.True(t, s.getFieldPathForName(fp, "m_ShardDesc.m_LightGroup", nil))
-	assert.Equal(t, 1, fp.path[0])
+	assert.EqualValues(t, 1, fp.path[0])
 }

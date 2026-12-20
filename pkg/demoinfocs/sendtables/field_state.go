@@ -199,13 +199,13 @@ func validateFieldIndex(z int, fp *fieldPath) {
 // cell returns the cell at fp, nil if there is none.
 func (s *fieldState) cell(fp *fieldPath) *cell {
 	for i := 0; ; i++ {
-		z := fp.path[i]
+		z := int(fp.path[i])
 		if z >= len(s.state) {
 			return nil
 		}
 
 		c := &s.state[z]
-		if i == fp.last {
+		if i == int(fp.last) {
 			return c
 		}
 
@@ -232,7 +232,7 @@ func (s *fieldState) get(fp *fieldPath) any {
 // It never replaces nested field states: a value isn't stored where one is already.
 func (s *fieldState) set(fp *fieldPath, v any) (allocated, freed int) {
 	parent, allocated, freed := s.below(fp)
-	z := fp.path[fp.last]
+	z := int(fp.path[fp.last])
 
 	if z >= len(parent.state) {
 		a, f := parent.grow(z, fp)
@@ -248,7 +248,8 @@ func (s *fieldState) set(fp *fieldPath, v any) (allocated, freed int) {
 // below returns the state that holds the last component of fp, creating the ones on the way, which replaces values there.
 // See set() for allocated and freed.
 func (s *fieldState) below(fp *fieldPath) (parent *fieldState, allocated, freed int) {
-	for _, z := range fp.path[:fp.last] {
+	for _, component := range fp.path[:fp.last] {
+		z := int(component)
 		if uint(z) >= uint(len(s.state)) {
 			a, f := s.grow(z, fp)
 			allocated += a

@@ -196,7 +196,7 @@ func (f *field) below(fp *fieldPath, ps []*serializer) fieldLevel {
 	return fieldLevel{elem: f}
 }
 
-func (f *field) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []string {
+func (f *field) getNameForFieldPath(fp *fieldPath, pos int32, ps []*serializer) []string {
 	x := []string{f.name}
 
 	switch f.model {
@@ -250,7 +250,7 @@ func (f *field) getFieldPathForName(fp *fieldPath, name string, ps []*serializer
 			return false
 		}
 
-		fp.path[fp.last] = i
+		fp.path[fp.last] = int32(i)
 
 		return true
 
@@ -272,7 +272,7 @@ func (f *field) getFieldPathForName(fp *fieldPath, name string, ps []*serializer
 			return false
 		}
 
-		fp.path[fp.last] = i
+		fp.path[fp.last] = int32(i)
 		fp.last++
 
 		return f.serializer.getFieldPathForName(fp, name[5:], ps)
@@ -292,7 +292,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 
 			for i := range sub.state {
 				if sub.state[i].ref != nil {
-					fp.path[fp.last] = i
+					fp.path[fp.last] = int32(i)
 					x = append(x, *fp)
 				}
 			}
@@ -315,7 +315,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 
 			for i := range sub.state {
 				if sub.state[i].ref != nil {
-					fp.path[fp.last] = i
+					fp.path[fp.last] = int32(i)
 					x = append(x, *fp)
 				}
 			}
@@ -329,7 +329,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 
 			for i := range sub.state {
 				if vv := sub.state[i].fields(); vv != nil {
-					fp.path[fp.last-1] = i
+					fp.path[fp.last-1] = int32(i)
 					x = append(x, f.serializer.getFieldPaths(fp, vv, ps)...)
 				}
 			}
@@ -355,7 +355,7 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 // mis-index (this previously broke enumeration of tables nested under tables,
 // e.g. polymorphic pointer sub-fields).
 func stateAtField(state *fieldState, fp *fieldPath) *fieldState {
-	i := fp.path[fp.last]
+	i := int(fp.path[fp.last])
 
 	if i < 0 || i >= len(state.state) {
 		return nil

@@ -41,8 +41,10 @@ func TestFieldStateSetRejectsCorruptIndex(t *testing.T) {
 
 // pathOf returns the field path with the given components.
 func pathOf(path ...int) *fieldPath {
-	fp := &fieldPath{last: len(path) - 1}
-	copy(fp.path[:], path)
+	fp := &fieldPath{last: int32(len(path) - 1)}
+	for i, z := range path {
+		fp.path[i] = int32(z)
+	}
 
 	return fp
 }

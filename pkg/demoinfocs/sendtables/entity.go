@@ -82,8 +82,9 @@ func (n *handlerNode) at(z int) *handlerNode {
 }
 
 // add registers handler for the field at path, relative to n.
-func (n *handlerNode) add(path []int, handler *PropertyUpdateHandler) {
-	for _, z := range path {
+func (n *handlerNode) add(path []int32, handler *PropertyUpdateHandler) {
+	for _, component := range path {
+		z := int(component)
 		if z >= len(n.below) {
 			n.below = append(n.below, make([]*handlerNode, z+1-len(n.below))...)
 		}
@@ -991,7 +992,7 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 		}
 
 		if uint(up.index) >= uint(len(state.state)) {
-			path := fp.sibling(int(up.index))
+			path := fp.sibling(int32(up.index))
 			if allocated, freed := state.grow(int(up.index), &path); allocated > 0 {
 				budget.spendState(e, allocated, freed, &path)
 			}
@@ -1015,7 +1016,7 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 		if h := handlers.at(int(up.index)); h != nil {
 			if up.kind == kindFields && len(h.handlers) > 0 {
 				// The handlers get a copy of all elements, which isn't live: the entity doesn't hold it.
-				path, copied := fp.sibling(int(up.index)), c.fields().size()
+				path, copied := fp.sibling(int32(up.index)), c.fields().size()
 				budget.spendState(e, copied, copied, &path)
 			}
 
@@ -1034,7 +1035,7 @@ func (e *Entity) applyOther(c *cell, up *fieldUpdate, u *fieldUpdates, fp *field
 	case kindOther:
 		c.setOther(u.others[up.value])
 	case kindFields:
-		path := fp.sibling(int(up.index))
+		path := fp.sibling(int32(up.index))
 		e.resize(c, int(up.value), &path, budget)
 	case kindPoly:
 		pu := u.others[up.value].(*polyUpdate)
@@ -1064,7 +1065,7 @@ func (e *Entity) handlersOf(fp *fieldPath) *handlerNode {
 
 	n := &e.handlers
 	for _, z := range fp.path[:fp.last] {
-		n = n.at(z)
+		n = n.at(int(z))
 	}
 
 	return n
@@ -1117,7 +1118,7 @@ func (e *Entity) growPolySerializers(budget *entityBudget) {
 
 // dispatchUpdate fires the update handlers of the field at fp.
 func (e *Entity) dispatchUpdate(fp *fieldPath) {
-	if h := e.handlersOf(fp).at(fp.path[fp.last]); h != nil {
+	if h := e.handlersOf(fp).at(int(fp.path[fp.last])); h != nil {
 		h.fire(e.state.cell(fp))
 	}
 }

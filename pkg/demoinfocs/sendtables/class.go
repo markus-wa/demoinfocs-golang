@@ -139,8 +139,8 @@ func fpFlatKey(fp *fieldPath) (uint64, bool) {
 
 	var key uint64
 
-	for i := 0; i <= fp.last; i++ {
-		v := fp.path[i]
+	for i := int32(0); i <= fp.last; i++ {
+		v := int(fp.path[i])
 		if uint(v) > 0x3FFF {
 			return 0, false
 		}
@@ -171,8 +171,8 @@ func (c *ServerClass) getNameForFieldPath(fp *fieldPath, ps []*serializer) strin
 		// Slow path: deep or large-component path — use the pointer tree.
 		currentCacheNode := c.fpNameCache
 
-		for i := 0; i <= fp.last; i++ {
-			pos := fp.path[i]
+		for i := int32(0); i <= fp.last; i++ {
+			pos := int(fp.path[i])
 			if pos >= len(currentCacheNode.next) {
 				needed := pos + 1
 				if cap(currentCacheNode.next) >= needed {
