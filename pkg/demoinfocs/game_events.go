@@ -1053,27 +1053,12 @@ func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyG
 	}
 
 	geh.dispatch(events.OtherDeath{
-		Killer:        geh.playerByPawnEntityID(int(data["entindex_attacker"].GetValLong())),
+		Killer:        geh.gameState().Participants().byPawnEntityID(int(data["entindex_attacker"].GetValLong())),
 		OtherType:     className,
 		OtherID:       int32(killedID),
 		OtherPosition: killed.Position(),
 		InflictorType: inflictorType,
 	})
-}
-
-// playerByPawnEntityID resolves a player from his pawn entity-ID (CS2). Returns nil if not found.
-func (geh gameEventHandler) playerByPawnEntityID(entityID int) *cs.Player {
-	if entityID <= 0 {
-		return nil
-	}
-
-	for _, player := range geh.gameState().Participants().All() {
-		if pawn := player.PlayerPawnEntity(); pawn != nil && pawn.ID() == entityID {
-			return player
-		}
-	}
-
-	return nil
 }
 
 func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*cs.Player, *cs.Equipment) {
