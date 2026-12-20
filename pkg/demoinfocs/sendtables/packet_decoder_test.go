@@ -170,3 +170,32 @@ func TestSetInstanceBaseline_Changed(t *testing.T) {
 
 	require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 4, noArr: true})))
 }
+
+// A baseline that exceeds the budget isn't decoded: its updates need much more memory than the baseline.
+func TestDecodePacketEntities_BaselineBudget(t *testing.T) {
+	t.Parallel()
+
+	const exceeded = "decoded instance baselines exceed the budget of 64 bytes per byte of entity data"
+
+	p := budgetTestParser(t)
+	p.SetInstanceBaseline(0, make([]byte, entityBudgetBaseBaselineBytes+64*16+1))
+
+	decoded, _ := p.DecodePacketEntities(nil, entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})).(*decodedPackets)
+	assert.Contains(t, decoded.packets[0].failure, exceeded)
+	assert.Empty(t, decoded.entities[0].baseline.updates)
+	assertBudgetExceeded(t, p.ApplyPacketEntities(decoded), exceeded)
+
+	// Baselines count together.
+	baseline := make([]byte, entityBudgetBaseBaselineBytes/2+64*16)
+	baseline[0] = 0x02 // FieldPathEncodeFinish, the rest isn't read
+
+	p = budgetTestParser(t)
+	p.SetInstanceBaseline(0, baseline)
+	p.SetInstanceBaseline(1, baseline)
+
+	second := entityOp{index: 6, serial: 1, classID: 1, noArr: true}
+	assertBudgetExceeded(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true}, second)), exceeded)
+
+	// The budget grows with the entity data, so the same baseline may fit later.
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 64<<10, second)))
+}

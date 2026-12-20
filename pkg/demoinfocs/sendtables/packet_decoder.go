@@ -9,12 +9,14 @@ type packetDecoder struct {
 	fullPackets int
 	entities    entityTable[decoderEntity]
 	baselines   map[int32]*decodedBaseline // by class ID, decoded when they're used first
+	budget      entityBudget               // only for the baselines. Applying has its own, which is behind
 	released    chan *decodedPackets       // to reuse. Not a sync.Pool, the GC empties those so often that most were allocated anew
 }
 
 func newPacketDecoder() packetDecoder {
 	return packetDecoder{
 		baselines: make(map[int32]*decodedBaseline),
+		budget:    newEntityBudget(),
 		released:  make(chan *decodedPackets, 8),
 	}
 }
@@ -109,6 +111,8 @@ func (p *parser) DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities
 
 		p.decoder.fullPackets++
 	}
+
+	p.decoder.budget.credit(packet.size)
 
 	packet.failure = p.decodeEntities(d, m)
 
@@ -251,14 +255,16 @@ func (p *parser) decodedBaseline(class *ServerClass) *decodedBaseline {
 		polySerializers: make([]*serializer, class.polyCount),
 	}
 
-	b.decodeAll(data)
+	b.decodeAll(data, class.classId, &p.decoder.budget)
 
-	p.decoder.baselines[class.classId] = b
+	if b.failure == nil { // otherwise it may succeed later, the budget grows
+		p.decoder.baselines[class.classId] = b
+	}
 
 	return b
 }
 
-func (b *decodedBaseline) decodeAll(data []byte) {
+func (b *decodedBaseline) decodeAll(data []byte, classID int32, budget *entityBudget) {
 	r := newReader(data)
 
 	defer func() {
@@ -269,6 +275,7 @@ func (b *decodedBaseline) decodeAll(data []byte) {
 		r.release()
 	}()
 
+	budget.spendBaseline(len(data), classID)
 	b.decode(r, b.serializer, b.polySerializers)
 }
 
