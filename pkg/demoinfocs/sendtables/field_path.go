@@ -107,9 +107,9 @@ var fieldPathTable = [...]fieldPathOp{
 }
 
 // apply changes fp by the operation op, reading its operands from r.
-// readFieldPaths handles the operations that change only the last component, and the end of the paths.
+// fieldUpdates.readPaths() handles the operations that change only the last component, and the end of the paths.
 //
-//nolint:gocognit,funlen
+//nolint:funlen,gocyclo
 func (fp *fieldPath) apply(op int, r *reader) {
 	switch op {
 	case fpOpPushOneLeftDeltaZeroRightZero:
@@ -299,6 +299,14 @@ func (fp *fieldPath) pop(n int) {
 	}
 }
 
+// sibling returns the path of the field at index z next to that at fp.
+func (fp *fieldPath) sibling(z int) fieldPath {
+	path := *fp
+	path.path[path.last] = z
+
+	return path
+}
+
 // components returns a copy of the components, for messages.
 func (fp *fieldPath) components() []int {
 	return slices.Clone(fp.path[:fp.last+1])
@@ -317,73 +325,6 @@ func (fp *fieldPath) String() string {
 // newFieldPath returns a new fieldPath ready for use
 func newFieldPath() *fieldPath {
 	return &fieldPath{path: [7]int{-1}}
-}
-
-// fieldUpdates are the field paths of an entity update, in the order of the values that follow them.
-// Successive paths mostly differ in their last component only, so the others are kept once.
-type fieldUpdates struct {
-	// index has the last component of each path (maxFieldIndex+1 if it's out of range),
-	// with newParent set if the other components differ from those of the previous path.
-	index []uint32
-	// paths are the full paths of the updates with newParent set.
-	paths []fieldPath
-}
-
-const newParent = 1 << 31
-
-// readFieldPaths reads the field paths of an entity update into u.
-func readFieldPaths(r *reader, u *fieldUpdates) {
-	var (
-		index  = u.index[:0]
-		paths  = u.paths[:0]
-		fp     = fieldPath{path: [7]int{-1}}
-		last   = -1 // last component of fp, fp itself is only up to date when it's in paths
-		parent = uint32(newParent)
-	)
-
-	for {
-		x := r.peek()
-
-		code := fpHuffLUT[x&(1<<fpHuffBits-1)]
-		if code.op == fpOpLong {
-			code = longFieldPathOp(x)
-		}
-
-		size := uint(code.bits)
-
-		switch op := int(code.op); op {
-		case fpOpPlusOne, fpOpPlusTwo, fpOpPlusThree, fpOpPlusFour:
-			last += op + 1 - fpOpPlusOne
-		case fpOpPlusN:
-			n, nSize := uBitVarFP(x >> (size & 63))
-			last += int(n) + 5
-			size += nSize
-		case fpOpFieldPathEncodeFinish:
-			r.skip(size)
-
-			u.index, u.paths = index, paths
-
-			return
-		default:
-			r.skip(size)
-
-			size = 0
-			fp.path[fp.last] = last
-			fp.apply(op, r)
-			last = fp.path[fp.last]
-			parent = newParent
-		}
-
-		r.skip(size)
-
-		if parent != 0 {
-			fp.path[fp.last] = last
-			paths = append(paths, fp)
-		}
-
-		index = append(index, uint32(min(uint(last), maxFieldIndex+1))|parent)
-		parent = 0
-	}
 }
 
 // newHuffmanTree creates a new huffmanTree from the field path table

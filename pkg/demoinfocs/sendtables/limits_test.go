@@ -774,8 +774,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		e.readFields(r, &updates, &budget)
 		r.release()
 
-		vec, ok := e.state.get(pathOf(0)).(*fieldState)
-		require.True(t, ok)
+		vec := e.state.cell(pathOf(0)).fields()
 		require.Len(t, vec.state, n)
 
 		require.Equal(t, heldSlots(e), e.budgetSlots, "round %d", round)
@@ -815,4 +814,34 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 
 	assert.Less(t, budget.allocatedSlots, int64(entityFixedSlots+4*n))
 	assert.Equal(t, heldSlots(e), e.budgetSlots)
+}
+
+// Update handlers of a collection get a copy of its elements for each update of its size, even if that stays the same.
+func TestEntityBudget_CopiesForHandlers(t *testing.T) {
+	t.Parallel()
+
+	update := func(withHandler bool) (p *parser, err error) {
+		p = budgetTestParser(t)
+
+		if withHandler {
+			p.classesById[0].OnEntityCreated(func(e *Entity) { e.Property("m_arr").OnUpdate(func(PropertyValue) {}) })
+		}
+
+		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: maxFieldIndex})))
+
+		for range 1000 {
+			if err := p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, update: true, arrSize: maxFieldIndex})); err != nil {
+				return p, err
+			}
+		}
+
+		return p, nil
+	}
+
+	_, err := update(false)
+	require.NoError(t, err)
+
+	p, err := update(true)
+	assertBudgetExceeded(t, err, "allocated slots")
+	assert.Equal(t, heldSlots(p.entities[5]), p.entities[5].budgetSlots, "the copies aren't live")
 }

@@ -81,6 +81,13 @@ const (
 	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
 )
 
+// Array is the state of an array property.
+type Array interface {
+	Len() int
+	// Uint64 returns element i of an array of uint64, false if it has no value.
+	Uint64(i int) (uint64, bool)
+}
+
 // Hooks for the parser's own entity callbacks and reads.
 // Unlike the public registration methods they don't tag the callbacks' panics as user-code panics (see internal/panics).
 var (
@@ -95,7 +102,7 @@ var (
 
 	// ArrayElements returns the elements of the array property prop of entity *Entity, nil if it has none.
 	// It's the entity's state, not a copy, and unlike Entity.PropertyValue() it doesn't allocate.
-	ArrayElements func(entity any, prop string) []any
+	ArrayElements func(entity any, prop string) Array
 
 	// ArrayLen returns the length of the array property prop of entity *Entity, without the copy Property.Value() makes.
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.

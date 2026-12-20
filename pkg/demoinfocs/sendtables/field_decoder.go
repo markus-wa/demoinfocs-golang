@@ -2,43 +2,144 @@ package sendtables
 
 import (
 	"math"
-	"reflect"
 )
 
-// simTimeCache holds pre-boxed any values for simulationTimeDecoder.
-// CS2 runs at 64 tick; a 68-minute match produces ~262143 ticks, so 1<<18 covers all
-// realistic demos without needing a heap allocation for any tick value.
-const simTimeCacheLen = 1 << 18 // 262144
-
-var simTimeCache [simTimeCacheLen]any
-
-// runeTimeCache holds pre-boxed any values for runeTimeDecoder.
-// readBits(4) produces only 16 distinct values.
-var runeTimeCache [16]any
-
-// smallUintCache holds pre-boxed uint64 any values for unsignedDecoder.
-// On a real CS2 demo ~83% of decoded unsigned values are < 1024 (handles,
-// counters, bools-as-ints), so a table hit avoids the uint64 boxing alloc.
-var smallUintCache [1024]any
-
-func init() {
-	for i := range simTimeCache {
-		simTimeCache[i] = float32(i) * (1.0 / 64)
-	}
-
-	for i := range runeTimeCache {
-		runeTimeCache[i] = math.Float32frombits(uint32(i))
-	}
-
-	for i := range smallUintCache {
-		smallUintCache[i] = uint64(i)
-	}
+// fieldDecoder describes how the value of a field is read from the bitstream, and which type it has.
+type fieldDecoder struct {
+	kind decoderKind
+	bits uint8     // size of decodeBits and decodeSigned, number of components of decodeFloats
+	typ  valueKind // type of the value if it's a number
+	// quantized has the parameters of decodeQuantized
+	quantized *quantizedFloatDecoder
+	// elem decodes the components of decodeVector and decodeFloats
+	elem *fieldDecoder
 }
 
-type (
-	fieldDecoder func(*reader) any
-	fieldFactory func(*field) fieldDecoder
+type decoderKind uint8
+
+// Numbers, see fieldDecoder.number().
+const (
+	decodeBits      decoderKind = iota // raw bits
+	decodeSigned                       // raw bits of an int32
+	decodeVarUint                      // varint of at most 32 bits
+	decodeVarInt                       // zigzag varint of at most 32 bits
+	decodeAmmo                         // varint of the value + 1
+	decodeSimTime                      // varint of the number of ticks
+	decodeQuantized                    // see quantizedFloatDecoder
+	decodeCoord                        // see coord()
+	decodeAngle                        // raw bits of an angle in [0, 360)
+	decodeAngle180                     // raw bits of an angle in [-180, 180)
+
+	// Other kinds, see fieldUpdates.decodeOther().
+
+	decodeVarUint64
+	decodeFixed64
+	decodeString
+	decodeBytes
+	decodeVector     // 3 components elem
+	decodeOptVector  // a flag for each of the 3 components elem, then those whose flag is set
+	decodeNormal     // a vector of length 1, see reader.read3BitNormal()
+	decodeFloats     // a []float32 of bits components elem
+	decodeCollection // varint of the number of elements, at most maxFieldIndex
+	decodePoly       // a flag whether the pointer is set, then the index of the type in field.polyTypes
 )
+
+var (
+	booleanDecoder        = fieldDecoder{kind: decodeBits, bits: 1, typ: kindBool}
+	stringDecoder         = fieldDecoder{kind: decodeString}
+	binaryBlockDecoder    = fieldDecoder{kind: decodeBytes}
+	defaultDecoder        = fieldDecoder{kind: decodeVarUint, typ: kindUint32}
+	signedDecoder         = fieldDecoder{kind: decodeVarInt, typ: kindInt32}
+	floatCoordDecoder     = fieldDecoder{kind: decodeCoord, typ: kindFloat32}
+	ammoDecoder           = fieldDecoder{kind: decodeAmmo, typ: kindUint32}
+	noscaleDecoder        = fieldDecoder{kind: decodeBits, bits: 32, typ: kindFloat32}
+	runeTimeDecoder       = fieldDecoder{kind: decodeBits, bits: 4, typ: kindFloat32}
+	simulationTimeDecoder = fieldDecoder{kind: decodeSimTime, typ: kindFloat32}
+	unsignedDecoder       = fieldDecoder{kind: decodeVarUint, typ: kindUint64}
+	unsigned64Decoder     = fieldDecoder{kind: decodeVarUint64, typ: kindUint64}
+	fixed64Decoder        = fieldDecoder{kind: decodeFixed64, typ: kindUint64}
+	componentDecoder      = fieldDecoder{kind: decodeBits, bits: 1, typ: kindUint32}
+	vectorNormalDecoder   = fieldDecoder{kind: decodeNormal}
+	collectionDecoder     = fieldDecoder{kind: decodeCollection}
+
+	qanglePreciseDecoder = fieldDecoder{
+		kind: decodeOptVector, elem: &fieldDecoder{kind: decodeAngle180, bits: 20, typ: kindFloat32},
+	}
+	qangleCoordDecoder = fieldDecoder{kind: decodeOptVector, elem: &floatCoordDecoder}
+)
+
+// number decodes a number at the start of x, the next peekedBits bits of the stream.
+// It returns the bits of its value (see cell) and its size in the stream, 0 if it isn't one of the number kinds.
+func (d *fieldDecoder) number(x uint64) (value uint64, size uint) {
+	switch d.kind { //nolint:exhaustive // see decodeOther() for the others
+	case decodeBits:
+		size = uint(d.bits)
+
+		return x & (1<<(size&63) - 1), size
+	case decodeSigned:
+		size = uint(d.bits)
+		shift := 32 - size
+
+		return uint64(uint32(int32(uint32(x)<<shift) >> shift)), size
+	case decodeVarUint:
+		v, size := varUint32(x)
+
+		return uint64(v), size
+	case decodeVarInt:
+		v, size := varUint32(x)
+
+		return uint64(uint32(unZigZag(v))), size
+	case decodeAmmo:
+		v, size := varUint32(x)
+
+		return uint64(v - 1), size
+	case decodeSimTime:
+		v, size := varUint32(x)
+
+		return uint64(math.Float32bits(float32(v) * (1.0 / 64))), size
+	case decodeQuantized:
+		v, size := d.quantized.decode(x)
+
+		return uint64(math.Float32bits(v)), size
+	case decodeCoord:
+		v, size := coord(x)
+
+		return uint64(math.Float32bits(v)), size
+	case decodeAngle:
+		return uint64(math.Float32bits(angle(x, uint(d.bits)))), uint(d.bits)
+	case decodeAngle180:
+		return uint64(math.Float32bits(angle(x, uint(d.bits)) - 180.0)), uint(d.bits)
+	}
+
+	return 0, 0
+}
+
+// float reads a number of type float32.
+func (d *fieldDecoder) float(r *reader) float32 {
+	v, size := d.number(r.peek())
+	r.skip(size)
+
+	return math.Float32frombits(uint32(v))
+}
+
+func (d *fieldDecoder) optVector(r *reader) (v [3]float32) {
+	has := r.readBits(3)
+
+	for i := range v {
+		if has>>i&1 != 0 {
+			v[i] = d.elem.float(r)
+		}
+	}
+
+	return v
+}
+
+// angle returns the angle in [0, 360) of size bits at the start of x.
+func angle(x uint64, size uint) float32 {
+	return float32(uint32(x&(1<<size-1))) * float32(360.0) / float32(int(1<<size))
+}
+
+type fieldFactory func(*field) fieldDecoder
 
 var fieldTypeFactories = map[string]fieldFactory{
 	/*
@@ -300,144 +401,27 @@ func quantizedFactory(f *field) fieldDecoder {
 		return noscaleDecoder
 	}
 
-	qfd := newQuantizedFloatDecoder(f.bitCount, f.encodeFlags, f.lowValue, f.highValue)
-
-	return func(r *reader) any {
-		v := qfd.decode(r)
-
-		// Route through the reader's boxed-value cache: quantized values repeat
-		// heavily across ticks (positions of stationary players etc.), so a
-		// cache hit avoids the float32 boxing allocation.
-		bits := math.Float32bits(v)
-		if bits == 0 {
-			return float32(0)
-		}
-
-		return r.cachedFloat32(bits)
+	return fieldDecoder{
+		kind:      decodeQuantized,
+		typ:       kindFloat32,
+		quantized: newQuantizedFloatDecoder(f.bitCount, f.encodeFlags, f.lowValue, f.highValue),
 	}
 }
 
-func vectorFactory(n int) fieldFactory {
+func vectorFactory(n uint8) fieldFactory {
 	return func(f *field) fieldDecoder {
 		if n == 3 && f.encoder == "normal" {
 			return vectorNormalDecoder
 		}
 
-		d := floatFactory(f)
+		elem := floatFactory(f)
 
 		if n == 3 {
-			return func(r *reader) any {
-				return [3]float32{d(r).(float32), d(r).(float32), d(r).(float32)}
-			}
+			return fieldDecoder{kind: decodeVector, elem: &elem}
 		}
 
-		return func(r *reader) any {
-			x := make([]float32, n)
-			for i := 0; i < n; i++ {
-				x[i] = d(r).(float32)
-			}
-
-			return x
-		}
+		return fieldDecoder{kind: decodeFloats, bits: n, elem: &elem}
 	}
-}
-
-func vectorNormalDecoder(r *reader) any {
-	return r.read3BitNormal()
-}
-
-func fixed64Decoder(r *reader) any {
-	return r.readLeUint64()
-}
-
-func booleanDecoder(r *reader) any {
-	return r.readBoolean()
-}
-
-func stringDecoder(r *reader) any {
-	return r.readString()
-}
-
-func binaryBlockDecoder(r *reader) any {
-	n := r.readVarUint32()
-	return r.readBytes(n)
-}
-
-func defaultDecoder(r *reader) any {
-	return r.readVarUint32()
-}
-
-func signedDecoder(r *reader) any {
-	return r.readVarInt32()
-}
-
-func floatCoordDecoder(r *reader) any {
-	return r.readCoord()
-}
-
-func ammoDecoder(r *reader) any {
-	return r.readVarUint32() - 1
-}
-
-func noscaleFloat32(r *reader) float32 {
-	bits := r.readLeUint32()
-	if bits == 0 {
-		return 0
-	}
-
-	return r.cachedFloat32(bits).(float32)
-}
-
-// noscaleDecoder returns the pre-boxed value from the reader's float32 cache
-// instead of boxing a freshly returned float32, which would allocate on every
-// decode. noscaleFloat32 exists for callers that need a plain float32 (QAngle
-// noscale components); use it there, never re-box its result here.
-func noscaleDecoder(r *reader) any {
-	bits := r.readLeUint32()
-	if bits == 0 {
-		return float32(0)
-	}
-
-	return r.cachedFloat32(bits)
-}
-
-func runeTimeDecoder(r *reader) any {
-	return runeTimeCache[r.readBits(4)]
-}
-
-func simulationTimeDecoder(r *reader) any {
-	t := r.readVarUint32()
-	if t < simTimeCacheLen {
-		return simTimeCache[t]
-	}
-
-	return float32(t) * (1.0 / 64)
-}
-
-func readBitCoordPres(r *reader) float32 {
-	return r.readAngle(20) - 180.0
-}
-
-func qanglePreciseDecoder(r *reader) any {
-	var v [3]float32
-
-	hasX := r.readBoolean()
-	hasY := r.readBoolean()
-	hasZ := r.readBoolean()
-
-	if hasX {
-		v[0] = readBitCoordPres(r)
-	}
-
-	if hasY {
-		v[1] = readBitCoordPres(r)
-	}
-
-	if hasZ {
-		v[2] = readBitCoordPres(r)
-	}
-
-	return r.cachedVec3(v)
 }
 
 func qangleFactory(f *field) fieldDecoder {
@@ -446,76 +430,27 @@ func qangleFactory(f *field) fieldDecoder {
 	}
 
 	if f.bitCount != nil && *f.bitCount != 0 {
+		if *f.bitCount < 0 {
+			_panicf("QAngle field %q has an invalid bit count %d", f.name, *f.bitCount)
+		}
+
 		// A 32-bit (or wider) QAngle component is a full-precision noscale float32, not a scaled
-		// angle. readAngle(32) would map the raw IEEE bits into [0,360) and garble the value (e.g.
+		// angle. Reading it as an angle would map the raw IEEE bits into [0,360) and garble the value (e.g.
 		// m_aimPunchAngle reading a near-constant ~265-273 deg). Mirror floatFactory's noscale guard.
 		if *f.bitCount >= 32 {
-			return func(r *reader) any {
-				return r.cachedVec3([3]float32{
-					noscaleFloat32(r),
-					noscaleFloat32(r),
-					noscaleFloat32(r),
-				})
-			}
+			return fieldDecoder{kind: decodeVector, elem: &noscaleDecoder}
 		}
 
-		n := uint32(*f.bitCount)
+		elem := fieldDecoder{kind: decodeAngle, bits: uint8(*f.bitCount), typ: kindFloat32}
 
-		return func(r *reader) any {
-			return r.cachedVec3([3]float32{
-				r.readAngle(n),
-				r.readAngle(n),
-				r.readAngle(n),
-			})
-		}
+		return fieldDecoder{kind: decodeVector, elem: &elem}
 	}
 
-	return func(r *reader) any {
-		var ret [3]float32
-
-		rX := r.readBoolean()
-		rY := r.readBoolean()
-
-		rZ := r.readBoolean()
-		if rX {
-			ret[0] = r.readCoord()
-		}
-
-		if rY {
-			ret[1] = r.readCoord()
-		}
-
-		if rZ {
-			ret[2] = r.readCoord()
-		}
-
-		return r.cachedVec3(ret)
-	}
-}
-
-func unsignedDecoder(r *reader) any {
-	return boxUint64(r.readVarUint32())
-}
-
-// boxUint64 returns v as a boxed uint64, from smallUintCache when possible.
-func boxUint64(v uint32) any {
-	if v < uint32(len(smallUintCache)) {
-		return smallUintCache[v]
-	}
-
-	return uint64(v)
-}
-
-func unsigned64Decoder(r *reader) any {
-	return r.readVarUint64()
-}
-
-func componentDecoder(r *reader) any {
-	return r.readBits(1)
+	return qangleCoordDecoder
 }
 
 // fixedWidthBits maps the fixedN encoders of integers to their width in bits.
-var fixedWidthBits = map[string]uint32{
+var fixedWidthBits = map[string]uint8{
 	"fixed8":  8,
 	"fixed16": 16,
 	"fixed32": 32,
@@ -529,51 +464,37 @@ var fixedWidthBits = map[string]uint32{
 // The value keeps the type the varint decoder of baseType returns, so property getters don't
 // change: int32 (sign-extended) for signedDecoder, uint64 for unsignedDecoder and uint32 for
 // defaultDecoder (base types without a decoder of their own).
-// Returns nil if f has no fixedN encoder or baseType isn't an integer type (floats, vectors,
+// Returns false if f has no fixedN encoder or baseType isn't an integer type (floats, vectors,
 // bools, strings, ...), which then keep their own decoder.
 //
 // The encoder decides the wire width, so this must run before fieldNameDecoders and
 // fieldTypeDecoders, which would read a varint.
-func fixedWidthFactory(f *field, baseType string) fieldDecoder {
+func fixedWidthFactory(f *field, baseType string) (fieldDecoder, bool) {
 	n, ok := fixedWidthBits[f.encoder]
 	if !ok {
-		return nil
+		return fieldDecoder{}, false
 	}
 
 	if _, ok := fieldTypeFactories[baseType]; ok {
-		return nil
+		return fieldDecoder{}, false
 	}
 
 	varint, ok := fieldTypeDecoders[baseType]
 
 	switch {
 	case !ok:
-		return func(r *reader) any {
-			return r.readBits(n)
-		}
-	case sameDecoder(varint, signedDecoder):
-		shift := 32 - n
-
-		return func(r *reader) any {
-			return int32(r.readBits(n)<<shift) >> shift
-		}
-	case sameDecoder(varint, unsignedDecoder):
-		return func(r *reader) any {
-			return boxUint64(r.readBits(n))
-		}
+		return fieldDecoder{kind: decodeBits, bits: n, typ: kindUint32}, true
+	case varint == signedDecoder:
+		return fieldDecoder{kind: decodeSigned, bits: n, typ: kindInt32}, true
+	case varint == unsignedDecoder:
+		return fieldDecoder{kind: decodeBits, bits: n, typ: kindUint64}, true
 	}
 
-	return nil
-}
-
-// sameDecoder reports whether a and b are the same function.
-// Only used while building decoders, never per value.
-func sameDecoder(a, b fieldDecoder) bool {
-	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
+	return fieldDecoder{}, false
 }
 
 func findDecoder(f *field) fieldDecoder {
-	if d := fixedWidthFactory(f, f.fieldType.baseType); d != nil {
+	if d, ok := fixedWidthFactory(f, f.fieldType.baseType); ok {
 		return d
 	}
 
@@ -593,7 +514,7 @@ func findDecoder(f *field) fieldDecoder {
 }
 
 func findDecoderByBaseType(f *field) fieldDecoder {
-	if d := fixedWidthFactory(f, f.fieldType.genericType.baseType); d != nil {
+	if d, ok := fixedWidthFactory(f, f.fieldType.genericType.baseType); ok {
 		return d
 	}
 

@@ -209,7 +209,7 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 		}
 
 		if fire && e.hasHandlers {
-			e.dispatchUpdate(u.fp, u.value)
+			e.dispatchUpdate(u.fp)
 		}
 	}
 
@@ -225,18 +225,21 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 // setSyntheticArray resizes the array at fp to the length of elems and sets its elements that aren't nil,
 // like an entity packet that updates the array's length and these elements.
 func (e *Entity) setSyntheticArray(fp *fieldPath, elems []any) {
-	arr, _ := e.state.get(fp).(*fieldState)
-	if arr == nil {
-		arr = &fieldState{}
-		_, _ = e.state.set(fp, arr)
+	c := e.state.cell(fp)
+	if c == nil || c.fields() == nil {
+		_, _ = e.state.set(fp, nil) // makes room for c
+		c = e.state.cell(fp)
+		c.setFields(nil)
 	}
 
-	resized := make([]any, len(elems))
+	arr := c.fields()
+	resized := make([]cell, len(elems))
 	copy(resized, arr.state)
 
 	for i, v := range elems {
 		if v != nil {
-			resized[i] = v
+			resized[i] = cell{}
+			resized[i].set(v)
 		}
 	}
 

@@ -7,78 +7,11 @@ import (
 	"sync"
 )
 
-// f32CacheEntry caches a pre-boxed any for a given float32 bit pattern.
-type f32CacheEntry struct {
-	bits  uint32
-	boxed any
-}
-
 // reader performs read operations against a buffer
 type reader struct {
 	buf    []byte
 	pos    uint   // position in the stream, in bits
 	strBuf []byte // reusable buffer for readString
-	// f32Cache is a direct-mapped cache of pre-boxed float32 any values.
-	// Indexed by (bits & f32CacheMask); same bits == same float32 value so reuse is safe.
-	// Retained across pool reuse to maximise hit rate; no reset needed on newReader.
-	f32Cache [4096]f32CacheEntry
-	// v3Cache is a direct-mapped cache of pre-boxed [3]float32 any values,
-	// keyed by the three IEEE-754 bit patterns. Angles repeat heavily across
-	// ticks (stationary players), so a hit avoids the array boxing allocation.
-	v3Cache [1024]v3CacheEntry
-	// polyScratch is reused by polymorphic pointer base decoders to return
-	// *polyUpdate without allocating. Safe because readFields consumes the
-	// returned value synchronously before the next decode on the same reader.
-	polyScratch polyUpdate
-}
-
-const f32CacheMask = uint32(4096 - 1) // must match f32Cache array size
-const v3CacheMask = uint32(1024 - 1)  // must match v3Cache array size
-
-// v3CacheEntry caches a pre-boxed [3]float32 for a given bit-pattern triple.
-type v3CacheEntry struct {
-	bits  [3]uint32
-	boxed any
-}
-
-// cachedVec3 returns a pre-boxed any for the given [3]float32, allocating and
-// caching on miss. See f32Cache for the rationale of direct-mapped reuse.
-func (r *reader) cachedVec3(v [3]float32) any {
-	xb := math.Float32bits(v[0])
-	yb := math.Float32bits(v[1])
-	zb := math.Float32bits(v[2])
-
-	idx := (xb ^ (xb >> 16) ^ yb ^ (yb >> 16) ^ zb ^ (zb >> 16)) & v3CacheMask
-
-	e := &r.v3Cache[idx]
-	if e.boxed != nil && e.bits == [3]uint32{xb, yb, zb} {
-		return e.boxed
-	}
-
-	b := any(v)
-	e.bits = [3]uint32{xb, yb, zb}
-	e.boxed = b
-
-	return b
-}
-
-// cachedFloat32 returns a pre-boxed any for the given float32 bit pattern,
-// allocating and caching on miss. Zero is handled by the caller where possible.
-func (r *reader) cachedFloat32(bits uint32) any {
-	// Mix high bits (exponent+sign) into the index to reduce collisions for
-	// clusters of similar values (e.g., nearby positions, velocities).
-	idx := (bits ^ (bits >> 16)) & f32CacheMask
-
-	e := &r.f32Cache[idx]
-	if e.bits == bits && e.boxed != nil {
-		return e.boxed
-	}
-
-	v := any(math.Float32frombits(bits))
-	e.bits = bits
-	e.boxed = v
-
-	return v
 }
 
 var readerPool = sync.Pool{
@@ -124,7 +57,7 @@ func (r *reader) peek() uint64 {
 func (r *reader) peekTail() uint64 {
 	var tail [8]byte
 
-	copy(tail[:], r.buf[min(r.pos>>3, uint(len(r.buf))):])
+	copy(tail[:], r.buf[r.pos>>3:])
 
 	return binary.LittleEndian.Uint64(tail[:]) >> (r.pos & 7)
 }
@@ -210,8 +143,10 @@ func varUint32(x uint64) (v uint32, n uint) {
 
 // readVarInt32 reads a signed 32-bit varint
 func (r *reader) readVarInt32() int32 {
-	x := r.readVarUint32()
+	return unZigZag(r.readVarUint32())
+}
 
+func unZigZag(x uint32) int32 {
 	return int32(x>>1) ^ -int32(x&1)
 }
 
@@ -294,39 +229,32 @@ func (r *reader) readString() string {
 	return string(r.strBuf)
 }
 
-// readCoord reads a coord as a float32
-func (r *reader) readCoord() float32 {
-	value := float32(0.0)
-
-	intval := r.readBits(1)
-	fractval := r.readBits(1)
-	signbit := false
-
-	if intval != 0 || fractval != 0 {
-		signbit = r.readBoolean()
-
-		if intval != 0 {
-			intval = r.readBits(14) + 1
-		}
-
-		if fractval != 0 {
-			fractval = r.readBits(5)
-		}
-
-		value = float32(intval) + float32(float32(fractval)*(1.0/(1<<5)))
-
-		// Fixup the sign if negative.
-		if signbit {
-			value = -value
-		}
+// coord returns the coord at the start of x and its size in bits:
+// flags for the integer and fractional part, then the sign and the parts if there are any.
+func coord(x uint64) (v float32, size uint) {
+	hasInt, hasFract := x&1 != 0, x&2 != 0
+	if !hasInt && !hasFract {
+		return 0, 2
 	}
 
-	return value
-}
+	negative := x&4 != 0
+	size = 3
 
-// readAngle reads a bit angle of the given size
-func (r *reader) readAngle(n uint32) float32 {
-	return float32(r.readBits(n)) * float32(360.0) / float32(int(1<<n))
+	if hasInt {
+		v = float32(x>>size&(1<<14-1) + 1)
+		size += 14
+	}
+
+	if hasFract {
+		v += float32(float32(x>>size&(1<<5-1)) * (1.0 / (1 << 5)))
+		size += 5
+	}
+
+	if negative {
+		v = -v
+	}
+
+	return v, size
 }
 
 // readNormal reads a normalized float vector

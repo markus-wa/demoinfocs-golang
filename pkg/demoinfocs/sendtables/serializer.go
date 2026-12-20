@@ -31,11 +31,14 @@ func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int, ps []*serialize
 	return s.fields[fp.path[pos]].getNameForFieldPath(fp, pos+1, ps)
 }
 
-// getDecoderAndCollection is a single-pass alternative to calling
-// getFieldForFieldPath + getDecoderForFieldPath2 separately.
-// Returns the decoder and whether this update requires fieldState handling.
-func (s *serializer) getDecoderAndCollection(fp *fieldPath, pos int, ps []*serializer) (fieldDecoder, bool) {
-	return s.fields[fp.path[pos]].getDecoderAndCollection(fp, pos+1, ps)
+// levelOf returns the fields of the level of fp's last component.
+func (s *serializer) levelOf(fp *fieldPath, ps []*serializer) fieldLevel {
+	level := fieldLevel{fields: s.fields}
+	for _, z := range fp.path[:fp.last] {
+		level = level.field(z).below(fp, ps)
+	}
+
+	return level
 }
 
 func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*serializer) bool {

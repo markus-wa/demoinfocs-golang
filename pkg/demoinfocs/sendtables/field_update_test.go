@@ -1,0 +1,107 @@
+package sendtables
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Corrupt data can update a field of a field with a value, and then the value.
+func TestApply_ValueOfFieldWithFieldsBelow(t *testing.T) {
+	value := &field{decoder: fieldDecoder{kind: decodeBits, bits: 32, typ: kindUint64}}
+	e := &Entity{
+		class: &ServerClass{serializer: &serializer{fields: []*field{value}}},
+		state: newFieldState(),
+	}
+
+	var got []any
+
+	onUpdate := PropertyUpdateHandler(func(v PropertyValue) { got = append(got, v.Any) })
+	e.handlers.add([]int{0}, &onUpdate)
+	e.hasHandlers = true
+
+	budget := newEntityBudget()
+	updates := fieldUpdates{paths: []fieldPath{*pathOf(0, 3), *pathOf(0)}}
+	e.apply([]fieldUpdate{
+		{kind: kindPath, value: 0},
+		{kind: kindUint64, index: 3, value: 5},
+		{kind: kindPath, value: 1},
+		{kind: kindUint64, index: 0, value: 7},
+	}, &updates, &budget)
+
+	assert.Equal(t, []any{uint64(7)}, got)
+	assert.Equal(t, []any{nil, nil, nil, uint64(5), nil, nil, nil, nil}, e.state.get(pathOf(0)))
+}
+
+// readPaths adds to the updates before it, there may be any number of free slots behind those.
+func TestReadPaths_AnyCapacity(t *testing.T) {
+	t.Parallel()
+
+	w := &bitWriter{}
+	for range 3 {
+		w.fieldPathOp(t, "PlusOne")
+	}
+
+	w.fieldPathOp(t, "PushOneLeftDeltaNRightNonZeroPack6Bits")
+	w.bits(0, 6)
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+
+	read := func(u *fieldUpdates) []fieldUpdate {
+		first := len(u.updates)
+
+		r := newReader(append(w.buf, make([]byte, 8)...))
+		defer r.release()
+
+		u.readPaths(r)
+
+		return u.updates[first:]
+	}
+
+	want := read(&fieldUpdates{})
+	require.Len(t, want, 6, "3 fields, one below the last, and the path of each parent")
+
+	for free := range 20 {
+		assert.Equal(t, want, read(&fieldUpdates{updates: make([]fieldUpdate, 100, 100+free)}), "%d free slots", free)
+	}
+}
+
+// If the first value below a field can't be read, nothing is stored below it.
+func TestDecode_FailureAfterNewParent(t *testing.T) {
+	t.Parallel()
+
+	w := &bitWriter{}
+	w.fieldPathOp(t, "PlusOne") // [0], the number of elements
+	w.fieldPathOp(t, "PushTwoPack5LeftDeltaZero")
+	w.bits(0, 5)
+	w.bits(vecElemField, 5) // [0 0 vecElemField]
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+	w.varUint(3)
+
+	e := newEntity(1, 1, vecTestClass(t))
+	budget := newEntityBudget()
+
+	requirePanicContaining(t, "insufficient buffer", func() {
+		e.readFields(newReader(w.buf), &fieldUpdates{}, &budget)
+	})
+
+	assert.Equal(t, []any{nil, nil, nil}, e.state.get(pathOf(0)))
+}
+
+func TestUnreadPath(t *testing.T) {
+	t.Parallel()
+
+	u := fieldUpdates{
+		paths: []fieldPath{*pathOf(0), *pathOf(4, 5, 0)},
+		updates: []fieldUpdate{
+			{kind: kindPath, value: 0},
+			{kind: kindUint64, index: 3},
+			{kind: kindPath, value: 1},
+			{kind: kindUint64, index: 1},
+			{kind: kindUnread, index: 2},
+			{kind: kindUnread, index: 3},
+		},
+	}
+
+	assert.Equal(t, []int{4, 5, 2}, u.unreadPath())
+}
