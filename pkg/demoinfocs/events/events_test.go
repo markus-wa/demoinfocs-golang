@@ -23,7 +23,6 @@ func TestPlayerFlashed_FlashDuration(t *testing.T) {
 	assert.Equal(t, 2299999952*time.Nanosecond, PlayerFlashed{Player: p}.FlashDuration())
 }
 
-// Player may be nil, see PlayerFlashed.Player.
 func TestPlayerFlashed_FlashDuration_NilPlayer(t *testing.T) {
 	assert.Equal(t, time.Duration(0), PlayerFlashed{}.FlashDuration())
 }

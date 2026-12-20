@@ -801,7 +801,7 @@ type GamePhaseChanged struct {
 }
 
 // TeamSideSwitch signals that teams are switching sides, i.e. swapping between T and CT.
-// TeamSideSwitch is usually dispatched in the beginning of a round, just after RoundStart.
+// TeamSideSwitch is usually dispatched in the beginning of a round, just before RoundStart.
 type TeamSideSwitch struct {
 }
 
