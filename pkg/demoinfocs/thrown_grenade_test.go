@@ -1,6 +1,7 @@
 package demoinfocs
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -66,7 +68,10 @@ func newThrownGrenadeTest(t *testing.T) *thrownGrenadeTest {
 
 // newTestPawn returns a pawn entity with 64 empty weapon slots, registered with the parser's entities.
 func newTestPawn(p *Parser, id int) *st.Entity {
-	pawn := stfake.NewPawn(id, testPawnProps()...)
+	pawn := stfake.NewPawn(id, append(testPawnProps(),
+		stfake.P("m_hController", uint64(constants.InvalidEntityHandleSource2)),
+		stfake.P("m_flFlashDuration", float32(0)),
+	)...)
 	p.gameState.entities[id] = pawn
 
 	return pawn
@@ -96,6 +101,10 @@ func newTestPlayer(p *Parser, controllerID, pawnID, userID int) *cs.Player {
 	csPlayer(pl).Entity = stfake.NewEntity(controllerID,
 		stfake.P("m_hPawn", uint64(pawnID)),
 		stfake.P("m_hPlayerPawn", uint64(pawnID)),
+		stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)),
+		stfake.P("m_iConnected", uint32(0)),
+		stfake.P("m_iszPlayerName", ""),
+		stfake.P("m_steamID", uint64(0)),
 		stfake.P("m_pInGameMoneyServices.m_iAccount", int32(0)), // read when a weapon's owner is set
 	)
 	p.gameState.playersByUserID[userID] = pl
@@ -694,6 +703,19 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 	assert.Same(t, a, p.gameState.lastKnownGrenadeWeapon(pl, cs.EqFlash))
 }
 
+// failingEntityParser fails to decode entity packets after some of their entities were updated.
+type failingEntityParser struct {
+	sendTablesParser
+
+	update func()
+}
+
+func (p failingEntityParser) OnPacketEntities(*msg.CSVCMsg_PacketEntities) error {
+	p.update()
+
+	return errors.New("decoding failed")
+}
+
 // The cache is only updated at the end of frames in which something it depends on changed (inventoriesChanged).
 func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 	const otherPawnID = 10
@@ -706,20 +728,35 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 		"array length": func(gt *thrownGrenadeTest, _ *st.Entity) { // A is in slot 4, beyond the new length
 			gt.setSlot(3, testFlashB)
 			gt.setSlot(4, testFlashA)
+			gt.p.handleFrameParsed(frameParsedToken)
 			gt.setInventorySize(4)
 		},
 		"weapon destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
 			stfake.Destroy(gt.weapons[testFlashA])
 			require.NoError(t, gt.p.onEntity(gt.weapons[testFlashA], stbridge.EntityOpDeletedLeft))
 		},
+		"decode error after the weapon was destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
+			gt.p.ignorePacketEntitiesPanic = true
+			gt.p.stParser = failingEntityParser{gt.p.stParser, func() { stfake.Destroy(gt.weapons[testFlashA]) }}
+			gt.p.handlePacketEntities(new(msg.CSVCMsg_PacketEntities))
+		},
 		"acting pawn": func(gt *thrownGrenadeTest, controller *st.Entity) {
 			stfake.Set(newTestPawn(gt.p, otherPawnID), stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)))
 			stfake.Update(controller, stfake.P("m_hPawn", uint64(otherPawnID)))
 		},
+		"slot of an acting pawn without a controller": func(gt *thrownGrenadeTest, controller *st.Entity) {
+			pawn := newTestPawn(gt.p, otherPawnID)
+			gt.p.entityBinder.bindNewPlayerPawn(pawn)
+			stfake.Update(controller, stfake.P("m_hPawn", uint64(otherPawnID)))
+			gt.p.handleFrameParsed(frameParsedToken)
+			stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)))
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			gt := newThrownGrenadeTest(t)
-			gt.p.entityBinder.markInventoriesChangedOnUpdate(gt.pl.Entity(), "m_hPawn", "m_hPlayerPawn")
+			gt.p.gameState.playersByEntityID[testThrowerControllerID] = gt.pl
+			gt.p.entityBinder.bindNewPlayerController(gt.pl.Entity())
+			gt.p.entityBinder.bindNewPlayerPawn(gt.pawn)
 			gt.setSlot(3, testFlashA)
 			gt.setSlot(4, testFlashB)
 			gt.p.handleFrameParsed(frameParsedToken)

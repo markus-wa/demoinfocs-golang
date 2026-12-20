@@ -452,6 +452,10 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 		})
 	})
 
+	// not in bindPlayerWeapons(): a player may also act through a pawn that has no controller (yet)
+	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponSlotProps[:]...)
+	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponsProp, constants.ActiveWeaponProp)
+
 	stOnUpdate(pawnEntity.Property("m_flFlashDuration"), func(val st.PropertyValue) {
 		pl := getPlayerFromPawnEntity(pawnEntity)
 		if pl == nil {
@@ -552,7 +556,6 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 			// Track grenades for the fallback in bindGrenadeProjectiles (#580), also mid-frame.
 			// Not deleted when a grenade disappears from the inventory - see updateLastKnownGrenadeWeapons.
 			b.gameState.updateLastKnownGrenadeWeapons(currentPlayer())
-			b.gameState.markInventoriesChanged()
 		}
 
 		property := pawnEntity.Property(slot)
@@ -560,7 +563,7 @@ func (b *entityBinder) bindPlayerWeapons(pawnEntity *st.Entity, currentPlayer fu
 		stOnUpdate(property, updateWeapon)
 	}
 
-	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponsProp, constants.ActiveWeaponProp)
+	b.gameState.markInventoriesChanged()
 }
 
 // markInventoriesChangedOnUpdate calls markInventoriesChanged() on updates of the entity's properties props,

@@ -381,11 +381,7 @@ func (p *Player) Weapons() []*Equipment {
 	// on the stack, unlike the slice of slices.Sorted()
 	var buf [csbridge.MaxPawnWeapons]int
 
-	ids := buf[:0]
-	for id := range csbridge.PawnWeaponIDs(pawn) {
-		ids = append(ids, id)
-	}
-
+	ids := slices.AppendSeq(buf[:0], csbridge.PawnWeaponIDs(pawn))
 	slices.Sort(ids)
 
 	res := make([]*Equipment, 0, len(ids))
