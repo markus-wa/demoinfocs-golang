@@ -41,27 +41,28 @@ type decodedPackets struct {
 
 	packets  []decodedPacket
 	entities []decodedEntity
-	applied  int // the number of packets that were applied
+
+	applied        int // the number of packets that were applied
+	appliedUpdates int // the number of updates that were applied, or belong to packets that couldn't be
 }
 
 type decodedPacket struct {
-	firstEntity int
-	size        int // of the entity data
-	ignored     bool
-	failure     any // the panic value if it couldn't be decoded completely, the entities before are still applied
+	firstEntity, firstUpdate int
+
+	size    int // of the entity data
+	ignored bool
+	failure any // the panic value if it couldn't be decoded completely, the entities before are still applied
 }
 
 // decodedEntity is the entry of an entity in a PacketEntities message.
 type decodedEntity struct {
-	index    int32
-	serial   int32 // only of entityCreate
-	cmd      entityCmd
-	class    *ServerClass
-	baseline *decodedBaseline // only of entityCreate, nil if the class has none
-
-	firstUpdate, endUpdate int
-
-	failure any // the packet's if it happened in the fields of this entity, the updates before are still applied
+	class     *ServerClass
+	baseline  *decodedBaseline // only of entityCreate, nil if the class has none
+	index     int32
+	serial    int32  // only of entityCreate
+	endUpdate uint32 // index after its last update, the first one is the endUpdate of the entity before
+	cmd       entityCmd
+	failed    bool // whether the packet's failure happened in the fields of this entity, the updates before are still applied
 }
 
 // entityCmd tells what a PacketEntities message does with an entity.
@@ -96,7 +97,7 @@ func (p *parser) DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities
 		d.reset()
 	}
 
-	d.packets = append(d.packets, decodedPacket{firstEntity: len(d.entities), size: len(m.GetEntityData())})
+	d.packets = append(d.packets, decodedPacket{firstEntity: len(d.entities), firstUpdate: len(d.updates), size: len(m.GetEntityData())})
 	packet := &d.packets[len(d.packets)-1]
 
 	if !m.GetLegacyIsDelta() {
@@ -131,63 +132,84 @@ func (p *parser) ReleaseDecoded(decoded any) {
 
 // decodeEntities adds the entities of m to d. If the data is corrupt, it returns the panic value.
 func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities) (failure any) {
+	var (
+		r           = newReader(m.GetEntityData())
+		hasVisBits  = m.GetHasPvsVisBitsDeprecated() > 0
+		ent         = decodedEntity{index: -1}
+		firstUpdate = len(d.updates)
+		inFields    bool
+	)
+
 	defer func() {
-		if r := recover(); r != nil {
-			failure = r
+		if failure = recover(); failure != nil && inFields {
+			d.dropUnread(firstUpdate)
+
+			ent.failed = true
+			ent.endUpdate = uint32(len(d.updates))
+			d.entities = append(d.entities, ent)
 		}
+
+		r.release()
 	}()
 
-	r := newReader(m.GetEntityData())
-	defer r.release()
-
-	index := int32(-1)
-
 	for updates := m.GetUpdatedEntries(); updates > 0; updates-- {
-		index += int32(r.readUBitVar()) + 1
+		x := r.peek()
+		skipped, size := uBitVar(x)
+		ent.index += int32(skipped) + 1
+		ent.cmd = entityCmd(x >> size & 3)
+		r.skip(size + 2)
 
-		ent := decodedEntity{index: index, cmd: entityCmd(r.readBits(2)), firstUpdate: len(d.updates)}
-
-		if ent.cmd == entityCreate {
-			classID := int32(r.readBits(p.classIdSize))
-			ent.serial = int32(r.readBits(17))
-			r.readVarUint32()
-
-			ent.class = p.classesById[classID]
-			if ent.class == nil {
-				_panicf("unable to find new class %d", classID)
+		switch ent.cmd {
+		case entityCreate:
+			p.decodeCreate(r, &ent)
+		case entityUpdate:
+			if hasVisBits && r.readBits(2)&0x01 != 0 {
+				continue
 			}
-
-			ent.baseline = p.decodedBaseline(ent.class)
-			p.decoder.create(&ent)
-		} else if ent.cmd == entityUpdate && m.GetHasPvsVisBitsDeprecated() > 0 && r.readBits(2)&0x01 != 0 {
-			continue
 		}
 
-		known := p.decoder.entities.at(index)
+		known := p.decoder.entities.at(ent.index)
 		if known == nil {
-			_panicf("unable to find existing entity %d", index)
+			_panicf("unable to find existing entity %d", ent.index)
 		}
 
 		ent.class = known.class
 
-		switch {
-		case ent.baseline != nil && ent.baseline.failure != nil:
-			ent.failure = ent.baseline.failure
-		case ent.cmd == entityCreate || ent.cmd == entityUpdate:
+		if ent.cmd == entityCreate || ent.cmd == entityUpdate {
+			inFields = true
+
+			if ent.baseline != nil && ent.baseline.failure != nil {
+				panic(ent.baseline.failure)
+			}
+
 			known.growPolySerializers()
+			d.decode(r, known.class.serializer, known.polySerializers)
 
-			ent.failure = d.decode(r, known.class.serializer, known.polySerializers)
+			inFields = false
+			firstUpdate = len(d.updates)
 		}
 
-		ent.endUpdate = len(d.updates)
+		ent.endUpdate = uint32(firstUpdate)
 		d.entities = append(grow(d.entities, 1), ent)
-
-		if ent.failure != nil {
-			return ent.failure
-		}
+		ent.baseline, ent.serial = nil, 0
 	}
 
 	return nil
+}
+
+// decodeCreate reads what's sent for a new entity before its fields.
+func (p *parser) decodeCreate(r *reader, ent *decodedEntity) {
+	classID := int32(r.readBits(p.classIdSize))
+	ent.serial = int32(r.readBits(17))
+	r.readVarUint32()
+
+	ent.class = p.classesById[classID]
+	if ent.class == nil {
+		_panicf("unable to find new class %d", classID)
+	}
+
+	ent.baseline = p.decodedBaseline(ent.class)
+	p.decoder.create(ent)
 }
 
 // create sets the entity at ent.index to a new one.
@@ -232,19 +254,32 @@ func (p *parser) decodedBaseline(class *ServerClass) *decodedBaseline {
 		polySerializers: make([]*serializer, class.polyCount),
 	}
 
-	r := newReader(data)
-	b.failure = b.decode(r, b.serializer, b.polySerializers)
-	r.release()
+	b.decodeAll(data)
 
 	p.decoder.baselines[class.classId] = b
 
 	return b
 }
 
+func (b *decodedBaseline) decodeAll(data []byte) {
+	r := newReader(data)
+
+	defer func() {
+		if b.failure = recover(); b.failure != nil {
+			b.dropUnread(0)
+		}
+
+		r.release()
+	}()
+
+	b.decode(r, b.serializer, b.polySerializers)
+}
+
 // next returns the first packet that wasn't applied yet and its entities, and counts it as applied.
 func (d *decodedPackets) next() (decodedPacket, []decodedEntity) {
 	packet, end := d.packets[d.applied], len(d.entities)
 	d.applied++
+	d.appliedUpdates = packet.firstUpdate
 
 	if d.applied < len(d.packets) {
 		end = d.packets[d.applied].firstEntity
@@ -259,5 +294,5 @@ func (d *decodedPackets) reset() {
 	clear(d.packets)
 	clear(d.entities)
 
-	d.packets, d.entities, d.applied = d.packets[:0], d.entities[:0], 0
+	d.packets, d.entities, d.applied, d.appliedUpdates = d.packets[:0], d.entities[:0], 0, 0
 }

@@ -24,7 +24,10 @@ func readFields(e *Entity, r *reader, updates *fieldUpdates, budget *entityBudge
 
 	updates.reset()
 
-	failure := updates.decode(r, e.class.serializer, ps)
+	failure := recoverPanic(func() { updates.decode(r, e.class.serializer, ps) })
+	if failure != nil {
+		updates.dropUnread(0)
+	}
 
 	e.apply(updates.updates, updates, budget)
 

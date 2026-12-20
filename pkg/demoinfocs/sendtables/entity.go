@@ -949,17 +949,21 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	return fp
 }
 
-// applyDecoded applies ent, which is in d, to the fields of e. If ent couldn't be decoded completely, it panics afterwards.
+// applyDecoded applies ent, the next entity of d, to the fields of e.
+// If ent couldn't be decoded completely, it panics afterwards.
 func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *entityBudget) {
 	if b := ent.baseline; b != nil {
 		budget.spendBaseline(b.size, e.class.classId)
 		e.apply(b.updates, &b.fieldUpdates, budget)
 	}
 
-	e.apply(d.updates[ent.firstUpdate:ent.endUpdate], &d.fieldUpdates, budget)
+	updates := d.updates[d.appliedUpdates:ent.endUpdate]
+	d.appliedUpdates = int(ent.endUpdate)
 
-	if ent.failure != nil {
-		panic(ent.failure)
+	e.apply(updates, &d.fieldUpdates, budget)
+
+	if ent.failed {
+		panic(d.packets[d.applied-1].failure)
 	}
 }
 

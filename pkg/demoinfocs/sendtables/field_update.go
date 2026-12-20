@@ -135,15 +135,9 @@ func (u *fieldUpdates) readPaths(r *reader) {
 // decode reads an update of an entity with fields of ser from r and adds its field updates.
 // ps are the active serializers of the entity's polymorphic pointers, it changes them if they're updated.
 //
-// If the data is corrupt, it returns the panic value and adds the updates before the corrupt one.
-func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (failure any) {
+// If the data is corrupt, it panics and leaves updates without a value, see dropUnread().
+func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) {
 	first := len(u.updates)
-
-	defer func() {
-		if failure = recover(); failure != nil {
-			u.dropUnread(first)
-		}
-	}()
 
 	u.readPaths(r)
 
@@ -190,8 +184,6 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (fai
 	}
 
 	r.pos = pos
-
-	return nil
 }
 
 // dropUnread removes the first update without a value after the ones before first, and all after it.
