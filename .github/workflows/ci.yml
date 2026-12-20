@@ -314,6 +314,20 @@ jobs:
             curl -fsSL --retry 3 --retry-all-errors -o "cs-demos/$file" --create-dirs "https://gitlab.com/akiver/cs-demos/-/raw/main/$file"
           done < demos-shard.txt
 
+      # CSDA computes the time to damage/kill of CS2 demos with it; the script pins its version
+      - name: Restore map geometry cache
+        if: matrix.game == 'cs2'
+        uses: actions/cache@v6
+        with:
+          path: cs-demo-analyzer/cs2-map-geometry
+          key: csda-map-geometry-${{ hashFiles('cs-demo-analyzer/download-map-geometry.sh') }}
+
+      - name: Download map geometry
+        if: matrix.game == 'cs2'
+        run: |
+          cd cs-demo-analyzer
+          ./download-map-geometry.sh
+
       - name: Test
         env:
           GAME: ${{ matrix.game }}
