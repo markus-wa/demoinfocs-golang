@@ -57,6 +57,10 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 
 	debugGameEvent(desc, ge)
 
+	if !p.isGameEventUsed(desc, ge) {
+		return
+	}
+
 	data := mapGameEventData(desc, ge)
 
 	if handler, eventKnown := p.gameEventHandler.gameEventNameToHandler[desc.GetName()]; eventKnown {
@@ -77,6 +81,30 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 		Name: desc.GetName(),
 		Data: data,
 	})
+}
+
+// isGameEventUsed returns false for game events that do nothing because nothing handles the events they're dispatched as.
+// Of those with an own event it only knows the frequent ones: player_sound makes up most game events of many demos.
+func (p *Parser) isGameEventUsed(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) bool {
+	handler, eventKnown := p.gameEventHandler.gameEventNameToHandler[desc.GetName()]
+	isValid := eventKnown && len(ge.Keys) >= len(desc.Keys)
+
+	if !isValid || p.eventDispatcher.HasHandlers[events.GenericGameEvent]() {
+		return true
+	}
+
+	if len(p.gameState.playersByUserID) == 0 {
+		return handler != nil // delayed (see delayIfNoPlayers), there may be a handler by then
+	}
+
+	switch desc.GetName() {
+	case "player_sound":
+		return p.eventDispatcher.HasHandlers[events.PlayerSound]()
+	case "player_footstep":
+		return p.eventDispatcher.HasHandlers[events.Footstep]()
+	}
+
+	return handler != nil
 }
 
 // victimTickHealthDamage records the victim's last reported health within a single game tick, so a
