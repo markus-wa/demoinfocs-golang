@@ -133,8 +133,8 @@ type Footstep struct {
 type PlayerTeamChange struct {
 	Player *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 
-	// TeamState of the old team.
-	// May be nil if player changed from spectators/unassigned (OldTeam == TeamSpectators || OldTeam == TeamUnassigned).
+	// TeamState of the new team.
+	// May be nil if player changed to spectators/unassigned (NewTeam == TeamSpectators || NewTeam == TeamUnassigned).
 	NewTeamState *cs.TeamState
 
 	// TeamState of the old team.
