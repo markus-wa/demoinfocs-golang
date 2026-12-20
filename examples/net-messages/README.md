@@ -1,28 +1,4 @@
-# Parsing & handling custom net-messages
-
-## Finding interesting messages
-
-You can use the build tag `debugdemoinfocs` to find interesting net-messages.
-
-Example: `go run myprogram.go -tags debugdemoinfocs -ldflags '-X github.com/markus-wa/demoinfocs-golang.debugUnhandledMessages=YES' | grep "UnhandledMessage" | sort | uniq -c`
-
-<details>
-<summary>Sample output</summary>
-
-```
-      1 UnhandledMessage: id=10 name=svc_ClassInfo
-      1 UnhandledMessage: id=14 name=svc_VoiceInit
-   9651 UnhandledMessage: id=17 name=svc_Sounds
-      1 UnhandledMessage: id=18 name=svc_SetView
-    227 UnhandledMessage: id=21 name=svc_BSPDecal
-  12705 UnhandledMessage: id=27 name=svc_TempEntities
-    514 UnhandledMessage: id=28 name=svc_Prefetch
-  85308 UnhandledMessage: id=4 name=net_Tick
-      2 UnhandledMessage: id=5 name=net_StringCmd
-      3 UnhandledMessage: id=7 name=net_SignonState
-      1 UnhandledMessage: id=8 name=svc_ServerInfo
-```
-</details>
+# Handling net-messages
 
 ## Registering net-message handlers
 

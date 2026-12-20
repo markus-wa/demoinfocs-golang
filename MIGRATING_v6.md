@@ -16,7 +16,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `NewParserWithConfig(r, ParserConfig{X: v})` → `NewParser(r, WithX(v))` for `MsgQueueBufferSize`, `IgnoreErrBombsiteIndexNotFound`, `NetMessageDecryptionKey`, `DisableMimicSource1Events`, `Source2FallbackGameEventListBin`, `IgnorePacketEntitiesPanic`.
 - `DefaultParserConfig`, `ParserConfig.Format`, `DemoFormat`, `DemoFormatFile`, `DemoFormatCSTVBroadcast` → removed; no options = the same defaults, the format is detected.
 - (v6 pre-releases: `option.X(v)`, `option.Option`, `option.UserCmdParsingMode`, `option.UserCmdParsing*`) → `WithX(v)`, `Option`, `UserCmdParsingMode`, `UserCmdParsing*`.
-- `ParserConfig.AdditionalNetMessageCreators`, `NetMessageCreator` (v6 pre-releases: `WithAdditionalNetMessageCreators`, `option.NetMessageCreator`) → removed; they had no effect. Register a handler with `OnNetMessage`, the messages in package `msg` need no creator.
+- `ParserConfig.AdditionalNetMessageCreators`, `NetMessageCreator` (v6 pre-releases: `option.AdditionalNetMessageCreators`, `option.NetMessageCreator`) → removed; they had no effect. `OnNetMessage` handlers get the message types the parser knows, without a creator.
 - `Parse(r, cb)`, `ParseWithConfig(r, cfg, cb)` → `p := NewParser(r, opts...)`, register handlers, `p.ParseToEnd(ctx)`.
 - `ParseFile(path, cb)`, `ParseFileWithConfig(path, cfg, cb)` → `ParseFile(ctx, path, cb, opts...)`.
 - `NewCSTVBroadcastParser(url)`, `NewCSTVBroadcastParserWithConfig(url, cfg)`, `ParseCSTVBroadcast(url, cb)`, `ParseCSTVBroadcastWithConfig(url, cfg, cb)`, `ParserConfig.CSTVTimeout` → `r, err := broadcast.NewReader(ctx, url, broadcast.WithTimeout(d))` + `NewParser(r)`.
