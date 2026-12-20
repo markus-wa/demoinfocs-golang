@@ -981,13 +981,12 @@ func TestBombEvents_Site(t *testing.T) {
 	}, got)
 }
 
-// The type of the site key differs between demos, see gameEventKeyTypeLong.
 func TestBombEvents_SiteAsLong(t *testing.T) {
 	p := NewParser(rand.Reader)
 	p.entityBinder.bombsiteA.index = 70_000
 
 	base, site, err := p.gameEventHandler.bombEvent(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-		"site": {Type: proto.Int32(3), ValLong: proto.Int32(70_000)},
+		"site": {Type: proto.Int32(gameEventKeyTypeLong), ValLong: proto.Int32(70_000)},
 	})
 
 	assert.NoError(t, err)
@@ -1027,6 +1026,8 @@ func TestBombEvents_UnknownSiteIndex(t *testing.T) {
 }
 
 func TestBombBeginDefuse(t *testing.T) {
+	const userID = 1
+
 	for _, tc := range []struct {
 		name     string
 		c4       *st.Entity
@@ -1041,7 +1042,7 @@ func TestBombBeginDefuse(t *testing.T) {
 			p.entityBinder.bombsiteA.center = r3.Vector{X: 10}
 			p.entityBinder.bombsiteB.center = r3.Vector{X: 100}
 			csBomb(&p.gameState.bomb).PlantedC4 = tc.c4
-			defuser := addFakeBombCarrier(p.gameState)
+			defuser := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
 
 			var got []events.BombDefuseStart
 			p.On(func(e events.BombDefuseStart) {
@@ -1049,7 +1050,7 @@ func TestBombBeginDefuse(t *testing.T) {
 			})
 
 			p.gameEventHandler.bombBeginDefuse(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-				"userid": {ValShort: proto.Int32(int32(defuser.UserID()))},
+				"userid": {ValShort: proto.Int32(userID)},
 				"haskit": {ValBool: proto.Bool(true)},
 			})
 
@@ -1064,10 +1065,13 @@ func TestBombBeginDefuse(t *testing.T) {
 }
 
 func TestHostageHurt(t *testing.T) {
-	const hostageID = 200
+	const (
+		userID    = 1
+		hostageID = 200
+	)
 
 	p := NewParser(rand.Reader)
-	attacker := addFakeBombCarrier(p.gameState)
+	attacker := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
 	hostage := csNewHostage(p.demoInfoProvider, stfake.NewEntity(hostageID))
 	p.gameState.hostages[hostageID] = hostage
 
@@ -1077,7 +1081,7 @@ func TestHostageHurt(t *testing.T) {
 	})
 
 	p.gameEventHandler.hostageHurt(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-		"userid":  {ValShort: proto.Int32(int32(attacker.UserID()))},
+		"userid":  {ValShort: proto.Int32(userID)},
 		"hostage": {ValShort: proto.Int32(hostageID)},
 	})
 
@@ -1085,9 +1089,11 @@ func TestHostageHurt(t *testing.T) {
 }
 
 func TestWeaponFire(t *testing.T) {
+	const userID = 1
+
 	p := NewParser(rand.Reader)
 	p.disableMimicSource1GameEvents = true
-	shooter := addFakeBombCarrier(p.gameState)
+	shooter := newTestPlayer(p, testThrowerControllerID, testThrowerPawnID, userID)
 
 	var got []events.WeaponFire
 	p.On(func(e events.WeaponFire) {
@@ -1095,7 +1101,7 @@ func TestWeaponFire(t *testing.T) {
 	})
 
 	p.gameEventHandler.weaponFire(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-		"userid": {ValShort: proto.Int32(int32(shooter.UserID()))},
+		"userid": {ValShort: proto.Int32(userID)},
 		"weapon": {ValString: proto.String("weapon_ak47")},
 	})
 

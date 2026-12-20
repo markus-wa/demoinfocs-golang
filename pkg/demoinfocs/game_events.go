@@ -907,10 +907,11 @@ func (geh gameEventHandler) bombExploded(data map[string]*msg.CMsgSource1LegacyG
 // See https://github.com/markus-wa/demoinfocs-golang/issues/314
 var ErrBombsiteIndexNotFound = errors.New("bombsite index not found")
 
+// gameEventKeyTypeLong is the type of game-event keys with their value in val_long.
+const gameEventKeyTypeLong = 3
+
 func (geh gameEventHandler) bombEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (events.BombEventBase, events.Bombsite, error) {
 	base := events.BombEventBase{Player: geh.playerByUserID32(data["userid"].GetValShort())}
-
-	const gameEventKeyTypeLong = 3
 
 	var index int
 	if data["site"].GetType() == gameEventKeyTypeLong {

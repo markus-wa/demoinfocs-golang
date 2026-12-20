@@ -45,7 +45,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
 - `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded. Comparisons with a plain number still compile: `pl.FlashDuration() > 2` now means 2 ns, use `2*time.Second`.
+- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded. Once you add the `()`, comparisons, conversions and arithmetic still compile but are in ns: `pl.FlashDuration() > 2` means 2 ns, `float64(pl.FlashDuration())` is 1e9 times too big. Use `2*time.Second` and `pl.FlashDuration().Seconds()`. The raw value is the pawn's `m_flFlashDuration` (`pl.PlayerPawnEntity().PropertyValue("m_flFlashDuration")`; while controlling a bot it's on the bot's pawn).
 - `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
 - `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
 - `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState` (`uint64`) → `pl.ButtonsPressedState()`, `PlayerButtonsStateUpdate.ButtonsState` (`cs.ButtonBitMask`); `uint64(mask)` for the number.
@@ -130,7 +130,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
-- `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → exact.
+- `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → the networked value cut to whole ns.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
@@ -139,6 +139,5 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn` and XUID 0.
-- `%v`/`%x` of `PlayerButtonsStateUpdate.ButtonsState`, now a `cs.ButtonBitMask`: the number → the button names, see the next line.
-- `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask`, `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`); use `%d` for the number.
+- `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask` (now also `PlayerButtonsStateUpdate.ButtonsState`), `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`; hex-encoded for `%x`); use `%d` for the number.
 - `UserCmdParsingDisabled` (v6 pre-releases: the `CSVCMsg_UserCommands` of demo packets were still decoded and passed to `OnNetMessage` handlers, including ones for `proto.Message` and other interfaces they satisfy) → skipped without decoding: those handlers don't receive them, and a malformed one no longer fails the parse with `ErrDecodeFailed`; `UserCmdParsingNetMessagesOnly` keeps the old behaviour.
