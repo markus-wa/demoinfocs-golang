@@ -70,6 +70,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Entity.PropertyValueMust(name)` → `Entity.MustPropertyValue(name)`.
 - `Participants.FindByHandle64(h)` → `Participants.FindByControllerHandle(h)`.
 - `pl.ColorOrErr()` → `pl.Color()`.
+- `cs.Grey`, `Yellow`, `Purple`, `Green`, `Blue`, `Orange` → `cs.ColorGrey`, `ColorYellow`, `ColorPurple`, `ColorGreen`, `ColorBlue`, `ColorOrange`.
 - `cs.ConvertSteamIDTxtTo32`, `ConvertSteamID32To64`, `ConvertSteamID64To32` → removed; use `Player.SteamID64()` / `SteamID32()`, `RankUpdate.SteamID64()`; convert with `id64 = uint64(id32) + 76561197960265728`.
 - `RankUpdate.SteamID32` `int32`, negative for account IDs from 2³¹ → `uint32`, like `Player.SteamID32()`.
 - `SayText.EntIdx` → `SayText.PlayerIndex`.

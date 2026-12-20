@@ -300,21 +300,21 @@ type Color int
 
 // Color constants give information about which color a player has.
 const (
-	Grey Color = iota - 1
-	Yellow
-	Purple
-	Green
-	Blue
-	Orange
+	ColorGrey Color = iota - 1
+	ColorYellow
+	ColorPurple
+	ColorGreen
+	ColorBlue
+	ColorOrange
 )
 
 var strColors = map[Color]string{
-	Grey:   "Grey",
-	Yellow: "Yellow",
-	Purple: "Purple",
-	Green:  "Green",
-	Blue:   "Blue",
-	Orange: "Orange",
+	ColorGrey:   "Grey",
+	ColorYellow: "Yellow",
+	ColorPurple: "Purple",
+	ColorGreen:  "Green",
+	ColorBlue:   "Blue",
+	ColorOrange: "Orange",
 }
 
 func (c Color) String() string {
