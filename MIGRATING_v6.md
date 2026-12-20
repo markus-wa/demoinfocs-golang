@@ -5,6 +5,8 @@ One line per breaking change, old → new, in two groups:
 - [Code must change](#code-must-change): removals, renames and signature changes. The compiler finds every one.
 - [Results change](#results-change): code that still compiles but gets different values, events, ordering, timing or errors. Mostly fixes; check them where your output depends on them.
 
+Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated from CS2's protobufs, so any release may change it, and with it what you read from `OnNetMessage`, `UserCmd.Command` and `GenericGameEvent.Data`.
+
 ## Code must change
 
 - Go: requires at least `go 1.24` → `go 1.27`.

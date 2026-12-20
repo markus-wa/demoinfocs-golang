@@ -221,7 +221,10 @@ ok      github.com/markus-wa/demoinfocs-golang  134.244s
 ## Versioning
 
 We use [SemVer](http://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/markus-wa/demoinfocs-golang/tags).
-There is one caveat however: Beta features - which are marked as such via comments and in release notes - may change in minor releases.
+There are two caveats however:
+
+- Beta features - which are marked as such via comments and in release notes - may change in minor releases.
+- The `msg` package is generated from CS2's protobufs, which change with game updates, so it may change in any release. This includes the messages you get from `OnNetMessage`, `UserCmd.Command` and `GenericGameEvent.Data`.
 
 ## Services, Projects & Companies Using demoinfocs-golang
 
