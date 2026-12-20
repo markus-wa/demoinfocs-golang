@@ -217,3 +217,38 @@ func innerGarbageProto(t *testing.T) []byte {
 
 	return w.buf
 }
+
+// Any message can be encrypted, also one that changes what decoding the later ones depends on.
+func TestEncryptedNetMessage_PacketEntities(t *testing.T) {
+	t.Parallel()
+
+	// an update of an entity that doesn't exist, so the warning tells which message was handled
+	update := func(index uint64) *msg.CSVCMsg_PacketEntities {
+		w := &bitWriter{}
+		w.writeUBitInt(index)
+		w.writeBits(0, 2+32)
+
+		return &msg.CSVCMsg_PacketEntities{UpdatedEntries: proto.Int32(1), LegacyIsDelta: proto.Bool(true), EntityData: w.buf}
+	}
+
+	const packetEntities = int32(msg.SVC_Messages_svc_PacketEntities)
+
+	encrypted := nested(t, int32(msg.SVC_Messages_svc_EncryptedData), &msg.CSVCMsg_EncryptedData{
+		Encrypted: encryptNetMessage(testDecryptionKey, innerNetMessage(t, int(packetEntities), update(5), -1)),
+		KeyType:   proto.Int32(encryptedNetMessageKeyType),
+	})
+
+	demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, encrypted, nested(t, packetEntities, update(9))), stopFrame())
+
+	p := NewParser(bytes.NewReader(demo), WithNetMessageDecryptionKey(testDecryptionKey), WithIgnorePacketEntitiesPanic(true))
+	defer p.Close()
+
+	var warns []string
+
+	p.On(func(w events.ParserWarn) { warns = append(warns, w.Message) })
+
+	require.NoError(t, p.ParseToEnd(t.Context()))
+	require.Len(t, warns, 2)
+	assert.Contains(t, warns[0], "unable to find existing entity 5")
+	assert.Contains(t, warns[1], "unable to find existing entity 9")
+}

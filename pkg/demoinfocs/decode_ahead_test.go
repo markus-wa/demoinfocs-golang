@@ -198,20 +198,27 @@ func TestDecodeAhead_Stops(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		msgs    []any
+		opts    []Option
 		stopped bool
 		decoded int
 		goOn    bool
 	}{
-		"nothing to stop at": {[]any{entities(1), &msg.CNETMsg_Tick{}, message(1)}, false, 2, true},
-		"string table":       {[]any{entities(1), &msg.CSVCMsg_UpdateStringTable{}, entities(1)}, false, 1, false},
-		"schema":             {[]any{&msg.CDemoSendTables{}, entities(1)}, false, 0, false},
-		"size":               {[]any{entities(maxDecodedAhead), entities(1), entities(1)}, false, 1, false},
-		"parsing stopped":    {[]any{entities(1)}, true, 0, true},
+		"nothing to stop at": {msgs: []any{entities(1), &msg.CNETMsg_Tick{}, message(1)}, decoded: 2, goOn: true},
+		"string table":       {msgs: []any{entities(1), &msg.CSVCMsg_UpdateStringTable{}, entities(1)}, decoded: 1},
+		"schema":             {msgs: []any{&msg.CDemoSendTables{}, entities(1)}},
+		"size":               {msgs: []any{entities(maxDecodedAhead), entities(1), entities(1)}, decoded: 1},
+		"parsing stopped":    {msgs: []any{entities(1)}, stopped: true, goOn: true},
+		"encrypted":          {msgs: []any{entities(1), &msg.CSVCMsg_EncryptedData{}, entities(1)}, decoded: 2, goOn: true},
+		"encrypted with key": {
+			msgs:    []any{entities(1), &msg.CSVCMsg_EncryptedData{}, entities(1)},
+			opts:    []Option{WithNetMessageDecryptionKey(testDecryptionKey)},
+			decoded: 1,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			p := NewParser(bytes.NewReader(nil))
+			p := NewParser(bytes.NewReader(nil), tc.opts...)
 			defer p.Close()
 
 			p.abort.stopped.Store(tc.stopped)

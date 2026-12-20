@@ -583,6 +583,12 @@ func (p *Parser) decodeAhead(b *frameBatch) (goOn bool) {
 		case *msg.CSVCMsg_ServerInfo, *msg.CDemoSendTables, *msg.CDemoClassInfo,
 			*msg.CDemoStringTables, *msg.CSVCMsg_CreateStringTable, *msg.CSVCMsg_UpdateStringTable:
 			return false
+
+		case *msg.CSVCMsg_EncryptedData:
+			// It may contain any of these messages, see handleEncryptedData().
+			if p.decryptionKey != nil {
+				return false
+			}
 		}
 
 		if entities == nil {
