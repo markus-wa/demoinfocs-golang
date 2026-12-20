@@ -627,6 +627,8 @@ type OtherDeath struct {
 	InflictorType string
 }
 
+// IsWallBang returns true if PenetratedObjects is larger than 0.
+// It's always false for deaths from the "entity_killed" game-event, see OtherDeath.
 func (od OtherDeath) IsWallBang() bool {
 	return od.PenetratedObjects > 0
 }
