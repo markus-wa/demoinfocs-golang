@@ -82,13 +82,9 @@ func checkFramePayloadSize(t msg.EDemoCommands, size uint32) error {
 // so a corrupt length can't make it allocate more than limit bytes (or more than maxSnappyRatio times len(src)).
 // dst is used as destination if it has enough capacity, see snappy.Decode().
 func decodeSnappy(dst, src []byte, limit uint64) ([]byte, error) {
-	n, err := snappy.DecodedLen(src)
+	n, err := decodedSnappyLen(src, limit)
 	if err != nil {
-		return nil, fmt.Errorf("failed to decode snappy compressed data: %w", err)
-	}
-
-	if uint64(n) > limit || uint64(n) > maxSnappyRatio*uint64(len(src)) {
-		return nil, fmt.Errorf("%w: %d bytes (limit %d) from %d compressed bytes", errSnappyLimit, n, limit, len(src))
+		return nil, err
 	}
 
 	// snappy.Decode() only uses dst if it's long enough.
@@ -104,4 +100,18 @@ func decodeSnappy(dst, src []byte, limit uint64) ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// decodedSnappyLen returns the decoded length of src, or an error if it's too large, see decodeSnappy().
+func decodedSnappyLen(src []byte, limit uint64) (int, error) {
+	n, err := snappy.DecodedLen(src)
+	if err != nil {
+		return 0, fmt.Errorf("failed to decode snappy compressed data: %w", err)
+	}
+
+	if uint64(n) > limit || uint64(n) > maxSnappyRatio*uint64(len(src)) {
+		return 0, fmt.Errorf("%w: %d bytes (limit %d) from %d compressed bytes", errSnappyLimit, n, limit, len(src))
+	}
+
+	return n, nil
 }
