@@ -338,5 +338,5 @@ const maxStateCap = maxFieldIndex + 2
 // It doubles like append(), so slices that grow one slot at a time are reallocated O(log n) times,
 // but not beyond maxStateCap (unless need is larger).
 func grownCap(old, need int) int {
-	return max(need, min(2*old, maxStateCap))
+	return max(need, 8, min(2*old, maxStateCap))
 }

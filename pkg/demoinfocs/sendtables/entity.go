@@ -1070,8 +1070,10 @@ func (e *Entity) handlersOf(fp *fieldPath) *handlerNode {
 func (e *Entity) resize(c *cell, size int, fp *fieldPath, budget *entityBudget) {
 	s := c.fields()
 	if s == nil {
-		// Without headroom, growing reallocates with doubling capacity (see grownCap()).
-		capacity := max(size, 8)
+		capacity := 0 // most collections stay empty
+		if size > 0 {
+			capacity = grownCap(0, size)
+		}
 
 		budget.spendState(e, capacity, 0, fp)
 		c.setFields(make([]cell, size, capacity))
