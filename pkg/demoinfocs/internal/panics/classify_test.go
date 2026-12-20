@@ -6,7 +6,6 @@ import (
 	"io"
 	"testing"
 
-	dispatch "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,14 +13,6 @@ import (
 type testDecodeFailure struct{}
 
 func (*testDecodeFailure) Error() string { return "decode failure" }
-
-// consumerCodePanic dispatches a handler that panics with v, so v ends up in a dispatch.ConsumerCodePanic.
-func consumerCodePanic(v any) any {
-	d := new(dispatch.Dispatcher)
-	d.RegisterHandler(func(int) { panic(v) })
-
-	return recoverFrom(func() { d.Dispatch(1) })
-}
 
 func TestClassify(t *testing.T) {
 	decodeFailure := new(testDecodeFailure)
@@ -34,14 +25,12 @@ func TestClassify(t *testing.T) {
 	}{
 		{"decode failure", decodeFailure, KindDecode},
 		{"decode failure in user code (captured)", Capture(decodeFailure), KindDecode},
-		{"decode failure in user code (consumer code panic)", consumerCodePanic(decodeFailure), KindDecode},
-		{"decode failure in user code (nested)", consumerCodePanic(Capture(decodeFailure)), KindDecode},
+		{"decode failure in user code (nested)", &Captured{Value: Capture(decodeFailure)}, KindDecode},
 		{"captured", Capture("boom"), KindUser},
 		{"captured error", Capture(userErr), KindUser},
 		{"captured EOF", Capture(io.EOF), KindUser},
 		{"captured read error", Capture(&ReadError{Err: userErr}), KindUser},
-		{"consumer code panic", consumerCodePanic("boom"), KindUser},
-		{"nested consumer code panic", consumerCodePanic(consumerCodePanic("boom")), KindUser},
+		{"nested captured", &Captured{Value: Capture("boom")}, KindUser},
 		{"io.EOF", io.EOF, KindEndOfDemo},
 		{"io.ErrUnexpectedEOF", io.ErrUnexpectedEOF, KindEndOfDemo},
 		{"wrapped io.EOF", fmt.Errorf("x: %w", io.EOF), KindDecode},
@@ -72,8 +61,7 @@ func runtimeError() (r any) {
 func TestInnermost(t *testing.T) {
 	assert.Equal(t, "boom", Innermost("boom"))
 	assert.Equal(t, "boom", Innermost(Capture("boom")))
-	assert.Equal(t, "boom", Innermost(consumerCodePanic(Capture("boom"))))
-	assert.Equal(t, "boom", Innermost(consumerCodePanic(consumerCodePanic("boom"))))
+	assert.Equal(t, "boom", Innermost(&Captured{Value: Capture("boom")}))
 	assert.Nil(t, Innermost(nil))
 }
 
@@ -138,11 +126,6 @@ func TestNewFailure_TaggedHasStack(t *testing.T) {
 
 	assert.Same(t, error(decodeFailure), f.Cause)
 	assert.Equal(t, c.Stack, f.Stack)
-
-	f = NewFailure(consumerCodePanic(decodeFailure))
-
-	assert.Same(t, error(decodeFailure), f.Cause)
-	assert.NotEmpty(t, f.Stack)
 }
 
 func recoverDecode(f func()) (err error) {
@@ -176,7 +159,7 @@ func TestRecoverDecode(t *testing.T) {
 	t.Run("tagged", func(t *testing.T) {
 		decodeFailure := new(testDecodeFailure)
 
-		for _, v := range []any{Capture("boom"), consumerCodePanic("boom"), Capture(decodeFailure), consumerCodePanic(decodeFailure)} {
+		for _, v := range []any{Capture("boom"), Capture(decodeFailure)} {
 			r := recoverFrom(func() { _ = recoverDecode(func() { panic(v) }) })
 
 			c, ok := r.(*Captured)

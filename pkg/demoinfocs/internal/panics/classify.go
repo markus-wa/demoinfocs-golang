@@ -55,16 +55,16 @@ func Classify[DecodeFailure any](r any) Kind {
 	return KindDecode
 }
 
-// Innermost returns the original panic value of r: (possibly nested) dispatch.ConsumerCodePanic and *Captured
-// values are unwrapped. Any other value is returned as is.
+// Innermost returns the original panic value of r: (possibly nested) *Captured values are unwrapped.
+// Any other value is returned as is.
 func Innermost(r any) any {
 	for {
-		switch v := unwrapConsumerCodePanic(r).(type) {
-		case *Captured:
-			r = v.Value
-		default:
-			return v
+		c, ok := r.(*Captured)
+		if !ok {
+			return r
 		}
+
+		r = c.Value
 	}
 }
 
