@@ -321,7 +321,7 @@ type PlayerFlashed struct {
 }
 
 // FlashDuration returns the duration of the blinding effect.
-// This is just a shortcut for Player.FlashDuration().
+// This is just a shortcut for Player.FlashDuration(), 0 if Player is nil.
 //
 // Note: this is the effective-blindness duration (the m_flFlashDuration netprop), not necessarily
 // the full window during which the engine considers the player flash-affected. Empirically the
@@ -330,6 +330,10 @@ type PlayerFlashed struct {
 // remaining-intensity netprop to expose (m_flFlashMaxAlpha is a constant render-opacity cap), so
 // time-in-window is the only available signal.
 func (e PlayerFlashed) FlashDuration() time.Duration {
+	if e.Player == nil {
+		return 0
+	}
+
 	return e.Player.FlashDuration()
 }
 
