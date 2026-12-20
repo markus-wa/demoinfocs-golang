@@ -143,14 +143,17 @@ func readUserCmdButtons(buf []byte) (userCmdButtons, bool) {
 // They're queued together because recent demos have one per player and tick, more than all other net-messages.
 type queuedUserCmds struct {
 	buttons []userCmdButtons // one per message
-	raw     []byte           // the messages, each with its length, for net-message handlers registered after they were read
+	encoded [][]byte         // the messages, for net-message handlers registered after they were read
 }
+
+// maxPooledUserCmds is the capacity up to which queuedUserCmds are reused.
+const maxPooledUserCmds = 1024
 
 var queuedUserCmdsPool = sync.Pool{New: func() any { return new(queuedUserCmds) }}
 
-// pendUserCmdButtons adds the live svc_UserCmds buf to p.pendingMsgs without unmarshalling it.
+// queueUserCmdButtons adds the live svc_UserCmds buf, which is in the arena of b, to b without unmarshalling it.
 // It's false if buf has to be unmarshalled, because more than its buttons are needed or it isn't what the game sends.
-func (p *Parser) pendUserCmdButtons(buf []byte) bool {
+func (p *Parser) queueUserCmdButtons(b *frameBatch, buf []byte) bool {
 	if p.config.UserCmdParsing != UserCmdParsingButtonsOnly || p.userCmdsHandled.Load() {
 		return false
 	}
@@ -161,36 +164,31 @@ func (p *Parser) pendUserCmdButtons(buf []byte) bool {
 	}
 
 	var queued *queuedUserCmds
-	if n := len(p.pendingMsgs); n > 0 {
-		queued, _ = p.pendingMsgs[n-1].(*queuedUserCmds)
+	if n := len(b.msgs); n > 0 {
+		queued, _ = b.msgs[n-1].msg.(*queuedUserCmds)
 	}
 
 	if queued == nil {
 		queued = queuedUserCmdsPool.Get().(*queuedUserCmds)
-		p.pendingMsgs = append(p.pendingMsgs, queued)
+		b.msgs = append(b.msgs, queuedMsg{msg: queued})
 	}
 
 	queued.buttons = append(queued.buttons, cmd)
-	queued.raw = protowire.AppendBytes(queued.raw, buf)
+	queued.encoded = append(queued.encoded, buf)
 
 	return true
 }
 
 func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
-	raw := queued.raw
-
-	for _, cmd := range queued.buttons {
+	for i, cmd := range queued.buttons {
 		if p.aborted() {
 			break
 		}
 
-		buf, n := protowire.ConsumeBytes(raw)
-		raw = raw[n:]
-
 		if p.userCmdsHandled.Load() {
 			m := new(msg.CSVCMsg_UserCommands)
 
-			err := proto.Unmarshal(buf, m)
+			err := proto.Unmarshal(queued.encoded[i], m)
 			if err != nil {
 				panic(fmt.Errorf("failed to unmarshal user commands: %w", err))
 			}
@@ -204,9 +202,10 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 		p.applyUserCmdButtons(cmd)
 	}
 
-	if cap(queued.raw) <= maxPooledBuffer {
+	if cap(queued.buttons) <= maxPooledUserCmds {
 		clear(queued.buttons) // errors
-		queued.buttons, queued.raw = queued.buttons[:0], queued.raw[:0]
+		clear(queued.encoded)
+		queued.buttons, queued.encoded = queued.buttons[:0], queued.encoded[:0]
 		queuedUserCmdsPool.Put(queued)
 	}
 }
