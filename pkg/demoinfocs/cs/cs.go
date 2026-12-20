@@ -222,8 +222,8 @@ func (ts *TeamState) Members() []*Player {
 	return ts.membersCallback(ts.team)
 }
 
-// CurrentEquipmentValue returns the cumulative value of all equipment currently owned by the members of the team.
-func (ts *TeamState) CurrentEquipmentValue() int {
+// EquipmentValueCurrent returns the cumulative value of all equipment currently owned by the members of the team.
+func (ts *TeamState) EquipmentValueCurrent() int {
 	var value int
 
 	for _, pl := range ts.Members() {
@@ -233,8 +233,8 @@ func (ts *TeamState) CurrentEquipmentValue() int {
 	return value
 }
 
-// RoundStartEquipmentValue returns the cumulative value of all equipment owned by the members of the team at the start of the current round.
-func (ts *TeamState) RoundStartEquipmentValue() int {
+// EquipmentValueRoundStart returns the cumulative value of all equipment owned by the members of the team at the start of the current round.
+func (ts *TeamState) EquipmentValueRoundStart() int {
 	var value int
 
 	for _, pl := range ts.Members() {
@@ -244,8 +244,8 @@ func (ts *TeamState) RoundStartEquipmentValue() int {
 	return value
 }
 
-// FreezeTimeEndEquipmentValue returns the cumulative value of all equipment owned by the members of the team at the end of the freeze-time of the current round.
-func (ts *TeamState) FreezeTimeEndEquipmentValue() int {
+// EquipmentValueFreezeTimeEnd returns the cumulative value of all equipment owned by the members of the team at the end of the freeze-time of the current round.
+func (ts *TeamState) EquipmentValueFreezeTimeEnd() int {
 	var value int
 
 	for _, pl := range ts.Members() {

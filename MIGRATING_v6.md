@@ -64,6 +64,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `bomb.Carrier` → `bomb.Carrier()` (nil once the C4 entity is gone). Inside `BombPickup` handlers it's already the new carrier, inside `BombDropped` handlers already nil (was the dropper).
 - `bomb.LastOnGroundPosition` → `bomb.Position()`.
 - `ts.Entity` / `ts.Opponent`, `inf.Entity`, `hostage.Entity` → `ts.Entity()` / `ts.Opponent()`, `inf.Entity()`, `hostage.Entity()`.
+- `ts.CurrentEquipmentValue()` / `RoundStartEquipmentValue()` / `FreezeTimeEndEquipmentValue()` → `ts.EquipmentValueCurrent()` / `EquipmentValueRoundStart()` / `EquipmentValueFreezeTimeEnd()`, as on `Player`.
 - `PlayerInfo.Version`, `FriendsID`, `FriendsName`, `CustomFiles0`–`CustomFiles3`, `FilesDownloaded` → removed (never set with CS2 demos).
 - `PlayerInfo.IsHltv` → `PlayerInfo.IsHLTV`.
 - `PropertyValue.UInt32()` / `UInt64()` / `BoolVal()` → `Uint32()` / `Uint64()` / `Bool()`.

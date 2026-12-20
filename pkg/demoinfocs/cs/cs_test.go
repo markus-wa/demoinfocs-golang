@@ -146,7 +146,7 @@ func TestTeamState_EquipmentValueCurrent(t *testing.T) {
 
 	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
-	assert.Equal(t, 300, state.CurrentEquipmentValue())
+	assert.Equal(t, 300, state.EquipmentValueCurrent())
 }
 
 func TestTeamState_EquipmentValueRoundStart(t *testing.T) {
@@ -159,7 +159,7 @@ func TestTeamState_EquipmentValueRoundStart(t *testing.T) {
 
 	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
-	assert.Equal(t, 300, state.RoundStartEquipmentValue())
+	assert.Equal(t, 300, state.EquipmentValueRoundStart())
 }
 
 func TestTeamState_EquipmentValueFreezeTimeEnd(t *testing.T) {
@@ -172,7 +172,7 @@ func TestTeamState_EquipmentValueFreezeTimeEnd(t *testing.T) {
 
 	state := newTeamState(TeamTerrorists, func(Team) []*Player { return members }, dip, nil)
 
-	assert.Equal(t, 300, state.FreezeTimeEndEquipmentValue())
+	assert.Equal(t, 300, state.EquipmentValueFreezeTimeEnd())
 }
 
 func TestTeamState_MoneySpentThisRound(t *testing.T) {
