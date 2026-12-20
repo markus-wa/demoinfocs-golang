@@ -140,7 +140,7 @@ func TestReadFieldPaths_MatchesReference(t *testing.T) {
 	assert.Greater(t, decoded, 10_000)
 }
 
-// An entity update may have maxFieldUpdates updates, except for the last few: readPaths() needs room to add 6 at once.
+// A message may have maxFieldUpdates updates, except for the last few: readPaths() needs room to add 5 at once.
 func TestReadPaths_MaxFieldUpdates(t *testing.T) {
 	t.Parallel()
 
@@ -157,8 +157,8 @@ func TestReadPaths_MaxFieldUpdates(t *testing.T) {
 	}
 
 	const (
-		room    = 6
-		parents = 1 + maxFieldUpdates/60_000 // the first path and each jump back to index 0 add one for the new parent
+		room    = 5
+		parents = maxFieldUpdates / 60_000 // each jump back to index 0 adds one for the new parent
 		paths   = maxFieldUpdates - room - parents
 	)
 
