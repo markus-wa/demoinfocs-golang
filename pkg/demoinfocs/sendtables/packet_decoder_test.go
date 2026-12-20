@@ -199,3 +199,14 @@ func TestDecodePacketEntities_BaselineBudget(t *testing.T) {
 	// The budget grows with the entity data, so the same baseline may fit later.
 	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 64<<10, second)))
 }
+
+// The serializer of a class can be missing, its entities have no fields then.
+func TestPacketEntities_NoSerializer(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+	p.classesById[1].serializer = nil
+
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, classID: 1, noArr: true})))
+	assert.NotNil(t, p.entities.at(5))
+}

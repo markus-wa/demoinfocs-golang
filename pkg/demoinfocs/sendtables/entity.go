@@ -910,6 +910,10 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 // newEntityState returns the state of a new entity, with room for all fields of the class:
 // creating an entity sets almost all of them.
 func newEntityState(class *ServerClass) *fieldState {
+	if class.serializer == nil {
+		return newFieldState() // see parser.OnDemoClassInfo()
+	}
+
 	// fieldState.grow() keeps one slot more than it needs
 	return &fieldState{state: make([]cell, 0, min(len(class.serializer.fields)+1, maxStateCap))}
 }
