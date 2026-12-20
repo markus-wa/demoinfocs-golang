@@ -2,7 +2,7 @@
 
 One line per breaking change, old → new, in two groups:
 
-- [Code must change](#code-must-change): removals, renames and signature changes. The compiler finds every one.
+- [Code must change](#code-must-change): removals, renames and signature changes. The compiler finds most of them. Not all: where a field became a method, code that uses it without calling it can still compile. `pl.Entity != nil` is always true and `proj.Thrower == nil` always false. Run `go vet` as well: it reports these comparisons and `fmt` / `log` arguments like `fmt.Println(pl.Name)`, but not methods passed as any other `any` (struct fields, `map[string]any`, `slog`, `json.Marshal`), so search for those yourself.
 - [Results change](#results-change): code that still compiles but gets different values, events, ordering, timing or errors. Mostly fixes; check them where your output depends on them.
 
 Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated from CS2's protobufs, so any release may change it, and with it what you read from `OnNetMessage`, `UserCmd.Command` and `GenericGameEvent.Data`.
@@ -45,7 +45,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
 - `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded.
+- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded. Comparisons with a plain number still compile: `pl.FlashDuration() > 2` now means 2 ns, use `2*time.Second`.
 - `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
 - `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
 - `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState` (`uint64`) → `pl.ButtonsPressedState()`, `PlayerButtonsStateUpdate.ButtonsState` (`cs.ButtonBitMask`); `uint64(mask)` for the number.
@@ -86,6 +86,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Struct literals of bomb events, e.g. `events.BombPickup{Player: pl}` → `events.BombPickup{BombEventBase: events.BombEventBase{Player: pl}}` (`e.Player` and `e.Site` are unchanged).
 - `Kill.AttackerBlind` → `Kill.KillerBlind`.
 - `PlayerHurt.Player` → `PlayerHurt.Victim`.
+- `HostageHurt.Player` → `HostageHurt.Attacker`.
 - `BulletDamage.IsNoScope` / `IsAttackerInAir` → `BulletDamage.NoScope` / `AttackerInAir`.
 - `BulletDamage.DamageDirX` / `DamageDirY` / `DamageDirZ` (`float32`) → `BulletDamage.DamageDir` (`r3.Vector`).
 - `sendtables.PropertyValueType`, `ValTypeInt`, `ValTypeFloat32`, … → removed (internal; no public API takes them since `Property.Bind` was removed).

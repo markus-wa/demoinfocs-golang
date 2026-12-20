@@ -708,8 +708,8 @@ func (geh gameEventHandler) infernoExpire(data map[string]*msg.CMsgSource1Legacy
 
 func (geh gameEventHandler) hostageHurt(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	event := events.HostageHurt{
-		Player:  geh.playerByUserID32(data["userid"].GetValShort()),
-		Hostage: geh.gameState().hostages[int(data["hostage"].GetValShort())],
+		Attacker: geh.playerByUserID32(data["userid"].GetValShort()),
+		Hostage:  geh.gameState().hostages[int(data["hostage"].GetValShort())],
 	}
 
 	geh.dispatch(event)

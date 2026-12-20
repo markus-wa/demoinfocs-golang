@@ -427,8 +427,8 @@ type HostageRescuedAll struct{}
 
 // HostageHurt signals that a hostage has been hurt.
 type HostageHurt struct {
-	Player  *cs.Player
-	Hostage *cs.Hostage
+	Attacker *cs.Player
+	Hostage  *cs.Hostage
 }
 
 // HostageKilled signals that a hostage has been killed.
