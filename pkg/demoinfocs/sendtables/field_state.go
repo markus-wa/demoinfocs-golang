@@ -304,7 +304,7 @@ func slotsOf(cells []cell) (n int) {
 	return n
 }
 
-// Len and Uint64 implement stbridge.Array.
+// Len, Uint64 and Bool implement stbridge.Array.
 
 func (s *fieldState) Len() int {
 	return len(s.state)
@@ -322,6 +322,13 @@ func (s *fieldState) Uint64(i int) (uint64, bool) {
 	}
 
 	return c.bits, true
+}
+
+// Bool reports whether element i is true, false if it has no value or another type.
+func (s *fieldState) Bool(i int) bool {
+	c := &s.state[i]
+
+	return c.ref == numberTypes[kindBool] && c.bits != 0
 }
 
 // maxStateCap bounds the capacity grownCap() doubles to: no index or collection size is larger than maxFieldIndex,
