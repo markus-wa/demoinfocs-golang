@@ -256,6 +256,7 @@ Example:
 	})
 
 The returned function may be called from inside a handler; calling it more than once has no further effect.
+A handler that's unregistered by another one while an event is being dispatched still gets that event, but no later ones.
 */
 func (p *Parser) On[E any](h func(E)) (unregister func()) {
 	if t := reflect.TypeFor[E](); t.Kind() == reflect.Pointer {
