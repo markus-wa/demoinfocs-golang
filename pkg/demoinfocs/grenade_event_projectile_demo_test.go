@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
@@ -85,7 +86,7 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 
 		// each grenade explodes / pops once
 		switch e.(type) {
-		case events.HeExplode, events.SmokeStart, events.SmokeExpired:
+		case events.HeExplode, events.FlashExplode, events.SmokeStart, events.SmokeExpired:
 			if uniqueIDsPerEvent[name] == nil {
 				uniqueIDsPerEvent[name] = make(map[cs.UniqueID]bool)
 			}
@@ -129,4 +130,87 @@ func testGrenadeEventProjectile(t *testing.T, demPath string, isPOV bool) {
 	}
 
 	t.Logf("inferno events: %d, with projectile: %d", infernoEvents, infernoEventsWithProjectile)
+}
+
+// TestFlashExplode_OncePerFlashbang checks that each flashbang explodes once, on demos with and without
+// flashbang_detonate game-events (#914).
+func TestFlashExplode_OncePerFlashbang(t *testing.T) {
+	t.Parallel()
+
+	if testing.Short() {
+		t.Skip("skipping test due to -short flag")
+	}
+
+	tests := []struct {
+		name         string
+		demPath      string
+		disableMimic bool
+		// whether the demo has flashbang_detonate game-events
+		detonateEvents bool
+	}{
+		{name: "with flashbang_detonate", demPath: demSetPathS2 + "/arsham_infernocs2_1stSept23.dem", detonateEvents: true},
+		{name: "without flashbang_detonate", demPath: s2DemPath},
+		{name: "with flashbang_detonate, not mimicked", demPath: demSetPathS2 + "/arsham_infernocs2_1stSept23.dem", disableMimic: true, detonateEvents: true},
+		{name: "without flashbang_detonate, not mimicked", demPath: s2DemPath, disableMimic: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := openFile(t, tc.demPath)
+			defer mustClose(t, f)
+
+			p := demoinfocs.NewParser(f, demoinfocs.WithDisableMimicSource1Events(tc.disableMimic))
+
+			var detonateEvents, flashThrows int
+
+			explodesPerProjectile := make(map[cs.UniqueID]int)
+
+			p.On(func(e events.GenericGameEvent) {
+				if e.Name == "flashbang_detonate" {
+					detonateEvents++
+				}
+			})
+			p.On(func(e events.GrenadeProjectileThrow) {
+				if e.Projectile.WeaponInstance().Type() == cs.EqFlash {
+					flashThrows++
+				}
+			})
+			p.On(func(e events.FlashExplode) {
+				if !assert.NotNil(t, e.Projectile, "FlashExplode.Projectile") {
+					return
+				}
+
+				explodesPerProjectile[e.Projectile.UniqueID()]++
+			})
+
+			err := p.ParseToEnd(t.Context())
+			require.NoError(t, err)
+
+			require.Positive(t, flashThrows)
+
+			if !tc.detonateEvents {
+				require.Zero(t, detonateEvents, "the demo shouldn't have flashbang_detonate game-events")
+			} else {
+				require.Equal(t, flashThrows, detonateEvents, "the demo should have a flashbang_detonate game-event per flashbang")
+			}
+
+			for uid, n := range explodesPerProjectile {
+				assert.Equal(t, 1, n, "FlashExplode dispatched %d times for projectile %d", n, uid)
+			}
+
+			switch {
+			case !tc.disableMimic:
+				// from the projectile entities
+				assert.Len(t, explodesPerProjectile, flashThrows)
+			case tc.detonateEvents:
+				// from the game-events
+				assert.Len(t, explodesPerProjectile, detonateEvents)
+			default:
+				// nothing to take them from
+				assert.Empty(t, explodesPerProjectile)
+			}
+		})
+	}
 }

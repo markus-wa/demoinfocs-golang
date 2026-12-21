@@ -250,6 +250,8 @@ type HeExplode struct {
 }
 
 // FlashExplode signals the explosion of a Flash.
+// It's dispatched once per flashbang, when its projectile is destroyed (Position is the projectile's last position).
+// With demoinfocs.WithDisableMimicSource1Events(true) it's dispatched for the flashbang_detonate game-event instead.
 type FlashExplode struct {
 	GrenadeEventBase
 }
