@@ -40,8 +40,7 @@ func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
 	}
 }
 
-// inRangePathsBaseline returns a 4 MB baseline of field paths that keep their index in [0, 1000]:
-// PlusOne up to 1000, then back to 0 with NonTopoComplex, repeated.
+// inRangePathsBaseline returns a 4 MB baseline of field paths that keep their index in [0, 1000), see inRangePaths().
 func inRangePathsBaseline(t *testing.T) []byte {
 	t.Helper()
 
@@ -54,6 +53,7 @@ func inRangePathsBaseline(t *testing.T) []byte {
 }
 
 // inRangePaths writes n field paths of depth 1 with indices in [0, top): 0, 1, …, top-1, 0, 1, …
+// PlusOne counts up (the first path's index is 0 as it starts at -1), NonTopoComplex goes back to 0.
 func (w *bitWriter) inRangePaths(t *testing.T, n, top int) {
 	t.Helper()
 
@@ -65,7 +65,7 @@ func (w *bitWriter) inRangePaths(t *testing.T, n, top int) {
 			w.bits(1, 1)                 // the index changes
 			w.varUint(uint64(2*top - 3)) // zigzag of -(top-1)
 		} else {
-			w.bits(plusOne, plusOneBits) // the index starts at -1
+			w.bits(plusOne, plusOneBits)
 		}
 	}
 }

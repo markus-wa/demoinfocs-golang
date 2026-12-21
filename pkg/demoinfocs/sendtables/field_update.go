@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"slices"
+	"unsafe"
 )
 
 // fieldUpdates are decoded updates of entities. What's decoded doesn't depend on the entities' state.
@@ -37,11 +38,12 @@ func (u *fieldUpdates) reset() {
 	u.countFrom = 0
 }
 
-// slots returns the size of the buffers of u in state slots (16 bytes, one fieldUpdate), see entityBudget.
+// slots returns the size of the buffers of u in state slots (16 bytes), see entityBudget.
 func (u *fieldUpdates) slots() int64 {
-	const pathBytes, vectorBytes, otherBytes = 28, 12, 16 // [7]int32, [3]float32 and an interface
+	size := uintptr(cap(u.updates))*unsafe.Sizeof(fieldUpdate{}) + uintptr(cap(u.paths))*unsafe.Sizeof(fieldPath{}) +
+		uintptr(cap(u.vectors))*unsafe.Sizeof([3]float32{}) + uintptr(cap(u.others))*unsafe.Sizeof(any(nil))
 
-	return int64(cap(u.updates)) + int64(cap(u.paths)*pathBytes+cap(u.vectors)*vectorBytes+cap(u.others)*otherBytes+15)/16
+	return int64(size+15) / 16
 }
 
 // grow returns s with room for n more elements. It at least doubles the capacity if there isn't enough,
