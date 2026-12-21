@@ -108,3 +108,32 @@ func TestUnreadPath(t *testing.T) {
 	u.first = 5
 	assert.Equal(t, []int32{3}, u.unreadPath(), "the paths of the entity before don't count")
 }
+
+// apply() counts a change of the entity before each update handler it calls, and once all are set: a read in a
+// handler, or after apply(), is never of the version of an earlier read with other values (see stbridge.Version).
+func TestApply_ChangedBeforeHandlersAndAfter(t *testing.T) {
+	value := &field{decoder: fieldDecoder{kind: decodeBits, bits: 32, typ: kindUint64}}
+	e := &Entity{
+		class: &ServerClass{serializer: &serializer{fields: []*field{value, value, value}}},
+		state: newFieldState(),
+	}
+
+	var seen []uint64
+
+	onUpdate := PropertyUpdateHandler(func(PropertyValue) { seen = append(seen, e.version) })
+	e.handlers.add([]int32{0}, &onUpdate)
+	e.handlers.add([]int32{2}, &onUpdate)
+	e.hasHandlers = true
+
+	budget := newEntityBudget()
+	e.apply([]fieldUpdate{
+		{kind: kindUint64, index: 0, value: 5},
+		{kind: kindUint64, index: 1, value: 6},
+		{kind: kindUint64, index: 2, value: 7},
+	}, &fieldUpdates{}, &budget)
+
+	require.Len(t, seen, 2)
+	assert.Positive(t, seen[0])
+	assert.Greater(t, seen[1], seen[0])
+	assert.Greater(t, e.version, seen[1])
+}

@@ -137,6 +137,10 @@ var (
 	// Vector returns the value of prop *Property without boxing it, ok is false unless it's a vector ([3]float32).
 	Vector func(prop any) (v [3]float32, ok bool)
 
+	// Version returns the number of changes of entity *Entity: of its values, or of the properties its names resolve
+	// to. What's read from the entity is the same as long as it's the same. It's 0 only before the first change.
+	Version func(entity any) uint64
+
 	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
 	HasProperty func(class any, prop string) bool
 

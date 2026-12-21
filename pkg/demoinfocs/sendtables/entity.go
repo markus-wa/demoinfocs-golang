@@ -40,6 +40,8 @@ type Entity struct {
 	polySerializers []*serializer
 	// budgetSlots are the live slots charged for the entity, see entityBudget.
 	budgetSlots int64
+	// version counts the changes of the entity's values and of the properties its names resolve to, see changed().
+	version uint64
 
 	onCreateFinished []*func()
 	onUpdateFinished []*func()
@@ -343,6 +345,7 @@ func (e *Entity) invalidateNameCaches() {
 	e.recentProps = nil
 	e.posProps = nil
 	e.fpGen++
+	e.changed()
 
 	e.rebuildHandlers()
 }
@@ -842,6 +845,7 @@ func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, create *decodedC
 	}
 
 	e.state = newEntityState(e.class)
+	e.changed()
 
 	if e.class.polyCount > 0 {
 		// the active types are sent anew too, see applyPolyUpdate()
@@ -1117,11 +1121,20 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 				budget.spendState(e, copied, copied, &path)
 			}
 
+			e.changed() // for the reads of the handlers
 			h.fire(c)
 
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
+
+	e.changed()
+}
+
+// changed counts a change of the entity's values, or of the properties its names resolve to: what was read from
+// it before may differ now. Handlers that read it (update handlers) must only be called after it.
+func (e *Entity) changed() {
+	e.version++
 }
 
 // applyOther sets c, which is next to the field at fp, to the value of up, of any kind.

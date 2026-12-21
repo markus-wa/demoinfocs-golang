@@ -120,6 +120,11 @@ var (
 type propRef struct {
 	entity *st.Entity
 	prop   *st.Property
+
+	// handle() keeps what it last read from entity, at the entity's stbridge.Version handleVersion (0 = nothing).
+	handleVersion uint64
+	handleValue   st.Handle
+	handleOK      bool
 }
 
 // property is entity.Property(name), name must be the same as on the previous call for the same entity.
@@ -150,22 +155,29 @@ func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool)
 
 // handle returns the value of the entity's handle property name, false if the entity lacks it or it has no value.
 // See property(). Unlike value() it doesn't box the value.
+// It reads the value again only after the entity changed.
 func (r *propRef) handle(entity *st.Entity, name string) (st.Handle, bool) {
+	version := stbridge.Version(entity)
+	if r.entity == entity && r.handleVersion == version && version != 0 {
+		return r.handleValue, r.handleOK
+	}
+
 	prop := r.property(entity, name)
 	if prop == nil {
-		return 0, false
+		return 0, false // not kept: the name may resolve once the class's serializer is replaced
 	}
 
-	if h, ok := readHandle.unboxed(prop); ok {
-		return h, true
+	h, ok := readHandle.unboxed(prop)
+	if !ok {
+		v := prop.Value()
+		if ok = v.Any != nil; ok {
+			h = v.Handle()
+		}
 	}
 
-	v := prop.Value()
-	if v.Any == nil {
-		return 0, false
-	}
+	r.handleVersion, r.handleValue, r.handleOK = version, h, ok
 
-	return v.Handle(), true
+	return h, ok
 }
 
 // getArrayLen returns the length of the array property propName, -1 if the entity lacks it or it has no value.

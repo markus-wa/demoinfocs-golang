@@ -39,6 +39,9 @@ func init() {
 
 		return c.ref.vector, true
 	}
+	stbridge.Version = func(entity any) uint64 {
+		return entity.(*Entity).version
+	}
 	stbridge.HasProperty = func(class any, prop string) bool {
 		return class.(*ServerClass).hasProperty(prop)
 	}

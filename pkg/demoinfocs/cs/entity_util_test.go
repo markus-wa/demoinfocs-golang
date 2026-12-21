@@ -133,6 +133,45 @@ func TestPropRef_Handle(t *testing.T) {
 	assert.Panics(t, func() { ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", int32(1))), "m_hPawn") })
 }
 
+// propRef.handle() reads the value anew after each change of the entity, also when an update handler reads it in the
+// middle of an update: before the update reaches the property, and after.
+func TestPropRef_HandleAfterChanges(t *testing.T) {
+	var ref propRef
+
+	e := stfake.NewEntity(1, stfake.P("m_iA", int32(0)), stfake.P("m_hPawn", uint64(1)), stfake.P("m_iB", int32(0)))
+
+	read := func() st.Handle {
+		h, ok := ref.handle(e, "m_hPawn")
+		assert.True(t, ok)
+
+		return h
+	}
+
+	assert.Equal(t, st.Handle(1), read())
+
+	stfake.Set(e, stfake.P("m_hPawn", uint64(2)))
+	assert.Equal(t, st.Handle(2), read())
+
+	var inA, inB st.Handle
+
+	e.Property("m_iA").OnUpdate(func(st.PropertyValue) { inA = read() })
+	e.Property("m_iB").OnUpdate(func(st.PropertyValue) { inB = read() })
+
+	stfake.Update(e, stfake.P("m_iA", int32(1)), stfake.P("m_hPawn", uint64(3)), stfake.P("m_iB", int32(1)))
+	assert.Equal(t, st.Handle(2), inA, "before the update reaches m_hPawn")
+	assert.Equal(t, st.Handle(3), inB, "after")
+
+	stfake.Update(e, stfake.P("m_iA", int32(2)), stfake.P("m_hPawn", uint64(4)))
+	assert.Equal(t, st.Handle(3), inA)
+	assert.Equal(t, st.Handle(4), read(), "after an update with no handler after m_hPawn")
+
+	other := stfake.NewEntity(2, stfake.P("m_hPawn", uint64(5)))
+	h, ok := ref.handle(other, "m_hPawn")
+	assert.True(t, ok)
+	assert.Equal(t, st.Handle(5), h)
+	assert.Equal(t, st.Handle(4), read())
+}
+
 // The readers read what their as() reads from the boxed value, also the values they don't read unboxed, and panic
 // where it panics.
 func TestReadersReadLikeAs(t *testing.T) {
