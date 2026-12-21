@@ -265,8 +265,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
-// instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; handler panics are recovered by queueMsg()) is
+// recorded instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -293,6 +293,7 @@ func (p *Parser) readerFailure(r any) error {
 func (p *Parser) markDone(err error) {
 	p.closeMsgQueue()
 
+	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
 	p.snappyScratch = nil

@@ -16,7 +16,7 @@ go test -v -race -short ./... -timeout 15m > "$short_log" 2>&1 &
 short_pid=$!
 
 demo_status=0
-go test -v -race -run 'TestDemoInfoCs|TestPolymorphicGameModeRules|TestParseToEnd_CancelFromOtherGoroutineThenClose' ./pkg/demoinfocs -timeout 15m || demo_status=$?
+go test -v -race -run 'TestDemoInfoCs|TestPolymorphicGameModeRules|TestParseToEnd_CancelFromOtherGoroutine' ./pkg/demoinfocs -timeout 15m || demo_status=$?
 
 short_status=0
 wait $short_pid || short_status=$?

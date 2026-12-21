@@ -23,7 +23,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `cstv.NewReader(url, timeout)` → `broadcast.NewReader(ctx, url, broadcast.WithTimeout(timeout), broadcast.WithHTTPClient(c))`.
 - `p.ParseToEnd()` → `p.ParseToEnd(ctx)`.
 - `p.Cancel()` + `err == ErrCancelled` → cancel `ctx` + `errors.Is(err, context.Canceled)`.
-- `p.Close()` → removed, delete the call: the Parser holds no goroutine between `ParseToEnd()` / `ParseNextFrame()` calls. It no longer closes the demo stream either: close the file you opened (`ParseFile` closes its own). To stop parsing from another goroutine, cancel `ctx`.
+- `p.Close()` → removed, delete the call: the Parser holds no goroutine between `ParseToEnd()` / `ParseNextFrame()` calls. It no longer closes the demo stream either: close the file you opened (`ParseFile` closes its own). v5's example `f, _ := os.Open(path)` + `NewParser(f)` + `defer p.Close()` closed `f` only through `p.Close()`: add `defer f.Close()`. To stop parsing from another goroutine, cancel `ctx`.
 - `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
 - `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
 - `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
@@ -151,7 +151,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `GameState().Weapons()` for an invalid handle in a weapon slot: an `EqUnknown` placeholder at key `16383` → no entry.
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
-- `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially on one goroutine.
+- `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially, one at a time.
 - `ParserWarn.Type` of an unknown game-event, an unknown `SayText2` `MsgName` and a rank update for an unknown player: `WarnTypeUndefined` → `WarnTypeUnknownGameEvent` / `WarnTypeUnknownSayText2MsgName` / `WarnTypeRankUpdateUnknownPlayer`.
 - Unknown demo commands: skipped at any size and not counted → above 16 MiB `ErrDecodeFailed`; each one counts as a frame (`CurrentFrame()`, `FrameDone`).
 - A game-event without a descriptor or with fewer keys than its descriptor: parsing fails → skipped with `ParserWarn{Type: WarnTypeBrokenGameEvent}`, no `GenericGameEvent`.
