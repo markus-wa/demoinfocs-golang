@@ -11,6 +11,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -35,6 +36,15 @@ type Player struct {
 	props struct {
 		pawn, playerPawn, connected, team propRef // of the controller
 		health, armor, lifeState          propRef // of the pawn
+	}
+	// knownPawn is the last entity pawnByHandle() found to be a CCSPlayerPawn, an entity's class doesn't change.
+	knownPawn *st.Entity
+	// playerPawn is what PlayerPawnEntity() last returned: its result changes only with the controller (at
+	// stbridge.Version controllerVersion) or the entities (at EntitiesVersion() entitiesVersion), 0 = nothing kept.
+	playerPawn struct {
+		controller                         *st.Entity
+		controllerVersion, entitiesVersion uint64
+		pawn                               *st.Entity
 	}
 }
 
@@ -87,6 +97,25 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
+	if p.demoInfoProvider == nil { // e.g. in tests
+		return p.findPlayerPawn()
+	}
+
+	kept := &p.playerPawn
+	controller := p.state.Entity
+	controllerVersion, entitiesVersion := stbridge.Version(controller), p.demoInfoProvider.EntitiesVersion()
+
+	if kept.controller != controller || kept.controllerVersion != controllerVersion || kept.entitiesVersion != entitiesVersion ||
+		controllerVersion == 0 || entitiesVersion == 0 {
+		kept.controller, kept.controllerVersion, kept.entitiesVersion = controller, controllerVersion, entitiesVersion
+		kept.pawn = p.findPlayerPawn()
+	}
+
+	return kept.pawn
+}
+
+// findPlayerPawn is PlayerPawnEntity() without Player.playerPawn, p.state.Entity must be set.
+func (p *Player) findPlayerPawn() *st.Entity {
 	pawn, ok := p.props.pawn.handle(p.state.Entity, "m_hPawn")
 	if !ok || pawn == constants.InvalidEntityHandleSource2 {
 		return nil
@@ -122,9 +151,11 @@ func (p *Player) actingPawn() *st.Entity {
 // pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
 func (p *Player) pawnByHandle(handle st.Handle) *st.Entity {
 	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
-	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
+	if pawnEntity == nil || pawnEntity != p.knownPawn && pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
 		return nil
 	}
+
+	p.knownPawn = pawnEntity
 
 	return pawnEntity
 }
@@ -194,7 +225,7 @@ func (p *Player) IsConnected() bool {
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", st.PropertyValue.Uint64))
+	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", readUint64))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -246,12 +277,14 @@ func activeWeaponHandle(pawn *st.Entity) (st.Handle, bool) {
 		return 0, false
 	}
 
-	handle, ok := pawn.PropertyValue(constants.ActiveWeaponProp)
-	if !ok || handle.Any == nil || handle.Handle() == constants.InvalidEntityHandleSource2 {
+	var ref propRef
+
+	handle, ok := ref.handle(pawn, constants.ActiveWeaponProp)
+	if !ok || handle == constants.InvalidEntityHandleSource2 {
 		return 0, false
 	}
 
-	return handle.Handle(), true
+	return handle, true
 }
 
 // String returns the player's name.
@@ -278,7 +311,7 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", st.PropertyValue.Uint64) == 0
+		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", readUint64) == 0
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
@@ -550,12 +583,12 @@ func (p *Player) ControlledBot() *Player {
 
 // Health returns the player's health points, normally 0-100.
 func (p *Player) Health() int {
-	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", st.PropertyValue.Int)
+	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", readInt)
 }
 
 // Armor returns the player's armor points, normally 0-100.
 func (p *Player) Armor() int {
-	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", st.PropertyValue.Int)
+	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", readInt)
 }
 
 // RankType returns the current rank type that the player is playing for.
@@ -612,12 +645,12 @@ func (p *Player) EquipmentValueFreezeTimeEnd() int {
 
 // ViewDirectionX returns the Yaw value in degrees, 0 to 360.
 func (p *Player) ViewDirectionX() float32 {
-	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).Y)
+	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", readR3Vec).Y)
 }
 
 // ViewDirectionY returns the Pitch value in degrees, 270 to 90 (270=-90).
 func (p *Player) ViewDirectionY() float32 {
-	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).X)
+	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", readR3Vec).X)
 }
 
 // Velocity returns the player's velocity in game units per second.
@@ -1139,6 +1172,9 @@ type demoInfoProvider interface {
 	// the zero value. The parser dispatches a ParserWarn once per server-class and property.
 	// Like the getters' entity reads, it's not safe for concurrent use with parsing or other getters.
 	PropertyMissing(entity *st.Entity, name string)
+	// EntitiesVersion counts the changes of the entities FindEntityByHandle() and FindEntityByID() find,
+	// it's 0 before the first.
+	EntitiesVersion() uint64
 }
 
 // newPlayer creates a *Player.

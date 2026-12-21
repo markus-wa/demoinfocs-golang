@@ -259,6 +259,11 @@ func (p demoInfoProviderMock) NetworkProtocol() int {
 	return p.networkProtocol
 }
 
+// EntitiesVersion is 0: the tests change entitiesByHandle without counting.
+func (p demoInfoProviderMock) EntitiesVersion() uint64 {
+	return 0
+}
+
 func (p demoInfoProviderMock) FindEntityByHandle(handle st.Handle) *st.Entity {
 	return p.entitiesByHandle[uint64(handle)]
 }

@@ -2,6 +2,7 @@ package sendtables
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -35,6 +36,37 @@ func TestPropertyValueHeld(t *testing.T) {
 
 	assert.Same(t, hp, e.Property("m_iHealth"))
 	assert.Equal(t, hp.Value(), e.MustPropertyValue("m_iHealth"))
+}
+
+// Entity.Property() hands out the same handle for equal names however the caller built them, also when more names
+// share a set of Entity.recentProps than it keeps, and it finds no property for a name the entity lacks.
+func TestPropertySameHandleForEqualNames(t *testing.T) {
+	t.Parallel()
+
+	names := make([]string, 200)
+	values := make([]any, len(names))
+
+	for i := range names {
+		names[i] = fmt.Sprintf("m_pSvc.m_iField%d", i)
+		values[i] = int32(i)
+	}
+
+	e := newSyntheticEntity(nil, "CTest", 1, 1, names, values)
+
+	props := make([]*Property, len(names))
+	for i, name := range names {
+		props[i] = e.Property(name)
+		require.NotNil(t, props[i], name)
+	}
+
+	for range 2 {
+		for i, name := range names {
+			assert.Same(t, props[i], e.Property(name))
+			assert.Same(t, props[i], e.Property(strings.Clone(name)))
+			assert.Equal(t, int32(i), e.MustPropertyValue(name).Any)
+			assert.Nil(t, e.Property(name+"x"))
+		}
+	}
 }
 
 // assertHeldReadsLikeLookup asserts that the held property p reads want, which is what a lookup of its

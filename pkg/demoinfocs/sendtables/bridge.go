@@ -28,18 +28,19 @@ func init() {
 	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
 		return entity.(*Entity).arrayLen(prop)
 	}
-	stbridge.Uint64 = func(prop any) (uint64, bool) {
-		p := prop.(*Property)
-		if bits, ok := p.cell().numberBits(kindUint64); ok {
-			return bits, true
+	stbridge.Number = func(prop any, kind stbridge.NumberKind) (uint64, bool) {
+		return prop.(*Property).cell().numberBits(numberKinds[kind])
+	}
+	stbridge.Vector = func(prop any) ([3]float32, bool) {
+		c := prop.(*Property).cell()
+		if c == nil || c.ref == nil || c.ref.kind != kindVector {
+			return [3]float32{}, false
 		}
 
-		v := p.Value()
-		if v.Any == nil {
-			return 0, false
-		}
-
-		return v.Uint64(), true
+		return c.ref.vector, true
+	}
+	stbridge.Version = func(entity any) uint64 {
+		return entity.(*Entity).version
 	}
 	stbridge.HasProperty = func(class any, prop string) bool {
 		return class.(*ServerClass).hasProperty(prop)
@@ -53,4 +54,12 @@ func init() {
 	stbridge.OnUpdateFinished = func(entity any, delegate func()) {
 		entity.(*Entity).addOnUpdateFinished(delegate)
 	}
+}
+
+// numberKinds are the kinds of the cells with the numbers of stbridge.NumberKind.
+var numberKinds = [...]valueKind{
+	stbridge.NumberBool:    kindBool,
+	stbridge.NumberInt32:   kindInt32,
+	stbridge.NumberUint64:  kindUint64,
+	stbridge.NumberFloat32: kindFloat32,
 }

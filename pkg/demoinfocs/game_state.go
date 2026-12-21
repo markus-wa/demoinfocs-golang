@@ -38,6 +38,7 @@ type GameState struct {
 	hostages                     map[int]*cs.Hostage           // Maps entity-IDs to hostages.
 	entities                     map[int]*st.Entity            // Maps entity IDs to entities
 	entitiesByID                 []*st.Entity                  // entities by ID up to the highest one below maxDenseEntityID, see entity()
+	entitiesVersion              uint64                        // counts the changes of entities, see setEntity() and deleteEntity()
 	bomb                         cs.Bomb
 	totalRoundsPlayed            int
 	gamePhase                    cs.GamePhase
@@ -324,6 +325,7 @@ func (gs *GameState) entity(id int) *st.Entity {
 
 // setEntity sets the entity with the given ID, see entity().
 func (gs *GameState) setEntity(id int, entity *st.Entity) {
+	gs.entitiesVersion++
 	gs.entities[id] = entity
 
 	if uint(id) < maxDenseEntityID {
@@ -337,6 +339,7 @@ func (gs *GameState) setEntity(id int, entity *st.Entity) {
 
 // deleteEntity deletes the entity with the given ID, see entity().
 func (gs *GameState) deleteEntity(id int) {
+	gs.entitiesVersion++
 	delete(gs.entities, id)
 
 	if uint(id) < uint(len(gs.entitiesByID)) {

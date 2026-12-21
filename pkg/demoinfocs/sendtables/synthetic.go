@@ -208,6 +208,8 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 			_, _ = e.state.set(u.fp, u.value)
 		}
 
+		e.changed()
+
 		if fire && e.hasHandlers {
 			e.dispatchUpdate(u.fp)
 		}
