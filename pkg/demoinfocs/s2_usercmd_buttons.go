@@ -139,9 +139,17 @@ func mergeUserCmdButtons(data []byte, level int, buttons *uint64) error {
 
 //nolint:gocognit,nestif,funlen
 func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
+	if p.aborted() {
+		return
+	}
+
 	p.hasUserCmdMessages = true
 
 	for _, cmd := range m.Commands {
+		if p.aborted() {
+			return
+		}
+
 		if cmd == nil || cmd.CmdNumber == nil {
 			continue
 		}
