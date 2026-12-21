@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/fuzzcheck"
 )
 
@@ -158,4 +161,45 @@ func parseCorrupted(in corruptedInput) (failure error) {
 	}
 
 	return fmt.Errorf("unexpected error: %v", err) //nolint:err113 // test failure
+}
+
+// With WithIgnorePacketEntitiesPanic, a corrupt message doesn't break the entities for the rest of the demo:
+// these flipped bits of the first 1/12 of s2.dem give as many warnings as with v6.0.0-rc.2,
+// whose decoding and applying were one step. Some made the decoder go on after applying stopped (#871).
+func TestIgnorePacketEntitiesPanic_FlippedBits(t *testing.T) {
+	t.Parallel()
+
+	demo := readS2Demo(t)
+	demo = demo[:len(demo)/12]
+
+	type flip struct{ at, bit int }
+
+	for name, tc := range map[string]struct {
+		flips []flip
+		warns int
+	}{
+		"seed 54":  {flips: []flip{{854568, 3}, {2843169, 3}, {2673900, 7}}, warns: 2692},
+		"seed 114": {flips: []flip{{3089016, 1}, {2708489, 4}, {1366261, 1}, {1754016, 6}, {1499318, 0}}, warns: 24},
+		"seed 280": {flips: []flip{{2617514, 6}, {1251864, 6}}, warns: 526},
+	} {
+		data := bytes.Clone(demo)
+		for _, f := range tc.flips {
+			data[f.at] ^= 1 << f.bit
+		}
+
+		for _, queueSize := range []int{-1, 0} {
+			t.Run(fmt.Sprintf("%s queue %d", name, queueSize), func(t *testing.T) {
+				t.Parallel()
+
+				p := NewParser(bytes.NewReader(data), WithIgnorePacketEntitiesPanic(true), WithMsgQueueBufferSize(queueSize))
+				defer p.Close()
+
+				warns := 0
+				p.On(func(events.ParserWarn) { warns++ })
+
+				assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrUnexpectedEndOfDemo)
+				assert.Equal(t, tc.warns, warns)
+			})
+		}
+	}
 }

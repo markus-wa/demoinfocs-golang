@@ -39,9 +39,14 @@ func (s *serializer) getNameForFieldPath(fp *fieldPath, pos int32, ps []*seriali
 }
 
 // levelOf returns the fields of the level of fp's last component.
+// It panics if an index of an element is out of range, like applying fp would, see fieldState.grow().
 func (s *serializer) levelOf(fp *fieldPath, ps []*serializer) fieldLevel {
 	level := fieldLevel{fields: s.fields}
 	for _, z := range fp.path[:fp.last] {
+		if level.elem != nil {
+			validateFieldIndex(int(z), fp)
+		}
+
 		level = level.field(int(z)).below(fp, ps)
 	}
 

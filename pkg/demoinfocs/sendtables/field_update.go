@@ -163,6 +163,10 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) {
 			continue
 		}
 
+		if level.elem != nil && up.index > maxFieldIndex {
+			u.indexOutOfRange(updates[:i], up.index)
+		}
+
 		f := level.field(int(up.index))
 		d := &f.decoder
 
@@ -191,6 +195,20 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) {
 	}
 
 	r.pos = pos
+}
+
+// indexOutOfRange panics like applying an update with index after updates would, see fieldState.grow().
+func (u *fieldUpdates) indexOutOfRange(updates []fieldUpdate, index uint32) {
+	var parent fieldPath
+
+	for _, up := range updates {
+		if up.kind == kindPath {
+			parent = u.paths[up.value]
+		}
+	}
+
+	fp := parent.sibling(int32(index))
+	validateFieldIndex(int(index), &fp)
 }
 
 // dropUnread removes the first update without a value after the ones before first, and all after it.
