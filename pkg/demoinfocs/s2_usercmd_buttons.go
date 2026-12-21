@@ -185,6 +185,9 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 	}
 }
 
+// maxPlayerSlots is the number of player slots of a CS2 server.
+const maxPlayerSlots = 64
+
 // userCmdButtonPlayerState is the state of the button decoder of a player: the buttons of the current command.
 type userCmdButtonPlayerState struct {
 	buttons              uint64
@@ -301,17 +304,28 @@ func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
 	}
 }
 
+// userCmdButtonState returns the button decoder state of the player in slot, which isn't negative.
+func (p *Parser) userCmdButtonState(slot int32) *userCmdButtonPlayerState {
+	if slot < int32(len(p.userCmdButtonSlots)) {
+		return &p.userCmdButtonSlots[slot]
+	}
+
+	state := p.userCmdButtonStates[slot]
+	if state == nil {
+		state = &userCmdButtonPlayerState{}
+		p.userCmdButtonStates[slot] = state
+	}
+
+	return state
+}
+
 // applyUserCmdButtons updates the buttons of the player cmd belongs to.
 func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 	if cmd.slot < 0 {
 		return
 	}
 
-	state := p.userCmdButtonStates[cmd.slot]
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[cmd.slot] = state
-	}
+	state := p.userCmdButtonState(cmd.slot)
 
 	if !cmd.full && !state.hasCurrentCommand {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
@@ -368,19 +382,14 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 func (p *Parser) seedUserCmdButtons(cmd *msg.CMsgServerUserCmd) {
 	slot := cmd.GetPlayerSlot()
 
-	state := p.userCmdButtonStates[slot]
-	if state != nil && state.hasCurrentCommand {
+	state := p.userCmdButtonState(slot)
+	if state.hasCurrentCommand {
 		return
 	}
 
 	seed := userCmdButtonsOf(cmd)
 	if seed.err != nil {
 		return
-	}
-
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[slot] = state
 	}
 
 	state.setCommand(seed)
