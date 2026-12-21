@@ -1071,6 +1071,8 @@ func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *ent
 
 // apply sets the fields of e to the values of updates, which are in u, and fires their update handlers.
 func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBudget) {
+	defer e.changed() // also when corrupt data panics after a handler read e: parsing may go on
+
 	if len(e.polySerializers) < e.class.polyCount {
 		e.growPolySerializers(budget)
 	}
@@ -1127,8 +1129,6 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
-
-	e.changed()
 }
 
 // changed counts a change of the entity's values, or of the properties its names resolve to: what was read from
@@ -1245,9 +1245,10 @@ func (e *Entity) dispatchUpdate(fp *fieldPath) {
 //     It's refunded when an entity is dropped from parser.entities (a new entity is created at its index),
 //     so entity churn doesn't add up over long demos. Destroyed entities keep their state and stay in
 //     parser.entities until their index is reused, so they're still charged.
-//     The decoder's own budget (packetDecoder.budget) charges the decoded baselines it caches as live slots,
-//     with its own limit, as it runs ahead of the applier on another goroutine. So live memory is bounded
-//     by twice the limit: the entities' state and the cached baselines, each.
+//     The decoder's own budget (packetDecoder.budget) charges what it keeps (the decoded baselines it caches
+//     and the polySerializers of its entities) as live slots, with its own limit, as it runs ahead of the applier
+//     on another goroutine. So what both keep is bounded by twice the limit, besides the decoded messages
+//     that wait to be applied (see maxFieldUpdates).
 //   - work: what was decoded and allocated in total, never refunded - the instance baselines (in bytes)
 //     and the allocated slots (the capacity of every allocation charged to live,
 //     and the copies of collections that update handlers get for a new size). It bounds the CPU time:
@@ -1365,13 +1366,13 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 	}
 }
 
-// spendCachedBaseline records that a decoded baseline of n live slots is cached, see packetDecoder.baselines.
-// Each class has one, so crafted baselines of many classes are bounded like the entities' state (#908).
+// spendDecoded records that the decoder keeps n more live slots of what (of the class), see packetDecoder.budget:
+// the decoded baselines it caches, one per class, so crafted baselines of many classes are bounded
+// like the entities' state (#908), and the polySerializers of its entities.
 // Across 92 real demos (2023-2026) the cache holds at most 33,907 slots (530 KiB), 118x below the limit at every point.
-func (b *entityBudget) spendCachedBaseline(n int64, classID int32) {
+func (b *entityBudget) spendDecoded(n int64, what string, classID int32) {
 	if b.liveSlots+n > b.maxLiveSlots {
-		_panicf("decoded instance baselines exceed the budget of live slots per byte of entity data (class %d): corrupt demo",
-			classID)
+		_panicf("%s exceed the budget of live slots per byte of entity data (class %d): corrupt demo", what, classID)
 	}
 
 	b.liveSlots += n
