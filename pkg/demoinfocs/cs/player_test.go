@@ -73,14 +73,26 @@ func TestPlayerWeapons(t *testing.T) {
 		{propName: constants.PlayerWeaponsProp + ".0002", value: st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)}},
 		{propName: constants.PlayerWeaponsProp + ".0003", value: st.PropertyValue{Any: uint64(2)}},
 		{propName: constants.PlayerWeaponsProp + ".0004", value: st.PropertyValue{Any: uint64(4)}}, // no weapon known
-		{propName: constants.PlayerWeaponsProp + ".0005", value: st.PropertyValue{Any: uint64(5)}}, // beyond the array's length
 	})
 	provider := pl.demoInfoProvider.(demoInfoProviderMock)
-	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 5: newEquipment(nil, nil, EqAWP, UniqueID(5)), 30: ak47}
+	provider.weapons = map[int]*Equipment{1: knife, 2: glock, 30: ak47}
 	pl.demoInfoProvider = provider
 
 	assert.Equal(t, []*Equipment{knife, glock, ak47}, pl.Weapons(), "sorted by entity-ID")
 	assert.Nil(t, playerAtTick(0).Weapons(), "no pawn")
+}
+
+// Reading the weapons of all players every frame is common, so Weapons() only allocates its result.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestPlayerWeapons_AllocatesResultOnly(t *testing.T) {
+	pl := playerWithPawnProperty(constants.PlayerWeaponsProp, st.PropertyValue{Any: []any{uint64(2), uint64(1)}})
+	provider := pl.demoInfoProvider.(demoInfoProviderMock)
+	provider.weapons = map[int]*Equipment{1: newEquipment(nil, nil, EqKnife, 1), 2: newEquipment(nil, nil, EqGlock, 2)}
+	pl.demoInfoProvider = provider
+
+	require.Len(t, pl.Weapons(), 2)
+	assert.InDelta(t, 1, testing.AllocsPerRun(100, func() { pl.Weapons() }), 0)
 }
 
 func TestPlayer_Team(t *testing.T) {

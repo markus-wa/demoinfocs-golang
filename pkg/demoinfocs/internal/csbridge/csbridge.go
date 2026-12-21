@@ -103,6 +103,9 @@ var ActiveWeaponID func(p any) int
 // ActingPawn returns the acting pawn of p, a *cs.Player (see Player.actingPawn()), nil if it has none.
 var ActingPawn func(p any) *st.Entity
 
+// MaxPawnWeapons is the most weapons PawnWeaponIDs() yields.
+const MaxPawnWeapons = len(constants.PlayerWeaponSlotProps)
+
 // PawnWeaponIDs yields the entity IDs of the weapons in pawn's slots (m_hMyWeapons) in slot order, each once.
 // It yields nothing for a nil pawn and doesn't allocate - a hook returning the iterator would (7 allocations per call),
 // so it's a func here, called with ActingPawn().
@@ -112,32 +115,35 @@ func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
 			return
 		}
 
-		slots, _ := stbridge.ArrayLen(pawn, constants.PlayerWeaponsProp)
+		slots := stbridge.ArrayElements(pawn, constants.PlayerWeaponsProp)
+		slots = slots[:min(len(slots), MaxPawnWeapons)]
 
-		var (
-			seen  [len(constants.PlayerWeaponSlotProps)]int
-			nSeen int
-		)
+		for i, slot := range slots {
+			id, ok := weaponID(slot)
+			if !ok || slices.ContainsFunc(slots[:i], func(prev any) bool {
+				prevID, ok := weaponID(prev)
 
-		for _, slot := range constants.PlayerWeaponSlotProps[:min(max(slots, 0), len(constants.PlayerWeaponSlotProps))] {
-			handle, ok := pawn.PropertyValue(slot)
-			if !ok || handle.Any == nil {
+				return ok && prevID == id
+			}) {
 				continue
 			}
-
-			id := handle.Handle().EntityID()
-			if id < 0 || id == constants.InvalidEntityIndexSource2 || slices.Contains(seen[:nSeen], id) {
-				continue
-			}
-
-			seen[nSeen] = id
-			nSeen++
 
 			if !yield(id) {
 				return
 			}
 		}
 	}
+}
+
+// weaponID returns the entity ID of the weapon in slot, an element of constants.PlayerWeaponsProp.
+func weaponID(slot any) (int, bool) {
+	if slot == nil {
+		return 0, false
+	}
+
+	id := st.PropertyValue{Any: slot}.Handle().EntityID()
+
+	return id, id >= 0 && id != constants.InvalidEntityIndexSource2
 }
 
 // SetTeamStateEntity sets the CCSTeam entity of ts, a *cs.TeamState.

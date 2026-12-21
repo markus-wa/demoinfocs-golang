@@ -23,6 +23,10 @@ func (p *Parser) onEntity(e *sendtables.Entity, op stbridge.EntityOp) error {
 		delete(p.gameState.entities, e.ID())
 	}
 
+	if op != stbridge.EntityOpUpdated {
+		p.gameState.markInventoriesChanged() // of a player, pawn or weapon that comes, goes or (re-)enters the PVS
+	}
+
 	return nil
 }
 

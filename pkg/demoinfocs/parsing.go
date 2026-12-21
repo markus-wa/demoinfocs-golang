@@ -100,7 +100,7 @@ func (p *Parser) parseHeader() error {
 
 func msgQueueSize(ticks int) int {
 	const (
-		msgQueueMinSize = 50000
+		msgQueueMinSize = 20000
 		msgQueueMaxSize = 500000
 	)
 
@@ -697,6 +697,9 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	err := p.stParser.OnPacketEntities(m)
 	if err != nil {
+		// the entities before the failure were updated, but onEntity() wasn't called for them
+		p.gameState.markInventoriesChanged()
+
 		de := newDecodeError(err, p.CurrentFrame())
 
 		if !p.ignorePacketEntitiesPanic {
@@ -736,8 +739,12 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 	// Iterates the underlying map directly: no snapshot allocation or sorting
 	// is needed because updateLastKnownGrenadeWeapons only reads the player
 	// and mutates parser-owned cache state, and map order doesn't matter here.
-	for _, pl := range p.gameState.participantsRaw() {
-		p.gameState.updateLastKnownGrenadeWeapons(pl)
+	if p.gameState.inventoriesChanged {
+		p.gameState.inventoriesChanged = false
+
+		for _, pl := range p.gameState.participantsRaw() {
+			p.gameState.updateLastKnownGrenadeWeapons(pl)
+		}
 	}
 
 	p.currentFrame.Add(1)

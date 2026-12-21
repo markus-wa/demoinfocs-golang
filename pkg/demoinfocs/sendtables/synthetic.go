@@ -10,6 +10,8 @@ import (
 // Synthetic entities are real *Entity values whose class has a flat serializer of simple fields,
 // each named with the full (dotted) property name. Names resolve through the exact-name lookup of
 // serializer.getFieldPathForName, so all Entity methods work unchanged.
+// A property declared with a []any value is a variable-length array; properties named like its elements
+// (e.g. m_hMyWeapons.0000) are those elements, if they're declared after it.
 // They are only used by tests, via internal/stfake, which also keeps track of each entity's parser.
 
 func init() {
@@ -85,14 +87,19 @@ func newSyntheticEntity(p *parser, className string, id, serial int, names []str
 	// lookups cache negative results (serializer.fieldNameChecks, Entity.fpNoop).
 	c := newSyntheticClass(classID, className)
 
-	for _, name := range names {
-		c.addSyntheticField(name)
+	for i, name := range names {
+		if fp := newFieldPath(); c.getFieldPathForName(fp, name, nil) && fp.last > 0 {
+			continue // an array's element
+		}
+
+		_, isArray := values[i].([]any)
+		c.addSyntheticField(name, isArray)
 	}
 
 	// Every synthetic entity declares the positionProps, Position() needs them.
 	for _, name := range positionProps {
 		if c.serializer.fieldIndexes[name] == nil {
-			c.addSyntheticField(name)
+			c.addSyntheticField(name, false)
 		}
 	}
 
@@ -103,15 +110,20 @@ func newSyntheticEntity(p *parser, className string, id, serial int, names []str
 	return e
 }
 
-func (c *ServerClass) addSyntheticField(name string) {
+func (c *ServerClass) addSyntheticField(name string, isArray bool) {
 	if c.serializer.fieldIndexes[name] != nil {
 		_panicf("synthetic entity: property %q declared twice", name)
+	}
+
+	model := fieldModelSimple
+	if isArray {
+		model = fieldModelVariableArray
 	}
 
 	c.serializer.addField(&field{
 		varName:          name,
 		name:             name,
-		model:            fieldModelSimple,
+		model:            model,
 		polySerializerID: -1,
 	})
 }
@@ -158,24 +170,24 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 	}
 
 	type update struct {
-		index int
+		fp    *fieldPath
 		value any
 	}
 
 	updates := make([]update, 0, len(names))
 
 	for i, name := range names {
-		fi := e.class.serializer.fieldIndexes[name]
-		if fi == nil {
+		fp := newFieldPath()
+		if !e.class.getFieldPathForName(fp, name, nil) {
 			_panicf("synthetic entity %d: property %q isn't declared", e.index, name)
 		}
 
-		updates = append(updates, update{index: fi.index, value: values[i]})
+		updates = append(updates, update{fp: fp, value: values[i]})
 	}
 
 	// stable: the last value wins if a property is set more than once
 	slices.SortStableFunc(updates, func(a, b update) int {
-		return a.index - b.index
+		return slices.Compare(a.fp.path[:a.fp.last+1], b.fp.path[:b.fp.last+1])
 	})
 
 	// Like parser.OnPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
@@ -189,15 +201,15 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 		op |= stbridge.EntityOpEntered
 	}
 
-	fp := newFieldPath()
-	defer fp.release()
-
 	for _, u := range updates {
-		fp.path[0] = u.index
-		_, _ = e.state.set(fp, u.value)
+		if elems, ok := u.value.([]any); ok {
+			e.setSyntheticArray(u.fp, elems)
+		} else {
+			_, _ = e.state.set(u.fp, u.value)
+		}
 
 		if fire && e.hasHandlers {
-			e.dispatchUpdate(fp, u.value)
+			e.dispatchUpdate(u.fp, u.value)
 		}
 	}
 
@@ -208,6 +220,27 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 	e.fireUpdateFinished()
 
 	fireSyntheticEntityHandlers(p, e, op)
+}
+
+// setSyntheticArray resizes the array at fp to the length of elems and sets its elements that aren't nil,
+// like an entity packet that updates the array's length and these elements.
+func (e *Entity) setSyntheticArray(fp *fieldPath, elems []any) {
+	arr, _ := e.state.get(fp).(*fieldState)
+	if arr == nil {
+		arr = &fieldState{}
+		_, _ = e.state.set(fp, arr)
+	}
+
+	resized := make([]any, len(elems))
+	copy(resized, arr.state)
+
+	for i, v := range elems {
+		if v != nil {
+			resized[i] = v
+		}
+	}
+
+	arr.state = resized
 }
 
 // syntheticDestroy mirrors parser.OnPacketEntities for a deleted entity,

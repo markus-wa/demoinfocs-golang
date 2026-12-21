@@ -166,11 +166,8 @@ func (e *Entity) arrayLen(name string) (n int, found bool) {
 		return 0, false
 	}
 
-	switch v := prop.live().(type) {
-	case *fieldState:
-		return len(v.state), true
-	case []any: // synthetic entities
-		return len(v), true
+	if arr, ok := prop.live().(*fieldState); ok {
+		return len(arr.state), true
 	}
 
 	return -1, true
@@ -457,6 +454,22 @@ func (e *Entity) PropertyValue(name string) (PropertyValue, bool) {
 	v := prop.Value()
 
 	return v, true
+}
+
+// arrayElements returns the elements of the array property name, nil if it has none.
+// They are the entity's state, not a copy.
+func (e *Entity) arrayElements(name string) []any {
+	fp := e.fieldPathFor(name)
+	if fp == nil {
+		return nil
+	}
+
+	arr, ok := e.state.get(fp).(*fieldState)
+	if !ok {
+		return nil
+	}
+
+	return arr.state
 }
 
 // MustPropertyValue finds a property on the entity by name and returns its value.

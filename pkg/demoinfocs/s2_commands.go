@@ -451,6 +451,10 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 			continue
 		}
 
+		if m.t == int32(msg.SVC_Messages_svc_UserCmds) && p.pendUserCmdButtons(m.buf) {
+			continue
+		}
+
 		msgCreator := msgCreatorForType(m.t)
 
 		if msgCreator == nil {
@@ -528,8 +532,9 @@ func getGameEventListBinForProtocol(networkProtocol int) ([]byte, error) {
 }
 
 // fullPacketUserCommands are the user commands of a DEM_FullPacket, see handleFullPacketUserCommands().
+// The field isn't embedded: that would make the type a proto.Message, which OnNetMessage handlers would receive.
 type fullPacketUserCommands struct {
-	*msg.CSVCMsg_UserCommands
+	commands *msg.CSVCMsg_UserCommands
 }
 
 // handleFullPacketUserCommands seeds the user command decoder of each player that has no command yet
@@ -544,7 +549,7 @@ type fullPacketUserCommands struct {
 // No events are dispatched for it, the live stream still dispatches every command.
 // If a live command can't be decoded against the seed, the seed is dropped, see dropSeed().
 func (p *Parser) handleFullPacketUserCommands(m fullPacketUserCommands) {
-	for _, cmd := range m.Commands {
+	for _, cmd := range m.commands.GetCommands() {
 		if cmd == nil || cmd.CmdNumber == nil || cmd.GetPlayerSlot() < 0 || len(cmd.GetData()) == 0 {
 			continue
 		}

@@ -50,6 +50,7 @@ type GameState struct {
 	thrownGrenades               map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                    // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*cs.Player]map[cs.EquipmentType]*cs.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
+	inventoriesChanged           bool                                                // Whether lastKnownGrenadeWeapons may be outdated, see markInventoriesChanged
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -415,7 +416,7 @@ func (gs *GameState) grenadeThrowWeapon(pawnID int, wepType cs.EquipmentType) *c
 // is exactly the case this cache exists for.
 //
 // If there are several of a type (e.g. one was just picked up), the choice is weaponPick's, like
-// findPlayerWeapon()'s. Called every frame for every player, so it's a single pass
+// findPlayerWeapon()'s. Called often (see markInventoriesChanged()), so it's a single pass
 // over the inventory that doesn't allocate (besides creating the player's cache).
 func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 	picks := make([]weaponPick, 0, 8) // one per grenade type
@@ -450,6 +451,13 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 		wepType := pick.lowest.Type()
 		perType[wepType] = pick.weapon(active, func(wep *cs.Equipment) bool { return wep.Type() == wepType })
 	}
+}
+
+// markInventoriesChanged makes the parser update lastKnownGrenadeWeapons at the end of the frame, for all players.
+// It has to be called when anything changes that updateLastKnownGrenadeWeapons() reads: the known players and
+// entities, the players' acting pawns, and the pawns' weapon slots, weapons and active weapon.
+func (gs *GameState) markInventoriesChanged() {
+	gs.inventoriesChanged = true
 }
 
 // activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.

@@ -244,7 +244,7 @@ func activeWeaponHandle(pawn *st.Entity) (st.Handle, bool) {
 		return 0, false
 	}
 
-	handle, ok := pawn.PropertyValue("m_pWeaponServices.m_hActiveWeapon")
+	handle, ok := pawn.PropertyValue(constants.ActiveWeaponProp)
 	if !ok || handle.Any == nil || handle.Handle() == constants.InvalidEntityHandleSource2 {
 		return 0, false
 	}
@@ -380,7 +380,12 @@ func (p *Player) Weapons() []*Equipment {
 		return nil
 	}
 
-	ids := slices.Sorted(csbridge.PawnWeaponIDs(pawn))
+	// on the stack, unlike the slice of slices.Sorted()
+	var buf [csbridge.MaxPawnWeapons]int
+
+	ids := slices.AppendSeq(buf[:0], csbridge.PawnWeaponIDs(pawn))
+	slices.Sort(ids)
+
 	res := make([]*Equipment, 0, len(ids))
 
 	for _, id := range ids {

@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -56,7 +57,22 @@ type userCmdParseResult struct {
 // parseUserCmdDemo parses a demo of the given frames with a player in userCmdTestSlot.
 // It collects UserCmd and PlayerButtonsStateUpdate events, the warnings of both dispatchers,
 // and counts the CSVCMsg_UserCommands dispatched to net-message handlers.
+// Without such a handler, UserCmdParsingButtonsOnly doesn't unmarshal them: the buttons and warnings must be the same.
 func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) userCmdParseResult {
+	t.Helper()
+
+	res := parseUserCmdDemoWith(t, mode, true, frames...)
+
+	if mode == UserCmdParsingButtonsOnly {
+		unhandled := parseUserCmdDemoWith(t, mode, false, frames...)
+		assert.Equal(t, res.buttonUpdates, unhandled.buttonUpdates, "without a net-message handler")
+		assert.Equal(t, res.warns, unhandled.warns, "without a net-message handler")
+	}
+
+	return res
+}
+
+func parseUserCmdDemoWith(t *testing.T, mode UserCmdParsingMode, handleNetMessages bool, frames ...[]byte) userCmdParseResult {
 	t.Helper()
 
 	demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
@@ -75,7 +91,10 @@ func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) u
 	})
 	p.On(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
-	p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })
+
+	if handleNetMessages {
+		p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })
+	}
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 
@@ -282,5 +301,52 @@ func TestFullPacketUserCmd_Undecodable(t *testing.T) {
 				assert.Empty(t, res.buttonUpdates)
 			})
 		}
+	}
+}
+
+// A full packet's user commands only seed the decoder: OnNetMessage handlers for proto.Message
+// get only pointers to types of package msg, and only the live CSVCMsg_UserCommands.
+func TestFullPacketUserCmd_NotANetMessage(t *testing.T) {
+	msgPkg := reflect.TypeFor[msg.CSVCMsg_UserCommands]().PkgPath()
+
+	for name, tc := range map[string]struct {
+		mode            UserCmdParsingMode
+		wantUserCmdMsgs int
+	}{
+		"buttons only":      {UserCmdParsingButtonsOnly, 1},
+		"full":              {UserCmdParsingFull, 1},
+		"net-messages only": {UserCmdParsingNetMessagesOnly, 1},
+		"disabled":          {UserCmdParsingDisabled, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			demo := handmadeDemo(
+				fileHeaderFrame(t),
+				fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
+				packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, buttonsDelta(8)))),
+				stopFrame(),
+			)
+
+			p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(tc.mode))
+			t.Cleanup(func() { assert.NoError(t, p.Close()) })
+
+			var types []reflect.Type
+
+			p.OnNetMessage(func(m proto.Message) { types = append(types, reflect.TypeOf(m)) })
+
+			require.NoError(t, p.ParseToEnd(t.Context()))
+
+			var userCmdMsgs int
+
+			for _, typ := range types {
+				require.Equal(t, reflect.Pointer, typ.Kind(), typ.String())
+				assert.Equal(t, msgPkg, typ.Elem().PkgPath(), typ.String())
+
+				if typ == reflect.TypeFor[*msg.CSVCMsg_UserCommands]() {
+					userCmdMsgs++
+				}
+			}
+
+			assert.Equal(t, tc.wantUserCmdMsgs, userCmdMsgs)
+		})
 	}
 }
