@@ -63,13 +63,11 @@ func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool)
 		return st.PropertyValue{}, false
 	}
 
-	// A kept property reads no value once its name doesn't resolve anymore under the entity's active polymorphic
+	// A kept property also reads no value while its name doesn't resolve under the entity's active polymorphic
 	// types, see Property.Value().
 	v := prop.Value()
-	if v.Any == nil && entity.Property(name) == nil {
-		r.prop = nil
-
-		return v, false
+	if v.Any == nil {
+		return v, entity.Property(name) != nil
 	}
 
 	return v, true
