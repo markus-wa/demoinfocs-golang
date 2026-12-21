@@ -519,7 +519,9 @@ type PlayerConnect struct {
 	Player *cs.Player
 }
 
-// BotConnect signals that a bot has connected.
+// BotConnect signals that a bot (a player with SteamID 0) has connected.
+// In GOTV demos this includes the GOTV proxy clients (e.g. "SourceTV");
+// the PlayerInfo event whose Info.UserID equals Player.UserID() has Info.IsHLTV set for them.
 type BotConnect struct {
 	Player *cs.Player
 }

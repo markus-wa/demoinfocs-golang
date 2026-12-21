@@ -161,6 +161,8 @@ func (p *Player) SteamID64() uint64 {
 }
 
 // IsBot returns true if this is a bot (the player controller's m_steamID is 0).
+// In GOTV demos the GOTV proxy clients (e.g. "SourceTV") have SteamID 0 too, so they count as bots;
+// PlayerInfo.IsHLTV, delivered via the events.PlayerInfo whose Info.UserID equals UserID(), identifies them.
 // See also IsControllingBot() and ControlledBot().
 func (p *Player) IsBot() bool {
 	return p.state.SteamID64 == 0
