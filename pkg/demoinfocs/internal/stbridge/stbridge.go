@@ -97,6 +97,10 @@ var (
 	// It's the entity's state, not a copy, and unlike Entity.PropertyValue() it doesn't allocate.
 	ArrayElements func(entity any, prop string) []any
 
+	// ArrayLen returns the length of the array property prop of entity *Entity, without the copy Property.Value() makes.
+	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
+	ArrayLen func(entity any, prop string) (n int, found bool)
+
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())
 

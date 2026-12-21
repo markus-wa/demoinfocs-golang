@@ -161,6 +161,8 @@ func (p *Player) SteamID64() uint64 {
 }
 
 // IsBot returns true if this is a bot (the player controller's m_steamID is 0).
+// In GOTV demos the GOTV proxy clients (e.g. "SourceTV") have SteamID 0 too, so they count as bots;
+// PlayerInfo.IsHLTV, delivered via the events.PlayerInfo whose Info.UserID equals UserID(), identifies them.
 // See also IsControllingBot() and ControlledBot().
 func (p *Player) IsBot() bool {
 	return p.state.SteamID64 == 0
@@ -1077,14 +1079,14 @@ var purchaseProps = func() (names [64]struct{ itemDefIndex, count string }) {
 func (p *Player) Purchases() map[EquipmentType]int {
 	pawn := p.PlayerPawnEntity()
 
-	arr := get(p.demoInfoProvider, pawn, purchasesProp, st.PropertyValue.Array)
-	if arr == nil {
+	n := getArrayLen(p.demoInfoProvider, pawn, purchasesProp)
+	if n < 0 {
 		return nil
 	}
 
-	res := make(map[EquipmentType]int, len(arr))
+	res := make(map[EquipmentType]int, n)
 
-	for _, el := range purchaseProps[:min(len(arr), len(purchaseProps))] {
+	for _, el := range purchaseProps[:min(n, len(purchaseProps))] {
 		count := getUint64(p.demoInfoProvider, pawn, el.count)
 		if count == 0 {
 			continue

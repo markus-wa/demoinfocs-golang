@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang/snappy"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -233,6 +234,20 @@ func TestS2(t *testing.T) {
 
 	p := demoinfocs.NewParser(f, demoinfocs.WithMsgQueueBufferSize(0))
 
+	// Handlers get the message as it was sent, StringData still compressed if DataCompressed is set (#877).
+	compressedTables := 0
+
+	p.OnNetMessage(func(tab *msg.CSVCMsg_CreateStringTable) {
+		if !tab.GetDataCompressed() {
+			return
+		}
+
+		compressedTables++
+
+		_, err := snappy.Decode(nil, tab.GetStringData())
+		assertions.NoError(err, "table %q", tab.GetName())
+	})
+
 	if *update {
 		p.OnNetMessage(func(gel *msg.CMsgSource1LegacyGameEventList) {
 			lo.Must0(os.WriteFile("event-list-dump/s2_CMsgSource1LegacyGameEventList.pb.bin", lo.Must(proto.Marshal(gel)), 0600))
@@ -242,6 +257,7 @@ func TestS2(t *testing.T) {
 	t.Log("Parsing to end")
 	err = p.ParseToEnd(t.Context())
 	assertions.NoError(err, "error occurred in ParseToEnd()")
+	assertions.Positive(compressedTables, "no compressed string table seen")
 }
 
 func TestS2POV(t *testing.T) {
@@ -295,6 +311,34 @@ func TestParseToEnd_Cancel(t *testing.T) {
 	err := p.ParseToEnd(ctx)
 	assert.ErrorIs(t, err, context.Canceled, "parsing cancelled but error was not context.Canceled")
 	assert.Equal(t, maxTicks, tix, "FrameDone handler was not triggered the correct amount of times")
+}
+
+// Stopping a parse from another goroutine: cancel the ctx, wait for ParseToEnd() to return, then Close() (#870).
+func TestParseToEnd_CancelFromOtherGoroutineThenClose(t *testing.T) {
+	t.Parallel()
+
+	if testing.Short() {
+		t.Skip("skipping test")
+	}
+
+	f := openFile(t, s2DemPath)
+
+	p := demoinfocs.NewParser(f) // p.Close() closes f
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	go func() {
+		for p.CurrentFrame() < 2000 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+
+		cancel()
+	}()
+
+	err := p.ParseToEnd(ctx)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.NoError(t, p.Close())
 }
 
 // See https://github.com/markus-wa/demoinfocs-golang/issues/276

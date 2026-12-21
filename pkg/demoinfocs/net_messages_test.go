@@ -34,3 +34,35 @@ func TestServerRankUpdate_AccountIDFrom2Pow31(t *testing.T) {
 	assert.Equal(t, uint64(76561200107749381), got[0].SteamID64())
 	assert.Same(t, p.gameState.playersByEntityID[1], got[0].Player)
 }
+
+func TestServerRankUpdate_UnknownPlayerWarns(t *testing.T) {
+	p, _ := newIdentityTestParser(t)
+
+	var warns []events.ParserWarn
+
+	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
+
+	ignoreUnassertPanic(t, func() {
+		p.handleServerRankUpdate(&msg.CCSUsrMsg_ServerRankUpdate{
+			RankUpdate: []*msg.CCSUsrMsg_ServerRankUpdate_RankUpdate{{AccountId: proto.Int32(1)}},
+		})
+	})
+
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeRankUpdateUnknownPlayer, warns[0].Type)
+}
+
+func TestSayText2_UnknownMsgNameWarns(t *testing.T) {
+	p := newParser()
+
+	var warns []events.ParserWarn
+
+	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
+
+	ignoreUnassertPanic(t, func() {
+		p.handleMessageSayText2(&msg.CUserMessageSayText2{Messagename: proto.String("Not_A_Known_Chat_Message")})
+	})
+
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeUnknownSayText2MsgName, warns[0].Type)
+}

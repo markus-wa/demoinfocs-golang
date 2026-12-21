@@ -93,7 +93,7 @@ var callbackMethods = []callbackMethod{
 		fire: func(_ *parser, e *Entity) {
 			cellX, _ := e.Property(propCellX).Value().Any.(uint64)
 
-			syntheticSet(e, nil, syntheticPositionProps, []any{cellX, uint64(1), uint64(1), float32(1), float32(1), float32(1)}, false, false)
+			syntheticSet(e, nil, positionProps[:], []any{cellX, uint64(1), uint64(1), float32(1), float32(1), float32(1)}, false, false)
 			syntheticSet(e, nil, []string{propCellX}, []any{cellX + 1}, true, false)
 		},
 		handlers: updateHandlerCount,

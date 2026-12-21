@@ -69,6 +69,15 @@ func framePayloadLimit(t msg.EDemoCommands) uint64 {
 	return maxFramePayload
 }
 
+// checkFramePayloadSize returns an errFrameTooLarge if size exceeds framePayloadLimit(t).
+func checkFramePayloadSize(t msg.EDemoCommands, size uint32) error {
+	if limit := framePayloadLimit(t); uint64(size) > limit {
+		return fmt.Errorf("%w: %v payload of %d bytes exceeds the limit of %d bytes", errFrameTooLarge, t, size, limit)
+	}
+
+	return nil
+}
+
 // decodeSnappy decompresses src. It checks the decoded length before decompressing,
 // so a corrupt length can't make it allocate more than limit bytes (or more than maxSnappyRatio times len(src)).
 // dst is used as destination if it has enough capacity, see snappy.Decode().

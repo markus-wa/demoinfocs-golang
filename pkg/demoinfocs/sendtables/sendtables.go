@@ -85,6 +85,7 @@ func (v PropertyValue) Uint64() uint64 {
 }
 
 // Array returns the elements of an array property. It only takes a []any.
+// It's a copy, see Property.Value().
 func (v PropertyValue) Array() []any {
 	return v.Any.([]any)
 }

@@ -35,6 +35,8 @@ var (
 // The events dispatched before the error are valid.
 //
 // errors.Is(err, ErrDecodeFailed) reports whether err is a DecodeError.
+// Cause can be an unexported error (e.g. for unexpected end of data or data that exceeds a size limit),
+// so match on ErrDecodeFailed and not on the cause.
 type DecodeError struct {
 	Frame int    // the demo frame being decoded, see Parser.CurrentFrame()
 	Cause error  // what went wrong

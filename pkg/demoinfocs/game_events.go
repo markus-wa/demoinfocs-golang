@@ -65,7 +65,10 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 			handler(data)
 		}
 	} else {
-		p.eventDispatcher.Dispatch(events.ParserWarn{Message: fmt.Sprintf("unknown event %q", desc.GetName())})
+		p.eventDispatcher.Dispatch(events.ParserWarn{
+			Type:    events.WarnTypeUnknownGameEvent,
+			Message: fmt.Sprintf("unknown event %q", desc.GetName()),
+		})
 		unassert.Error("unknown event %q", desc.GetName())
 	}
 
@@ -770,6 +773,7 @@ func (geh gameEventHandler) playerConnect(data map[string]*msg.CMsgSource1Legacy
 		pl.XUID, err = guidToSteamID64(pl.GUID)
 		if err != nil {
 			geh.dispatch(events.ParserWarn{
+				Type:    events.WarnTypeXUIDParsingFailure,
 				Message: fmt.Sprintf("failed to parse XUID of player %q from networkid, XUID is 0", pl.Name),
 				Err:     err,
 			})

@@ -21,6 +21,9 @@ func init() {
 	stbridge.ArrayElements = func(entity any, prop string) []any {
 		return entity.(*Entity).arrayElements(prop)
 	}
+	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
+		return entity.(*Entity).arrayLen(prop)
+	}
 	stbridge.OnDestroy = func(entity any, delegate func()) {
 		entity.(*Entity).addOnDestroy(delegate)
 	}

@@ -519,7 +519,9 @@ type PlayerConnect struct {
 	Player *cs.Player
 }
 
-// BotConnect signals that a bot has connected.
+// BotConnect signals that a bot (a player with SteamID 0) has connected.
+// In GOTV demos this includes the GOTV proxy clients (e.g. "SourceTV");
+// the PlayerInfo event whose Info.UserID equals Player.UserID() has Info.IsHLTV set for them.
 type BotConnect struct {
 	Player *cs.Player
 }
@@ -635,6 +637,11 @@ func (od OtherDeath) IsWallBang() bool {
 
 // ItemEquip signals an item was equipped.
 // This event is not available in all demos.
+//
+// Weapon is the player's equipment if they have it, see Player.Weapons().
+// Otherwise it's a new Equipment with a nil Entity() and a new UniqueID() for every event,
+// that isn't part of GameState().Weapons().
+// That's the case for most items in POV demos, and for armor and defuse kits in all demos.
 type ItemEquip struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -642,6 +649,8 @@ type ItemEquip struct {
 
 // ItemPickup signals an item was bought or picked up.
 // This event is not available in all demos.
+//
+// Weapon can be a new Equipment with a nil Entity(), see ItemEquip.
 type ItemPickup struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -657,6 +666,8 @@ type VoteCast struct {
 
 // ItemDrop signals an item was dropped.
 // This event is not available in all demos.
+//
+// Weapon can be a new Equipment with a nil Entity(), see ItemEquip.
 type ItemDrop struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -732,6 +743,22 @@ const (
 	// Expected for properties newer than the demo (e.g. viewmodel props in 2023 demos), otherwise the
 	// property may have been renamed in a game update. ParserWarn.Err is a *sendtables.PropertyNotFoundError.
 	WarnTypeMissingProperty
+
+	// WarnTypeUnknownGameEvent occurs when a game-event has no handler entry, i.e. its name is new to this parser version.
+	// The event is still dispatched as GenericGameEvent.
+	WarnTypeUnknownGameEvent
+
+	// WarnTypeXUIDParsingFailure occurs when the XUID of a player can't be parsed from the networkid of a player_connect game-event,
+	// the XUID is then 0. ParserWarn.Err is the parse error.
+	WarnTypeXUIDParsingFailure
+
+	// WarnTypeUnknownSayText2MsgName occurs when a SayText2 net-message has an unknown MsgName.
+	// No ChatMessage is dispatched for it, the SayText2 event still is.
+	WarnTypeUnknownSayText2MsgName
+
+	// WarnTypeRankUpdateUnknownPlayer occurs when a rank update is for a player (by SteamID32) the parser doesn't know.
+	// The RankUpdate event is still dispatched, with a nil Player.
+	WarnTypeRankUpdateUnknownPlayer
 )
 
 // ParserWarn signals that a non-fatal problem occurred during parsing.
@@ -743,6 +770,10 @@ type ParserWarn struct {
 
 // GenericGameEvent signals any game-event.
 // It contains the raw data as received from the net-message.
+//
+// Data and its values are shared with the parser, which reads some of them again at the end of the frame.
+// They must not be modified, as that changes the events that are dispatched afterwards.
+// Use maps.Clone() (and proto.Clone() for the values) to get a copy that can be modified.
 type GenericGameEvent struct {
 	Name string
 	Data map[string]*msg.CMsgSource1LegacyGameEventKeyT

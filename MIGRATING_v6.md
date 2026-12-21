@@ -109,6 +109,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Errors from your `io.Reader`: a panic → an error `reading demo: …`.
 - `NewParser` on an empty or failing stream: panics → returns the parser; the error comes from `ParseToEnd`/`ParseNextFrame`.
 - Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`.
+- Broadcasts: `OnNetMessage(*msg.CDemoSpawnGroups)` called with a guessed payload → not called (#887).
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
@@ -118,8 +119,10 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `github.com/pkg/errors` wrapping: `errors.Cause(err) == ErrX` → `errors.Is(err, ErrX)`; `%+v` no longer prints a stack trace.
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
+- `PropertyValue.Array()`, `Value().Any` of an array or struct property, and the value an update handler gets (v5: the parser's own slice, with `*fieldState` elements you couldn't name) → a copy: structs and nested arrays are `[]any`, and writing to it doesn't change the parser. Re-read it to see later updates.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
+- Your `PacketEntities` / `ServerInfo` net-message handlers: ran before the parser applied the message if registered before parsing, after it if registered later (e.g. in `DataTablesParsed`) → always after, so `GameState().Entities()` includes the message's changes; changing the message in a handler no longer affects the parser.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Victim.Health()` (v5: `PlayerHurt.Player`) → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
 - `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.
@@ -147,8 +150,9 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Projectiles / infernos left at round end: destroyed in throw order → in entity-ID order.
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
 - `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially on one goroutine.
+- `ParserWarn.Type` of an unknown game-event, an unknown `SayText2` `MsgName` and a rank update for an unknown player: `WarnTypeUndefined` → `WarnTypeUnknownGameEvent` / `WarnTypeUnknownSayText2MsgName` / `WarnTypeRankUpdateUnknownPlayer`.
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
-- `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn` and XUID 0.
+- `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn{Type: WarnTypeXUIDParsingFailure}` and XUID 0.
 - `%v`/`%s`/`%q`/`%x` of `Team`, `EquipmentClass`, `ZoomLevel`, `HostageState`, `ButtonBitMask` (now also `PlayerButtonsStateUpdate.ButtonsState`), `RoundEndReason`, `RoundMVPReason`, `Bombsite`, `HitGroup`, `WarnType`: the number → the constant's name without its type prefix (e.g. `CounterTerrorists`, `Attack|Jump`; hex-encoded for `%x`); use `%d` for the number.
 - `UserCmdParsingDisabled` (v6 pre-releases: the `CSVCMsg_UserCommands` of demo packets were still decoded and passed to `OnNetMessage` handlers, including ones for `proto.Message` and other interfaces they satisfy) → skipped without decoding: those handlers don't receive them, and a malformed one no longer fails the parse with `ErrDecodeFailed`; `UserCmdParsingNetMessagesOnly` keeps the old behaviour.

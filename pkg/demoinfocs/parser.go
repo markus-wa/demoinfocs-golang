@@ -67,6 +67,8 @@ Concurrency: all handlers (event, net-message and entity handlers) run sequentia
 so they can share state without synchronization. GameState() and the objects it returns are only safe to read
 inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
 e.g. to show the progress in a UI.
+Close() is not safe to call while ParseToEnd() or ParseNextFrame() is running (it's a data race),
+see Parser.Close() for how to stop parsing from another goroutine.
 
 Handlers are plain functions, so the logic that reacts to events can be unit-tested by calling
 the handlers directly, without a Parser, see examples/mocking.
@@ -274,6 +276,14 @@ OnNetMessage registers a handler for net-messages of type M and returns a functi
 
 Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
 
+The messages are shared with the parser, which keeps some of them (e.g. *msg.CSVCMsg_CreateStringTable,
+*msg.CMsgSource1LegacyGameEventList and the baseline bytes of *msg.CDemoStringTables) for later parsing.
+Handlers must not modify them, changing one corrupts what's parsed afterwards - use proto.Clone() for a copy.
+
+The messages of a DEM_FullPacket (*msg.CDemoStringTables, *msg.CNETMsg_Tick and *msg.CSVCMsg_PacketEntities) are
+dispatched after its *msg.CDemoFullPacket. They repeat state that was already sent: the CNETMsg_Tick equals the previous
+one and the CSVCMsg_PacketEntities isn't a delta. Only its user commands are filtered out, in every UserCmdParsingMode.
+
 See also: On
 */
 func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
@@ -290,6 +300,11 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 // If the demo stream passed to NewParser() implements io.Closer, it's closed too.
 // This must be called before discarding the Parser to avoid memory leaks.
 // Returns an error if closing of underlying resources fails (all of them are closed regardless).
+//
+// Close must not be called while ParseToEnd() or ParseNextFrame() is running,
+// neither from another goroutine nor from a handler: it's a data race that can make parsing hang or fail.
+// To stop parsing early, cancel the context passed to ParseToEnd(), wait for it to return and then call Close()
+// (with ParseNextFrame(), stop calling it, then call Close()).
 func (p *Parser) Close() error {
 	p.msgDispatcher.RemoveAllQueues()
 
@@ -371,13 +386,9 @@ func (p *Parser) unregisterAllHandlers() {
 	}
 }
 
-func (p *Parser) poolBitReader(r *bit.BitReader) {
-	err := r.Pool()
-	if err != nil {
-		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: err.Error(),
-		})
-	}
+// poolBitReader pools r, which must wrap an in-memory reader: Pool() only fails when closing the underlying reader does.
+func poolBitReader(r *bit.BitReader) {
+	_ = r.Pool()
 }
 
 // NewParser creates a new Parser.
@@ -498,6 +509,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleUserCommands)
 	registerInternal(&p, p.handleQueuedUserCmds)
 	registerInternal(&p, p.handleFullPacketUserCommands)
+	registerInternal(&p, p.handlePacketEntities)
 
 	if cfg.MsgQueueBufferSize >= 0 {
 		p.initMsgQueue(cfg.MsgQueueBufferSize)

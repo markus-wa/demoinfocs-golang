@@ -79,6 +79,8 @@ func TestEquipmentTypeByName(t *testing.T) {
 	assert.Equal(t, EqM4A1, EquipmentTypeByName("weapon_m4a1_silencer"), "'weapon_m4a1_silencer' should be mapped to EqM4A1")
 	assert.Equal(t, EqKevlar, EquipmentTypeByName("weapon_vest"), "'weapon_vest' should be mapped to EqKevlar")
 	assert.Equal(t, EqHelmet, EquipmentTypeByName("weapon_vesthelm"), "'weapon_vesthelm' should be mapped to EqHelmet")
+	assert.Equal(t, EqHealthShot, EquipmentTypeByName("healthshot"), "'healthshot' should be mapped to EqHealthShot")
+	assert.Equal(t, EqHealthShot, EquipmentTypeByName("weapon_healthshot"), "'weapon_healthshot' should be mapped to EqHealthShot")
 	assert.Equal(t, EqUnknown, EquipmentTypeByName("asdf"), "'asdf' should be mapped to EqUnknown")
 }
 
