@@ -21,6 +21,22 @@ func TestPlayerByHandleProp_InvalidHandle(t *testing.T) {
 	}))
 }
 
+// A player is looked up for a uint64 handle value only.
+func TestPlayerByHandleProp_Values(t *testing.T) {
+	player := new(Player)
+	find := func(handle st.Handle) *Player {
+		assert.Equal(t, st.Handle(42), handle)
+
+		return player
+	}
+
+	assert.Same(t, player, playerByHandleProp(entityWithProperty("m_hOwnerEntity", st.PropertyValue{Any: uint64(42)}), "m_hOwnerEntity", find))
+	assert.Nil(t, playerByHandleProp(entityWithProperty("m_hOwnerEntity", st.PropertyValue{Any: uint32(42)}), "m_hOwnerEntity", find))
+	assert.Nil(t, playerByHandleProp(entityWithProperty("m_hOwnerEntity", st.PropertyValue{}), "m_hOwnerEntity", find))
+	assert.Nil(t, playerByHandleProp(entityWithProperty("m_hOther", st.PropertyValue{Any: uint64(42)}), "m_hOwnerEntity", find))
+	assert.Nil(t, playerByHandleProp(nil, "m_hOwnerEntity", find))
+}
+
 func TestGetFloat_Nil(t *testing.T) {
 	assert.Zero(t, getFloat(nil, nil, "test"))
 }
