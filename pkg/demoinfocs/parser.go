@@ -528,6 +528,10 @@ func (p demoInfoProvider) EagerVelocityTracking() bool {
 	return p.parser.eagerVelocityTracking
 }
 
+func (p demoInfoProvider) EntitiesVersion() uint64 {
+	return p.parser.gameState.entitiesVersion
+}
+
 func (p demoInfoProvider) SnapshotTick() int {
 	return p.parser.snapshotTick
 }

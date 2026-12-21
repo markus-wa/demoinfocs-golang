@@ -11,6 +11,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -38,6 +39,13 @@ type Player struct {
 	}
 	// knownPawn is the last entity pawnByHandle() found to be a CCSPlayerPawn, an entity's class doesn't change.
 	knownPawn *st.Entity
+	// playerPawn is what PlayerPawnEntity() last returned: its result changes only with the controller (at
+	// stbridge.Version controllerVersion) or the entities (at EntitiesVersion() entitiesVersion), 0 = nothing kept.
+	playerPawn struct {
+		controller                         *st.Entity
+		controllerVersion, entitiesVersion uint64
+		pawn                               *st.Entity
+	}
 }
 
 // positionSample is a pawn position recorded at the end of a frame.
@@ -89,6 +97,25 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
+	if p.demoInfoProvider == nil { // e.g. in tests
+		return p.findPlayerPawn()
+	}
+
+	kept := &p.playerPawn
+	controller := p.state.Entity
+	controllerVersion, entitiesVersion := stbridge.Version(controller), p.demoInfoProvider.EntitiesVersion()
+
+	if kept.controller != controller || kept.controllerVersion != controllerVersion || kept.entitiesVersion != entitiesVersion ||
+		controllerVersion == 0 || entitiesVersion == 0 {
+		kept.controller, kept.controllerVersion, kept.entitiesVersion = controller, controllerVersion, entitiesVersion
+		kept.pawn = p.findPlayerPawn()
+	}
+
+	return kept.pawn
+}
+
+// findPlayerPawn is PlayerPawnEntity() without Player.playerPawn, p.state.Entity must be set.
+func (p *Player) findPlayerPawn() *st.Entity {
 	pawn, ok := p.props.pawn.handle(p.state.Entity, "m_hPawn")
 	if !ok || pawn == constants.InvalidEntityHandleSource2 {
 		return nil
@@ -1145,6 +1172,9 @@ type demoInfoProvider interface {
 	// the zero value. The parser dispatches a ParserWarn once per server-class and property.
 	// Like the getters' entity reads, it's not safe for concurrent use with parsing or other getters.
 	PropertyMissing(entity *st.Entity, name string)
+	// EntitiesVersion counts the changes of the entities FindEntityByHandle() and FindEntityByID() find,
+	// it's 0 before the first.
+	EntitiesVersion() uint64
 }
 
 // newPlayer creates a *Player.

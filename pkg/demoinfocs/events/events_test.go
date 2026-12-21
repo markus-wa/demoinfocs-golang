@@ -69,6 +69,10 @@ type demoInfoProviderMock struct {
 	pawn *st.Entity
 }
 
+func (p demoInfoProviderMock) EntitiesVersion() uint64 {
+	return 0
+}
+
 func (p demoInfoProviderMock) FindEntityByHandle(st.Handle) *st.Entity {
 	return p.pawn
 }
