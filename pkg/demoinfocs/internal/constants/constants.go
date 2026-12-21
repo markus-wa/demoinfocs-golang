@@ -24,6 +24,9 @@ const NetworkProtocolAnimGraph2 = 14089
 // PlayerWeaponsProp is the player pawn's array of weapon handles.
 const PlayerWeaponsProp = "m_pWeaponServices.m_hMyWeapons"
 
+// ActiveWeaponProp is the player pawn's handle of its active weapon.
+const ActiveWeaponProp = "m_pWeaponServices.m_hActiveWeapon"
+
 // PlayerWeaponSlotProps are the property names of the elements of PlayerWeaponsProp, which has at most 64.
 var PlayerWeaponSlotProps = func() (names [64]string) {
 	for i := range names {

@@ -81,7 +81,7 @@ const (
 	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
 )
 
-// Registration hooks for the parser's own entity callbacks.
+// Hooks for the parser's own entity callbacks and reads.
 // Unlike the public registration methods they don't tag the callbacks' panics as user-code panics (see internal/panics).
 var (
 	// OnUpdate is Property.OnUpdate(handler) for prop *Property and handler PropertyUpdateHandler.
@@ -92,6 +92,10 @@ var (
 
 	// BindProperty is Entity.bindProperty(prop, variable, t) for entity *Entity.
 	BindProperty func(entity any, prop string, variable any, t PropertyValueType)
+
+	// ArrayElements returns the elements of the array property prop of entity *Entity, nil if it has none.
+	// It's the entity's state, not a copy, and unlike Entity.PropertyValue() it doesn't allocate.
+	ArrayElements func(entity any, prop string) []any
 
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())
