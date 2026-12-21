@@ -32,9 +32,11 @@ type Entity interface {
 	// Panics with nil pointer dereference error if the property was not found.
 	PropertyValueMust(name string) PropertyValue
 	// Position returns the entity's position in world coordinates.
+	// It returns the zero vector for entities without a position, such as controllers.
 	Position() r3.Vector
 	// OnPositionUpdate registers a handler for the entity's position update.
 	// The handler is called with the new position every time a position-relevant property is updated.
+	// For entities without a position, such as controllers, the handler is never called.
 	//
 	// See also Position()
 	OnPositionUpdate(h func(pos r3.Vector))
