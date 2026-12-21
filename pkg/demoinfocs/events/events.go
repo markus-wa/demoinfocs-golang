@@ -637,6 +637,11 @@ func (od OtherDeath) IsWallBang() bool {
 
 // ItemEquip signals an item was equipped.
 // This event is not available in all demos.
+//
+// Weapon is the player's equipment if they have it, see Player.Weapons().
+// Otherwise it's a new Equipment with a nil Entity() and a new UniqueID() for every event,
+// that isn't part of GameState().Weapons().
+// That's the case for most items in POV demos, and for armor and defuse kits in all demos.
 type ItemEquip struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -644,6 +649,8 @@ type ItemEquip struct {
 
 // ItemPickup signals an item was bought or picked up.
 // This event is not available in all demos.
+//
+// Weapon can be a new Equipment with a nil Entity(), see ItemEquip.
 type ItemPickup struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -659,6 +666,8 @@ type VoteCast struct {
 
 // ItemDrop signals an item was dropped.
 // This event is not available in all demos.
+//
+// Weapon can be a new Equipment with a nil Entity(), see ItemEquip.
 type ItemDrop struct {
 	Player *cs.Player
 	Weapon *cs.Equipment
@@ -745,6 +754,10 @@ type ParserWarn struct {
 
 // GenericGameEvent signals any game-event.
 // It contains the raw data as received from the net-message.
+//
+// Data and its values are shared with the parser, which reads some of them again at the end of the frame.
+// They must not be modified, as that changes the events that are dispatched afterwards.
+// Use maps.Clone() (and proto.Clone() for the values) to get a copy that can be modified.
 type GenericGameEvent struct {
 	Name string
 	Data map[string]*msg.CMsgSource1LegacyGameEventKeyT

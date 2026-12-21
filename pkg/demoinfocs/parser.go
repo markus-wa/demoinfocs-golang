@@ -273,6 +273,14 @@ OnNetMessage registers a handler for net-messages of type M and returns a functi
 
 Net-messages are delivered by pointer: M is a message type from package msg, e.g. *msg.CSVCMsg_ServerInfo.
 
+The messages are shared with the parser, which keeps some of them (e.g. *msg.CSVCMsg_CreateStringTable,
+*msg.CMsgSource1LegacyGameEventList and the baseline bytes of *msg.CDemoStringTables) for later parsing.
+Handlers must not modify them, changing one corrupts what's parsed afterwards - use proto.Clone() for a copy.
+
+The messages of a DEM_FullPacket (*msg.CDemoStringTables, *msg.CNETMsg_Tick and *msg.CSVCMsg_PacketEntities) are
+dispatched after its *msg.CDemoFullPacket. They repeat state that was already sent: the CNETMsg_Tick equals the previous
+one and the CSVCMsg_PacketEntities isn't a delta. Only its user commands are filtered out, in every UserCmdParsingMode.
+
 See also: On
 */
 func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
