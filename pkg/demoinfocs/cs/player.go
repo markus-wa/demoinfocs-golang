@@ -36,6 +36,8 @@ type Player struct {
 		pawn, playerPawn, connected, team propRef // of the controller
 		health, armor, lifeState          propRef // of the pawn
 	}
+	// knownPawn is the last entity pawnByHandle() found to be a CCSPlayerPawn, an entity's class doesn't change.
+	knownPawn *st.Entity
 }
 
 // positionSample is a pawn position recorded at the end of a frame.
@@ -122,9 +124,11 @@ func (p *Player) actingPawn() *st.Entity {
 // pawnByHandle returns the CCSPlayerPawn with the given handle, nil if there is none.
 func (p *Player) pawnByHandle(handle st.Handle) *st.Entity {
 	pawnEntity := p.demoInfoProvider.FindEntityByHandle(handle)
-	if pawnEntity == nil || pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
+	if pawnEntity == nil || pawnEntity != p.knownPawn && pawnEntity.ServerClass().Name() != "CCSPlayerPawn" {
 		return nil
 	}
+
+	p.knownPawn = pawnEntity
 
 	return pawnEntity
 }
