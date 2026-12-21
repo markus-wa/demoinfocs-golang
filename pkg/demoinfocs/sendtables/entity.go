@@ -56,6 +56,9 @@ type Entity struct {
 	handlers    handlerNode
 	hasHandlers bool // cached: len(updateHandlers) > 0
 	propCache   map[string]*Property
+	// posProps are the positionProps once all were found, nil before, see positionProperties().
+	// Cleared with propCache.
+	posProps *[len(positionProps)]*Property
 }
 
 // handlerRegistration records a single update-handler registration so that
@@ -324,6 +327,7 @@ func (e *Entity) invalidateNameCaches() {
 	clear(e.fpNoop)
 	clear(e.propCache)
 
+	e.posProps = nil
 	e.fpGen++
 
 	e.rebuildHandlers()
@@ -554,12 +558,18 @@ func coordFromCell(cell uint64, offset float32) float64 {
 
 // positionProperties returns the entity's positionProps, ok is false if it lacks any of them.
 func (e *Entity) positionProperties() (props [len(positionProps)]*Property, ok bool) {
+	if e.posProps != nil {
+		return *e.posProps, true
+	}
+
 	for i, name := range positionProps {
 		props[i] = e.Property(name)
 		if props[i] == nil {
 			return props, false
 		}
 	}
+
+	e.posProps = &props
 
 	return props, true
 }

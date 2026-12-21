@@ -2,8 +2,10 @@ package sendtables
 
 import (
 	"encoding/binary"
+	"strings"
 	"testing"
 
+	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -628,4 +630,54 @@ func TestHandlerValueAcrossTypeSwitch(t *testing.T) {
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeA})
 
 	assert.Equal(t, int32(5), e.handlerValue("m_pMode.m_aField"))
+}
+
+// The position properties are kept once found (see positionProperties()), until the active polymorphic type changes:
+// under a type without them the entity has no position, under one with them again it has.
+func TestPositionPropertiesAcrossTypeSwitch(t *testing.T) {
+	t.Parallel()
+
+	body := newSerializer("CBody", 0)
+	for _, name := range positionProps {
+		body.addField(simpleField(strings.TrimPrefix(name, "CBodyComponent."), ""))
+	}
+
+	other := newSerializer("COther", 0)
+	other.addField(simpleField("m_other", ""))
+
+	polyField := &field{
+		varName:    "CBodyComponent",
+		name:       "CBodyComponent",
+		varType:    "CBodyComponent*",
+		serializer: body,
+		polyTypes:  []*serializer{body, other},
+	}
+	polyField.setModel(fieldModelFixedTable)
+
+	ent := newSerializer("CEnt", 0)
+	ent.addField(polyField)
+
+	cls := &ServerClass{name: "CEnt", serializer: ent, polyCount: 1, fpNameCache: &fpNameTreeCache{}, fpFlatCache: make(map[uint64]string)}
+	e := newEntity(1, 1, cls)
+
+	e.applyPolyUpdate(&polyUpdate{id: 0, ser: body})
+
+	for i, v := range []any{uint64(32), uint64(32), uint64(32), float32(1), float32(2), float32(3)} {
+		e.state.set(e.fieldPathFor(positionProps[i]), v)
+	}
+
+	_, ok := e.positionProperties()
+	require.True(t, ok)
+	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, e.Position())
+
+	e.applyPolyUpdate(&polyUpdate{id: 0, ser: other})
+
+	_, ok = e.positionProperties()
+	assert.False(t, ok)
+	assert.Equal(t, r3.Vector{}, e.Position())
+
+	e.applyPolyUpdate(&polyUpdate{id: 0, ser: body})
+
+	_, ok = e.positionProperties()
+	assert.True(t, ok)
 }
