@@ -16,6 +16,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
@@ -506,8 +507,8 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 	}
 }
 
-// corruptPacketEntities replaces the entity data of the nth delta CSVCMsg_PacketEntities with garbage.
-// Net-message handlers are called in registration order, so this runs before the parser's own handler.
+// corruptPacketEntities feeds the parser garbage entity data after the nth delta CSVCMsg_PacketEntities.
+// User handlers run after the parser's own, so the message itself can't be corrupted before it's applied.
 func corruptPacketEntities(p *demoinfocs.Parser, nth int) {
 	var n int
 
@@ -519,7 +520,10 @@ func corruptPacketEntities(p *demoinfocs.Parser, nth int) {
 		n++
 
 		if n == nth {
-			m.EntityData = bytes.Repeat([]byte{0xff}, 64)
+			garbage := proto.Clone(m).(*msg.CSVCMsg_PacketEntities)
+			garbage.EntityData = bytes.Repeat([]byte{0xff}, 64)
+
+			demoinfocs.ApplyPacketEntities(p, garbage)
 		}
 	})
 }

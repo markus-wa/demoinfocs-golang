@@ -83,18 +83,6 @@ func (p *Parser) parseHeader() error {
 		if !isCSTVBroadcast {
 			p.bitReader.Skip(8 << 3) // skip 8 bytes
 		}
-
-		// Error returns were already discarded by the dispatcher before these
-		// wrappers existed; the wrappers only add the aborted() short-circuit.
-		registerInternal(p, func(m *msg.CSVCMsg_ServerInfo) {
-			if p.aborted() {
-				return
-			}
-
-			_ = p.stParser.OnServerInfo(m)
-		})
-		registerInternal(p, p.handlePacketEntities)
-
 	default:
 		return ErrInvalidFileType
 	}

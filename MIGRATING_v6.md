@@ -121,6 +121,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
+- Your `PacketEntities` / `ServerInfo` net-message handlers: ran before the parser applied the message if registered before parsing, after it if registered later (e.g. in `DataTablesParsed`) → always after, so `GameState().Entities()` includes the message's changes; changing the message in a handler no longer affects the parser.
 - `PlayerHurt.HealthDamageTaken`: `dmg_health` minus over-damage → the HP actually removed, health before the hit minus `Health` (can be `dmg_health + 1`; `dmg_health` if the hit pawn isn't networked); use `PlayerHurt.HealthDamage` to reproduce HLTV's ADR.
 - `PlayerHurt.Victim.Health()` (v5: `PlayerHurt.Player`) → the HP before the hit (the event is dispatched before the entity update); `PlayerHurt.Health` is the HP after.
 - `BombDropped.EntityID`: the player's entity ID → the C4's; the player's is `BombDropped.Player.EntityID()`.

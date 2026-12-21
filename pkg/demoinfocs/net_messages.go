@@ -47,6 +47,8 @@ func (p *Parser) handleServerInfo(srvInfo *msg.CSVCMsg_ServerInfo) {
 		return
 	}
 
+	_ = p.stParser.OnServerInfo(srvInfo)
+
 	// srvInfo.MapCrc might be interesting as well
 	p.tickInterval = srvInfo.GetTickInterval()
 
