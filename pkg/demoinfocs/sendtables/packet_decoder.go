@@ -11,7 +11,8 @@ type packetDecoder struct {
 	fullPackets int
 	entities    entityTable[decoderEntity]
 	baselines   map[int32]*decodedBaseline // by class ID, decoded when they're used first
-	budget      entityBudget               // only for the baselines (decoded bytes, cached live slots). Applying has its own, which is behind
+	budget      entityBudget               // for what the decoder keeps (decoded baselines, live slots). Applying has its own, which is behind
+	polySlots   int64                      // the live slots of the entities' polySerializers, charged to budget
 	released    chan *decodedPackets       // to reuse. Not a sync.Pool, the GC empties those so often that most were allocated anew
 }
 
@@ -146,10 +147,14 @@ func (p *parser) ResetDecoder() {
 	d.fullPackets = p.appliedFullPackets
 	// the messages that weren't applied are credited again
 	d.budget.maxLiveSlots, d.budget.maxBaselineBytes = p.entityBudget.maxLiveSlots, p.entityBudget.maxBaselineBytes
+	d.budget.liveSlots -= d.polySlots
+	d.polySlots = 0
 
 	reset := func(index int32, e *Entity) {
 		if e != nil {
-			d.entities.set(index, &decoderEntity{class: e.class, polySerializers: slices.Clone(e.polySerializers)})
+			polySerializers := slices.Clone(e.polySerializers)
+			d.polySlots += int64(polySerializersSlots(cap(polySerializers)))
+			d.entities.set(index, &decoderEntity{class: e.class, polySerializers: polySerializers})
 		}
 	}
 
@@ -160,6 +165,8 @@ func (p *parser) ResetDecoder() {
 	for index, e := range p.entities.other {
 		reset(index, e)
 	}
+
+	d.budget.liveSlots += d.polySlots
 }
 
 // ReleaseDecoded recycles the result of DecodePacketEntities(), it must not be used anymore.
@@ -228,7 +235,7 @@ func (p *parser) decodeEntities(d *decodedPackets, m *msg.CSVCMsg_PacketEntities
 				panic(baseline.failure)
 			}
 
-			known.growPolySerializers()
+			p.decoder.growPolySerializers(known)
 			d.decode(r, known.class.serializer, known.polySerializers)
 
 			inFields, firstUpdate = false, len(d.updates)
@@ -261,26 +268,52 @@ func (p *parser) decodeCreate(r *reader, d *decodedPackets, index int32) *decode
 
 // create sets the entity at index to a new one.
 func (d *packetDecoder) create(index int32, create decodedCreate) {
+	var polySerializers []*serializer
+	if create.baseline != nil {
+		polySerializers = create.baseline.polySerializers
+	}
+
 	e := d.entities.at(index)
-	if e == nil {
+	isNew := e == nil
+
+	if isNew {
 		e = new(decoderEntity)
+	}
+
+	d.reservePolySerializers(e, len(polySerializers), create.class.classId) // before anything changes, it may panic
+
+	if isNew {
 		d.entities.set(index, e)
 	}
 
 	e.class = create.class
-	e.polySerializers = e.polySerializers[:0]
-
-	if create.baseline != nil {
-		e.polySerializers = append(e.polySerializers, create.baseline.polySerializers...)
-	}
+	e.polySerializers = append(e.polySerializers[:0], polySerializers...)
 }
 
 // growPolySerializers adds the polymorphic fields of e's class that it doesn't have yet,
 // also those that a later schema added (see parser.ParsePacket()).
-func (e *decoderEntity) growPolySerializers() {
-	if n := e.class.polyCount - len(e.polySerializers); n > 0 {
-		e.polySerializers = append(e.polySerializers, make([]*serializer, n)...)
+func (d *packetDecoder) growPolySerializers(e *decoderEntity) {
+	if n := len(e.polySerializers); e.class.polyCount > n {
+		d.reservePolySerializers(e, e.class.polyCount, e.class.classId)
+		e.polySerializers = e.polySerializers[:e.class.polyCount]
+		clear(e.polySerializers[n:]) // the room may have those of a class before
 	}
+}
+
+// reservePolySerializers makes room for n polymorphic types in e.polySerializers and charges it to the live slots.
+// The decoder runs ahead of applying, whose budget would come too late for crafted schemas with many polymorphic fields.
+func (d *packetDecoder) reservePolySerializers(e *decoderEntity, n int, classID int32) {
+	if n <= cap(e.polySerializers) {
+		return
+	}
+
+	slots := int64(polySerializersSlots(n) - polySerializersSlots(cap(e.polySerializers)))
+	d.budget.spendDecoded(slots, "decoded entities", classID)
+	d.polySlots += slots
+
+	polySerializers := make([]*serializer, len(e.polySerializers), n)
+	copy(polySerializers, e.polySerializers)
+	e.polySerializers = polySerializers
 }
 
 // decodedBaseline returns the decoded instance baseline of the class, nil if it has none (some are missing in POV demos).
@@ -326,8 +359,8 @@ func (b *decodedBaseline) decodeAll(data []byte, classID int32, budget *entityBu
 	budget.spendBaseline(len(data), classID)
 	b.decode(r, b.serializer, b.polySerializers)
 
-	b.slots = b.fieldUpdates.slots()
-	budget.spendCachedBaseline(b.slots, classID)
+	b.slots = b.fieldUpdates.slots() + int64(polySerializersSlots(len(b.polySerializers)))
+	budget.spendDecoded(b.slots, "decoded instance baselines", classID)
 }
 
 // dropBaseline removes the decoded baseline of the class from the cache and releases its live slots.
