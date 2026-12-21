@@ -520,7 +520,7 @@ func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
 }
 
 // endFrame ends the frame with the messages added to b since the last one, see queueFrame().
-// The signon frames of a section of ParseSections() but the first are the first one's, they're handled uncounted.
+// The sections of ParseSections() after the first handle the demo's signon frames uncounted: they're the first one's.
 func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
 	s := p.section
 	b.endFrame(tick, counted && (s == nil || p.readerFrame >= s.signonFrames))

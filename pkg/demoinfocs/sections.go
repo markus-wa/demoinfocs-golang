@@ -29,7 +29,7 @@ A demo that can't be split (e.g. a short one, or one without full packets) is pa
 
 configure is called for each section, in the order of the demo, on the calling goroutine before parsing starts.
 It gets the section's Parser (with opts applied) to register handlers on, it must not parse.
-If it returns an error, ParseSections returns it without parsing.
+If it returns an error, ParseSections returns it (wrapped) without parsing.
 
 Each frame of the demo belongs to exactly one section, which dispatches the events and net-messages that ParseToEnd()
 dispatches for it, so these are dispatched once (e.g. events.Kill and events.FrameDone).
@@ -48,6 +48,8 @@ To get there, a section (but the first) starts like a demo that was recorded fro
   - First it handles the demo's signon frames and the net-messages that set what the frames before it depend on:
     their string tables and ConVars. So in each section, the events and net-messages of these are dispatched again,
     e.g. events.DataTablesParsed, events.PlayerInfo and events.ConVarsUpdated (but no events.FrameDone).
+    Their CurrentFrame() is that of the warm-up's first frame and their IngameTick() that of the frame they're from,
+    both before the section's own frames (the ones it dispatches events.FrameDone for), so a merge by the rule above drops them.
   - Then it parses the frames from the full packet before its first frame (its warm-up), which creates the entities
     and the state derived from earlier frames (e.g. grenades in the air, who is planting the bomb).
     The handlers registered with On() and OnNetMessage() aren't called for these frames, which belong to the section before.
@@ -56,6 +58,7 @@ To get there, a section (but the first) starts like a demo that was recorded fro
     or at a full packet that can't be decoded (it's skipped, see ParseToEnd()).
     If the warm-up fails (e.g. corrupt entity data in the full packet, which ParseToEnd() doesn't decode,
     also with WithIgnorePacketEntitiesPanic()), the section before parses the section's frames instead.
+    The section then has no frames: it only dispatched the events of its signon and catch-up, and of entities in its warm-up.
 
 Errors: if a section fails, the sections after it are stopped, and the error or panic of the earliest section
 that failed is returned (like ParseToEnd() returns the one of the earliest frame).
