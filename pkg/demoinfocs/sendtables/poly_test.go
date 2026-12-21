@@ -667,18 +667,15 @@ func TestPositionPropertiesAcrossTypeSwitch(t *testing.T) {
 		e.state.set(e.fieldPathFor(positionProps[i]), v)
 	}
 
-	_, ok := e.positionProperties()
-	require.True(t, ok)
+	require.NotNil(t, e.positionProperties())
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, e.Position())
 
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: other})
 
-	_, ok = e.positionProperties()
-	assert.False(t, ok)
+	assert.Nil(t, e.positionProperties())
 	assert.Equal(t, r3.Vector{}, e.Position())
 
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: body})
 
-	_, ok = e.positionProperties()
-	assert.True(t, ok)
+	assert.NotNil(t, e.positionProperties())
 }
