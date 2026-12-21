@@ -248,3 +248,24 @@ func TestOnUpdateFiresForHandledFieldsOnly(t *testing.T) {
 
 	assert.Equal(t, []string{"m_f001=1", "m_f065=65", "m_f100=100", "m_f129=129"}, fired)
 }
+
+// Each update handler of an array gets its own copy, so one that writes to it doesn't change what the next one gets.
+func TestProperty_OnUpdateArrayIsEachHandlersOwn(t *testing.T) {
+	t.Parallel()
+
+	e := newSyntheticEntity(nil, "CTest", 1, 1, []string{"m_arr"}, []any{[]any{uint64(1), uint64(2)}})
+
+	var got [][]any
+
+	for range 2 {
+		e.Property("m_arr").OnUpdate(func(v PropertyValue) {
+			arr := v.Array()
+			got = append(got, append([]any(nil), arr...))
+			arr[0] = "x"
+		})
+	}
+
+	syntheticSet(e, nil, []string{"m_arr"}, []any{[]any{uint64(3), uint64(4)}}, true, false)
+
+	assert.Equal(t, [][]any{{uint64(3), uint64(4)}, {uint64(3), uint64(4)}}, got)
+}
