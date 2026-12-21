@@ -356,10 +356,17 @@ func (r *netMsgReader) read(dst []byte) {
 		return
 	}
 
+	src = src[:len(dst)+1] // the last bits are in the byte after
 	i := 0
 
-	for ; i+8 <= len(dst); i += 8 {
-		binary.LittleEndian.PutUint64(dst[i:], binary.LittleEndian.Uint64(src[i:])>>shift|uint64(src[i+8])<<(64-shift))
+	if len(src) >= 16 {
+		w := binary.LittleEndian.Uint64(src)
+
+		for ; i+16 <= len(src); i += 8 {
+			next := binary.LittleEndian.Uint64(src[i+8 : i+16])
+			binary.LittleEndian.PutUint64(dst[i:i+8], w>>shift|next<<(64-shift))
+			w = next
+		}
 	}
 
 	for ; i < len(dst); i++ {
