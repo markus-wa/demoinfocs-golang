@@ -86,12 +86,6 @@ func (p *Parser) parseHeader() error {
 		return ErrInvalidFileType
 	}
 
-	// Initialize queue if the buffer size wasn't specified, the amount of ticks
-	// seems to be a good indicator of how many events we'll get
-	if p.msgQueue == nil {
-		p.initMsgQueue(msgQueueSize(h.PlaybackTicks))
-	}
-
 	p.header = &h
 
 	return nil
@@ -141,7 +135,6 @@ func msgQueueSize(ticks int) int {
 //
 // If a handler panics, parsing stops and ParseToEnd panics with a *PanicError on the calling goroutine,
 // which contains the original panic value and stack trace. This takes precedence over any error.
-// Close() can still be called afterwards, but not while ParseToEnd is running, see Parser.Close().
 //
 // ParseToEnd can't be resumed after it returned (or panicked):
 // further calls (to ParseToEnd() or ParseNextFrame()) return the same error, nil after success,
@@ -172,6 +165,8 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 			return err
 		}
 	}
+
+	p.startMsgQueue()
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
 	for {
@@ -238,6 +233,7 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 	// also if the demo is truncated or corrupt. Their errors take precedence, see abortState.
 	p.abort.setReaderError(readerErr)
 
+	// Handles every queued message, markDone() then stops the message-handling goroutine.
 	// After a handler panic the handlers are unregistered already (see abortState.setPanic()),
 	// so this just empties the queue.
 	p.msgDispatcher.SyncAllQueues()
@@ -269,8 +265,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
-// instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; handler panics are recovered by queueMsg()) is
+// recorded instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -293,8 +289,14 @@ func (p *Parser) readerFailure(r any) error {
 }
 
 // markDone marks the parser as done, further ParseToEnd() / ParseNextFrame() calls return err.
+// It drops what's only needed for parsing, callers may keep the Parser around (e.g. for GameState()).
 func (p *Parser) markDone(err error) {
 	p.closeMsgQueue()
+
+	p.demostream = nil
+	p.bitReader = nil
+	p.largeFrameBuf = nil
+	p.snappyScratch = nil
 
 	p.done = true
 	p.doneErr = err
@@ -305,6 +307,7 @@ func (p *Parser) closeMsgQueue() {
 
 	if p.msgQueue != nil {
 		close(p.msgQueue)
+		p.msgQueue = nil
 	}
 }
 
@@ -522,7 +525,7 @@ func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 // queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
 // (see handleFrameParsed()), but on the parsing goroutine.
 func (p *Parser) queueFrameParsed() {
-	p.msgQueue <- frameParsedToken
+	p.queueMsg(frameParsedToken)
 
 	p.readerFrame++
 }
@@ -550,7 +553,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		p.bitReader.Skip(8)
 
 		if cmd == msg.EDemoCommands_DEM_Stop {
-			p.msgQueue <- ingameTickNumber(int32(tick))
+			p.queueMsg(ingameTickNumber(int32(tick)))
 
 			p.queueFrameParsed()
 
@@ -567,7 +570,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		}
 
 		if msgType == msg.EDemoCommands_DEM_Stop {
-			p.msgQueue <- ingameTickNumber(int32(tick))
+			p.queueMsg(ingameTickNumber(int32(tick)))
 
 			p.queueFrameParsed()
 
@@ -577,7 +580,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		size = p.bitReader.ReadVarInt32()
 	}
 
-	p.msgQueue <- ingameTickNumber(int32(tick))
+	p.queueMsg(ingameTickNumber(int32(tick)))
 
 	// A frame that's too large isn't read: its size is corrupt (real frames are far below the limit),
 	// so the rest of the demo can't be read either, not even when it's a DEM_FullPacket (see below).
@@ -588,10 +591,10 @@ func (p *Parser) parseFrame() (bool, error) {
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
-		p.msgQueue <- queuedParserWarn{
+		p.queueMsg(queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
-		}
+		})
 
 		p.skipPayload(size)
 
@@ -611,11 +614,11 @@ func (p *Parser) parseFrame() (bool, error) {
 
 		de := newDecodeError(err, p.readerFrame)
 
-		p.msgQueue <- queuedParserWarn{
+		p.queueMsg(queuedParserWarn{
 			Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", de.Cause),
 			Type:    events.WarnTypeBrokenFullPacket,
 			Err:     de,
-		}
+		})
 
 		p.queueFrameParsed()
 
@@ -675,7 +678,7 @@ func (p *Parser) decodeFrame(
 		return p.decodeDemoPacket(m, m.GetPacket(), true)
 	}
 
-	p.msgQueue <- m
+	p.queueMsg(m)
 
 	return nil
 }

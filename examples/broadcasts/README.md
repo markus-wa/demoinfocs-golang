@@ -14,7 +14,6 @@ if err != nil {
 }
 
 p := demoinfocs.NewParser(r)
-defer p.Close()
 
 err = p.ParseToEnd(ctx)
 ```

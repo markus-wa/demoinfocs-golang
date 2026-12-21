@@ -20,7 +20,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	// Register handler on round start to collect viewmodel settings
 	p.On(func(e events.RoundStart) {
