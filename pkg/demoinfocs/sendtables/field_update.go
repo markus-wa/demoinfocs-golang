@@ -49,12 +49,11 @@ func grow[E any](s []E, n int) []E {
 //nolint:funlen
 func (u *fieldUpdates) readPaths(r *reader) {
 	var (
-		updates   = u.updates[:cap(u.updates)]
-		n         = len(u.updates)
-		buf, pos  = r.buf, r.pos
-		fp        fieldPath
-		last      = -1 // last component of fp, only up to date there when fp is added
-		newParent bool
+		updates  = u.updates[:cap(u.updates)]
+		n        = len(u.updates)
+		buf, pos = r.buf, r.pos
+		fp       fieldPath
+		last     = -1 // last component of fp, only up to date there when fp is added
 	)
 
 	for {
@@ -75,18 +74,10 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			size, op = uint(code.bits), code.op
 		}
 
-		// room for 3 Plus operations and the op, each with a new parent
-		if n+6 > len(updates) {
-			updates = grow(updates[:n], 6)
+		// room for 3 Plus operations, and the op with its new parent
+		if n+5 > len(updates) {
+			updates = grow(updates[:n], 5)
 			updates = updates[:cap(updates)]
-		}
-
-		if newParent && run.count != 0 {
-			fp.path[fp.last] = int32(last + int(run.last[0]))
-			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
-			u.paths = append(grow(u.paths, 1), fp)
-			newParent = false
-			n++
 		}
 
 		// all 3, as that's faster than branching on the count
@@ -119,14 +110,9 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			fp.apply(int(op), r)
 			last = int(fp.path[fp.last])
 			pos = r.pos
-			newParent = true
-		}
 
-		if newParent {
-			fp.path[fp.last] = int32(last)
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
 			u.paths = append(grow(u.paths, 1), fp)
-			newParent = false
 			n++
 		}
 
