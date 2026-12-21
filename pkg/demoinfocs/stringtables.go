@@ -309,17 +309,19 @@ func stringTableItemUsed(tableName, key string, value []byte) bool {
 }
 
 func (p *Parser) processStringTable(tab *msg.CSVCMsg_CreateStringTable) {
+	data := tab.StringData
+
 	if tab.GetDataCompressed() {
 		// The size is taken from the compressed data, UncompressedSize isn't needed.
-		b, err := decodeSnappy(nil, tab.StringData, maxFramePayload)
+		b, err := decodeSnappy(nil, data, maxFramePayload)
 		if err != nil {
 			panic(err)
 		}
 
-		tab.StringData = b
+		data = b
 	}
 
-	items := p.parseStringTable(tab.StringData, tab.GetNumEntries(), tab.GetName(), tab.GetUserDataFixedSize(), tab.GetUserDataSize(), tab.GetFlags(), tab.GetUsingVarintBitcounts())
+	items := p.parseStringTable(data, tab.GetNumEntries(), tab.GetName(), tab.GetUserDataFixedSize(), tab.GetUserDataSize(), tab.GetFlags(), tab.GetUsingVarintBitcounts())
 
 	for _, item := range items {
 		switch tab.GetName() {
