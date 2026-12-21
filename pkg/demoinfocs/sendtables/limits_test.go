@@ -221,6 +221,27 @@ func (w *bitWriter) arrayFieldUpdate(t *testing.T, n uint64) {
 	w.varUint(n)
 }
 
+// arrayElementsUpdate writes an update of m_arr like arrayFieldUpdate() that also sets its n elements to 0.
+func (w *bitWriter) arrayElementsUpdate(t *testing.T, n uint64) {
+	t.Helper()
+
+	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+
+	w.bits(plusOne, plusOneBits)                      // [0]
+	w.fieldPathOp(t, "PushOneLeftDeltaZeroRightZero") // [0 0]
+
+	for range n - 1 {
+		w.bits(plusOne, plusOneBits)
+	}
+
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+	w.varUint(n)
+
+	for range n {
+		w.varUint(0)
+	}
+}
+
 // budgetTestParser returns a parser with two classes (IDs 0 and 1) with one field each, the variable array m_arr.
 func budgetTestParser(t *testing.T) *parser {
 	t.Helper()
@@ -262,6 +283,21 @@ type entityOp struct {
 	arrSize uint64
 	classID uint64 // of a create, see budgetTestParser()
 	noArr   bool   // create without fields (m_arr keeps its baseline value)
+	elems   bool   // also set the arrSize elements of m_arr to 0
+}
+
+// entityFields writes the fields of the update or create op.
+func (w *bitWriter) entityFields(t *testing.T, op entityOp) {
+	t.Helper()
+
+	switch {
+	case op.noArr:
+		w.fieldPathOp(t, "FieldPathEncodeFinish")
+	case op.elems:
+		w.arrayElementsUpdate(t, op.arrSize)
+	default:
+		w.arrayFieldUpdate(t, op.arrSize)
+	}
 }
 
 // entitiesMsg returns a delta PacketEntities message with the ops (in ascending index order),
@@ -283,18 +319,13 @@ func entitiesMsg(t *testing.T, size int, ops ...entityOp) *msg.CSVCMsg_PacketEnt
 			w.bits(1, 2)
 		case op.update:
 			w.bits(0, 2)
-			w.arrayFieldUpdate(t, op.arrSize)
+			w.entityFields(t, op)
 		default:
 			w.bits(2, 2) // create
 			w.bits(op.classID, 1)
 			w.bits(op.serial, 17)
 			w.varUint(0)
-
-			if op.noArr {
-				w.fieldPathOp(t, "FieldPathEncodeFinish")
-			} else {
-				w.arrayFieldUpdate(t, op.arrSize)
-			}
+			w.entityFields(t, op)
 		}
 	}
 

@@ -117,6 +117,7 @@ func (p *parser) DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities
 		size:        len(m.GetEntityData()),
 	})
 	packet := &d.packets[len(d.packets)-1]
+	d.countFrom = packet.firstUpdate
 
 	if packet.full = !m.GetLegacyIsDelta(); packet.full {
 		if p.decoder.fullPackets > 0 {
