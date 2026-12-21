@@ -661,6 +661,7 @@ func TestPositionPropertiesAcrossTypeSwitch(t *testing.T) {
 	e := newEntity(1, 1, cls)
 
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: body})
+	assert.Equal(t, r3.Vector{}, e.Position(), "without values")
 
 	for i, v := range []any{uint64(32), uint64(32), uint64(32), float32(1), float32(2), float32(3)} {
 		e.state.set(e.fieldPathFor(positionProps[i]), v)

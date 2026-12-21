@@ -29,7 +29,17 @@ func init() {
 		return entity.(*Entity).arrayLen(prop)
 	}
 	stbridge.Uint64 = func(prop any) (uint64, bool) {
-		return prop.(*Property).cell().uint64Value()
+		p := prop.(*Property)
+		if bits, ok := p.cell().numberBits(kindUint64); ok {
+			return bits, true
+		}
+
+		v := p.Value()
+		if v.Any == nil {
+			return 0, false
+		}
+
+		return v.Uint64(), true
 	}
 	stbridge.HasProperty = func(class any, prop string) bool {
 		return class.(*ServerClass).hasProperty(prop)

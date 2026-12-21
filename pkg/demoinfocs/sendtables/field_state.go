@@ -82,39 +82,14 @@ func (c cell) value() any {
 	return nil
 }
 
-// uint64Value is c.value().(uint64) without boxing the value, false if there is none (also if c is nil).
-// Like PropertyValue.Uint64() it panics if the value is of another type.
-func (c *cell) uint64Value() (uint64, bool) {
-	if c != nil && c.ref == numberTypes[kindUint64] {
-		return c.bits, true
+// numberBits returns the bits of the value without boxing it, false unless it's a number of the given kind
+// (also if c is nil).
+func (c *cell) numberBits(kind valueKind) (uint64, bool) {
+	if c == nil || c.ref != numberTypes[kind] {
+		return 0, false
 	}
 
-	return valueAs[uint64](c)
-}
-
-// float32Value is c.value().(float32) without boxing the value, see uint64Value().
-func (c *cell) float32Value() (float32, bool) {
-	if c != nil && c.ref == numberTypes[kindFloat32] {
-		return math.Float32frombits(uint32(c.bits)), true
-	}
-
-	return valueAs[float32](c)
-}
-
-// valueAs is c.value().(T), false if c is nil or has no value.
-func valueAs[T any](c *cell) (T, bool) {
-	var v any
-	if c != nil {
-		v = c.value()
-	}
-
-	if v == nil {
-		var zero T
-
-		return zero, false
-	}
-
-	return v.(T), true
+	return c.bits, true
 }
 
 // values returns the values of the fields in s, see cell.value().

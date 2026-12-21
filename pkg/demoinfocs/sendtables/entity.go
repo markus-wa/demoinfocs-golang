@@ -3,6 +3,7 @@ package sendtables
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -592,16 +593,46 @@ func (e *Entity) Position() r3.Vector {
 		return r3.Vector{}
 	}
 
-	cellX, okCellX := props[0].cell().uint64Value()
-	cellY, okCellY := props[1].cell().uint64Value()
-	cellZ, okCellZ := props[2].cell().uint64Value()
-	offsetX, okOffsetX := props[3].cell().float32Value()
-	offsetY, okOffsetY := props[4].cell().float32Value()
-	offsetZ, okOffsetZ := props[5].cell().float32Value()
+	var bits [len(positionProps)]uint64
 
-	if !okCellX || !okCellY || !okCellZ || !okOffsetX || !okOffsetY || !okOffsetZ {
+	for i, prop := range props {
+		kind := kindUint64 // the cells
+		if i >= 3 {
+			kind = kindFloat32 // the offsets
+		}
+
+		if bits[i], ok = prop.cell().numberBits(kind); !ok {
+			return positionFromValues(props)
+		}
+	}
+
+	return r3.Vector{
+		X: coordFromCell(bits[0], math.Float32frombits(uint32(bits[3]))),
+		Y: coordFromCell(bits[1], math.Float32frombits(uint32(bits[4]))),
+		Z: coordFromCell(bits[2], math.Float32frombits(uint32(bits[5]))),
+	}
+}
+
+// positionFromValues is Position() from the values of the position properties props, for the values that aren't
+// numbers of the usual types: none at all on CS2 POV demos.
+func positionFromValues(props [len(positionProps)]*Property) r3.Vector {
+	cellXVal := props[0].Value()
+	cellYVal := props[1].Value()
+	cellZVal := props[2].Value()
+	offsetXVal := props[3].Value()
+	offsetYVal := props[4].Value()
+	offsetZVal := props[5].Value()
+
+	if cellXVal.Any == nil || cellYVal.Any == nil || cellZVal.Any == nil || offsetXVal.Any == nil || offsetYVal.Any == nil || offsetZVal.Any == nil {
 		return r3.Vector{} // CS2 POV demos
 	}
+
+	cellX := cellXVal.Uint64()
+	cellY := cellYVal.Uint64()
+	cellZ := cellZVal.Uint64()
+	offsetX := offsetXVal.Float()
+	offsetY := offsetYVal.Float()
+	offsetZ := offsetZVal.Float()
 
 	return r3.Vector{
 		X: coordFromCell(cellX, offsetX),
