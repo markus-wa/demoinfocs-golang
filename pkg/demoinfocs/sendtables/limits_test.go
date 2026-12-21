@@ -242,6 +242,9 @@ func (w *bitWriter) arrayElementsUpdate(t *testing.T, n uint64) {
 	}
 }
 
+// testClassIDBits is the size of class IDs in the test parsers' messages, see entitiesMsg().
+const testClassIDBits = 7
+
 // budgetTestParser returns a parser with two classes (IDs 0 and 1) with one field each, the variable array m_arr.
 func budgetTestParser(t *testing.T) *parser {
 	t.Helper()
@@ -259,7 +262,7 @@ func budgetTestParser(t *testing.T) *parser {
 	ser.addField(arr)
 
 	p := newParser()
-	p.classIdSize = 1
+	p.classIdSize = testClassIDBits
 
 	for id, name := range []string{"CArr", "CArr2"} {
 		p.classesById[int32(id)] = &ServerClass{
@@ -322,7 +325,7 @@ func entitiesMsg(t *testing.T, size int, ops ...entityOp) *msg.CSVCMsg_PacketEnt
 			w.entityFields(t, op)
 		default:
 			w.bits(2, 2) // create
-			w.bits(op.classID, 1)
+			w.bits(op.classID, testClassIDBits)
 			w.bits(op.serial, 17)
 			w.varUint(0)
 			w.entityFields(t, op)
@@ -420,7 +423,7 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 6, entityOp{index: 5, serial: uint64(i % 2)}))
+			err = p.OnPacketEntities(entitiesMsg(t, 7, entityOp{index: 5, serial: uint64(i % 2)}))
 		}
 
 		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget")
@@ -434,7 +437,7 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 8, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
+			err = p.OnPacketEntities(entitiesMsg(t, 9, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
 		}
 
 		assertBudgetExceeded(t, err, "entity state exceeds the budget of allocated slots per byte of entity data")

@@ -217,7 +217,7 @@ func (p *parser) SetInstanceBaseline(scID int, data []byte) {
 	classID := int32(scID)
 
 	if !bytes.Equal(p.classBaselines[classID], data) {
-		delete(p.decoder.baselines, classID)
+		p.decoder.dropBaseline(classID)
 	}
 
 	p.classBaselines[classID] = data

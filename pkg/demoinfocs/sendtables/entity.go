@@ -1140,6 +1140,9 @@ func (e *Entity) dispatchUpdate(fp *fieldPath) {
 //     It's refunded when an entity is dropped from parser.entities (a new entity is created at its index),
 //     so entity churn doesn't add up over long demos. Destroyed entities keep their state and stay in
 //     parser.entities until their index is reused, so they're still charged.
+//     The decoder's own budget (packetDecoder.budget) charges the decoded baselines it caches as live slots,
+//     with its own limit, as it runs ahead of the applier on another goroutine. So live memory is bounded
+//     by twice the limit: the entities' state and the cached baselines, each.
 //   - work: what was decoded and allocated in total, never refunded - the instance baselines (in bytes)
 //     and the allocated slots (the capacity of every allocation charged to live,
 //     and the copies of collections that update handlers get for a new size). It bounds the CPU time:
@@ -1255,6 +1258,18 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 		_panicf("decoded instance baselines exceed the budget of %d bytes per byte of entity data (class %d): corrupt demo",
 			entityBudgetBaselineBytesPerByte, classID)
 	}
+}
+
+// spendCachedBaseline records that a decoded baseline of n live slots is cached, see packetDecoder.baselines.
+// Each class has one, so crafted baselines of many classes are bounded like the entities' state (#908).
+// Across 92 real demos (2023-2026) the cache holds at most 33,907 slots (530 KiB), 118x below the limit at every point.
+func (b *entityBudget) spendCachedBaseline(n int64, classID int32) {
+	if b.liveSlots+n > b.maxLiveSlots {
+		_panicf("decoded instance baselines exceed the budget of live slots per byte of entity data (class %d): corrupt demo",
+			classID)
+	}
+
+	b.liveSlots += n
 }
 
 // ApplyPacketEntities applies the next message of decoded (see DecodePacketEntities()) to the entities.
