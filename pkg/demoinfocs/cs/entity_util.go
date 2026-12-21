@@ -275,15 +275,15 @@ func playerByHandleProp(entity *st.Entity, prop string, find func(handle st.Hand
 		return nil
 	}
 
-	val, ok := entity.PropertyValue(prop)
-	if !ok {
+	p := entity.Property(prop)
+	if p == nil {
 		return nil
 	}
 
-	handle, ok := val.Any.(uint64)
+	handle, ok := readHandle.unboxed(p)
 	if !ok || handle == constants.InvalidEntityHandleSource2 {
 		return nil
 	}
 
-	return find(st.Handle(handle))
+	return find(handle)
 }

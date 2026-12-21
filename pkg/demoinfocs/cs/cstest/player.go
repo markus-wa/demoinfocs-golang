@@ -104,6 +104,11 @@ type demoInfo struct {
 	teamState        *cs.TeamState
 }
 
+// EntitiesVersion is 0: the entities can be changed without counting.
+func (d *demoInfo) EntitiesVersion() uint64 {
+	return 0
+}
+
 func (d *demoInfo) FindEntityByHandle(handle st.Handle) *st.Entity {
 	return d.FindEntityByID(int(handle))
 }

@@ -484,3 +484,31 @@ func TestGameState_Entity(t *testing.T) {
 	assert.Nil(t, gs.entity(maxDenseEntityID))
 	assert.Equal(t, map[int]*st.Entity{1: a, -1: c}, gs.Entities())
 }
+
+// PlayerPawnEntity() keeps its result, but follows the controller's handles and the entities.
+func TestPlayerPawnEntity_FollowsControllerAndEntities(t *testing.T) {
+	p := newParser()
+	pawnA, pawnB := stfake.NewPawn(5), stfake.NewPawn(6)
+	p.gameState.setEntity(5, pawnA)
+
+	pl := newPlayerWithController(p, 1, stfake.P("m_hPawn", uint64(5)), stfake.P("m_hPlayerPawn", uint64(5)))
+	controller := csPlayer(pl).Entity
+
+	assert.Same(t, pawnA, pl.PlayerPawnEntity())
+	assert.Same(t, pawnA, pl.PlayerPawnEntity())
+
+	stfake.Set(controller, stfake.P("m_hPlayerPawn", uint64(6)))
+	assert.Nil(t, pl.PlayerPawnEntity(), "pawn B doesn't exist yet")
+
+	p.gameState.setEntity(6, pawnB)
+	assert.Same(t, pawnB, pl.PlayerPawnEntity())
+
+	p.gameState.deleteEntity(6)
+	assert.Nil(t, pl.PlayerPawnEntity())
+
+	p.gameState.setEntity(6, pawnB)
+	assert.Same(t, pawnB, pl.PlayerPawnEntity())
+
+	p.gameState.setEntity(6, stfake.NewEntity(6))
+	assert.Nil(t, pl.PlayerPawnEntity(), "not a CCSPlayerPawn")
+}
