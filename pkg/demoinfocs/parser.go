@@ -266,7 +266,14 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 		panic(fmt.Sprintf("Parser.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
 	}
 
-	id := p.eventDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
+	id := p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
+		// ctx can be done before watchContext() has unregistered the handlers, see #868
+		if p.aborted() {
+			return
+		}
+
+		h(e)
+	})
 
 	return func() { p.eventDispatcher.UnregisterHandler(id) }
 }
@@ -291,7 +298,14 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 		p.userCmdsHandled.Store(true)
 	}
 
-	id := p.msgDispatcher.RegisterHandler(h) //nolint:forbidigo // public API, registers user handlers
+	id := p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
+		// ctx can be done before watchContext() has unregistered the handlers, see #868
+		if p.aborted() {
+			return
+		}
+
+		h(m)
+	})
 
 	return func() { p.msgDispatcher.UnregisterHandler(id) }
 }

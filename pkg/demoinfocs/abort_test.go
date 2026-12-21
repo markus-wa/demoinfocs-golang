@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -308,4 +311,103 @@ func TestPrecedence_DecodeErrorOverLaterCancel(t *testing.T) {
 	}
 
 	assert.Less(t, p.CurrentFrame(), 3, "the drain must have been cut short")
+}
+
+// Once ctx is cancelled no user handler may run any more, not even before the AfterFunc goroutine of
+// watchContext() has unregistered them, see #868.
+//
+// A cancels ctx (or waits until another goroutine did) on the cancelAt-th net-message / event, after
+// that neither B (registered later, so it's called for the same message / event) nor any later call
+// of A or B is allowed.
+func TestCancel_NoUserHandlerRunsAfterCancelObserved(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping test due to -short flag")
+	}
+
+	if _, err := os.Stat(s2DemPathInternal); err != nil {
+		t.Skip("demo not available")
+	}
+
+	registrations := map[string]struct {
+		cancelAt int64
+		register func(p *Parser, a, b func()) // a and b are called by the handlers of A and B
+	}{
+		"net-message": {500, func(p *Parser, a, b func()) {
+			p.OnNetMessage(func(proto.Message) { a() })
+			p.OnNetMessage(func(proto.Message) { b() })
+		}},
+		"event": {10, func(p *Parser, a, b func()) {
+			p.On(func(any) { a() })
+			p.On(func(any) { b() })
+		}},
+	}
+
+	cancellers := map[string]func(cancel context.CancelFunc, observed chan struct{}) (cancelNow func()){
+		"handler": func(cancel context.CancelFunc, observed chan struct{}) func() {
+			return func() {
+				cancel()
+				close(observed)
+			}
+		},
+		"other goroutine": func(cancel context.CancelFunc, observed chan struct{}) func() {
+			trigger := make(chan struct{})
+
+			go func() {
+				<-trigger
+				cancel()
+				close(observed)
+			}()
+
+			return func() {
+				close(trigger)
+				<-observed
+			}
+		},
+	}
+
+	for kind, reg := range registrations {
+		for who, newCancel := range cancellers {
+			for _, queueSize := range []int{0, 1000} {
+				t.Run(fmt.Sprintf("%s/from %s/queue %d", kind, who, queueSize), func(t *testing.T) {
+					f, err := os.Open(s2DemPathInternal)
+					require.NoError(t, err)
+
+					p := NewParser(f, WithMsgQueueBufferSize(queueSize)) // closes f
+					t.Cleanup(func() { assert.NoError(t, p.Close()) })
+
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+
+					observed := make(chan struct{})
+					cancelNow := newCancel(cancel, observed)
+
+					var calls, afterCancel atomic.Int64
+
+					check := func() {
+						select {
+						case <-observed:
+							afterCancel.Add(1)
+						default:
+						}
+					}
+
+					reg.register(p,
+						func() {
+							check()
+
+							if calls.Add(1) == reg.cancelAt {
+								cancelNow()
+							}
+						},
+						check,
+					)
+
+					err = p.ParseToEnd(ctx)
+					require.ErrorIs(t, err, context.Canceled)
+					require.GreaterOrEqual(t, calls.Load(), reg.cancelAt, "cancel was never reached")
+					assert.Zero(t, afterCancel.Load(), "handler calls after the cancel")
+				})
+			}
+		}
+	}
 }
