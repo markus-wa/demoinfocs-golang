@@ -479,6 +479,9 @@ const (
 	propVecZ  = "CBodyComponent.m_vecZ"
 )
 
+// positionProps are the properties Position() is computed from.
+var positionProps = [...]string{propCellX, propCellY, propCellZ, propVecX, propVecY, propVecZ}
+
 // Returns a coordinate from a cell + offset
 func coordFromCell(cell uint64, offset float32) float64 {
 	const (
@@ -491,14 +494,32 @@ func coordFromCell(cell uint64, offset float32) float64 {
 	return cellCoord + float64(offset)
 }
 
+// positionProperties returns the entity's positionProps, ok is false if it lacks any of them.
+func (e *Entity) positionProperties() (props [len(positionProps)]*Property, ok bool) {
+	for i, name := range positionProps {
+		props[i] = e.Property(name)
+		if props[i] == nil {
+			return props, false
+		}
+	}
+
+	return props, true
+}
+
 // Position returns the entity's position in world coordinates.
+// It returns the zero vector for entities without a position, such as controllers.
 func (e *Entity) Position() r3.Vector {
-	cellXVal := e.Property(propCellX).Value()
-	cellYVal := e.Property(propCellY).Value()
-	cellZVal := e.Property(propCellZ).Value()
-	offsetXVal := e.Property(propVecX).Value()
-	offsetYVal := e.Property(propVecY).Value()
-	offsetZVal := e.Property(propVecZ).Value()
+	props, ok := e.positionProperties()
+	if !ok {
+		return r3.Vector{}
+	}
+
+	cellXVal := props[0].Value()
+	cellYVal := props[1].Value()
+	cellZVal := props[2].Value()
+	offsetXVal := props[3].Value()
+	offsetYVal := props[4].Value()
+	offsetZVal := props[5].Value()
 
 	if cellXVal.Any == nil || cellYVal.Any == nil || cellZVal.Any == nil || offsetXVal.Any == nil || offsetYVal.Any == nil || offsetZVal.Any == nil {
 		return r3.Vector{} // CS2 POV demos
@@ -523,8 +544,15 @@ func (e *Entity) Position() r3.Vector {
 //
 // The returned function unregisters the handler, see Property.OnUpdate().
 //
+// For entities without a position, such as controllers, the handler is never called.
+//
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
+	props, ok := e.positionProperties()
+	if !ok {
+		return func() {}
+	}
+
 	// Only the user's handler is guarded, firing it is library code.
 	guarded := func(pos r3.Vector) {
 		defer panics.GuardUser()
@@ -543,12 +571,9 @@ func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
 
 	logStart := len(e.handlerLog)
 
-	e.Property(propCellX).onUpdate(&firePosUpdate)
-	e.Property(propCellY).onUpdate(&firePosUpdate)
-	e.Property(propCellZ).onUpdate(&firePosUpdate)
-	e.Property(propVecX).onUpdate(&firePosUpdate)
-	e.Property(propVecY).onUpdate(&firePosUpdate)
-	e.Property(propVecZ).onUpdate(&firePosUpdate)
+	for _, prop := range props {
+		prop.onUpdate(&firePosUpdate)
+	}
 
 	return func() { e.removeUpdateHandler(&firePosUpdate, logStart) }
 }

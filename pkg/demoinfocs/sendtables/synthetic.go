@@ -42,9 +42,6 @@ func parserOrNil(p any) *parser {
 	return p.(*parser)
 }
 
-// syntheticPositionProps are declared by every synthetic entity, Position() needs them.
-var syntheticPositionProps = []string{propCellX, propCellY, propCellZ, propVecX, propVecY, propVecZ}
-
 func newSyntheticClass(id int32, name string) *ServerClass {
 	return &ServerClass{
 		classId:     id,
@@ -92,7 +89,8 @@ func newSyntheticEntity(p *parser, className string, id, serial int, names []str
 		c.addSyntheticField(name)
 	}
 
-	for _, name := range syntheticPositionProps {
+	// Every synthetic entity declares the positionProps, Position() needs them.
+	for _, name := range positionProps {
 		if c.serializer.fieldIndexes[name] == nil {
 			c.addSyntheticField(name)
 		}

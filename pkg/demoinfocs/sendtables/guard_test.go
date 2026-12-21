@@ -85,7 +85,7 @@ func TestGuards_Bind(t *testing.T) {
 }
 
 func setPosition(e *Entity) {
-	syntheticSet(e, nil, syntheticPositionProps, []any{uint64(1), uint64(1), uint64(1), float32(1), float32(1), float32(1)}, true, false)
+	syntheticSet(e, nil, positionProps[:], []any{uint64(1), uint64(1), uint64(1), float32(1), float32(1), float32(1)}, true, false)
 }
 
 func TestGuards_OnPositionUpdate(t *testing.T) {
