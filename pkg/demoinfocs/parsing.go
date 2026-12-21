@@ -308,6 +308,7 @@ func (p *Parser) readerFailure(r any) error {
 func (p *Parser) markDone(err error) {
 	p.queue.close()
 
+	p.queue, p.batch, p.pendingMessagesCache = nil, nil, nil
 	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
