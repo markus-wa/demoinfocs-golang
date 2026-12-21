@@ -367,7 +367,9 @@ func fullPacketBefore(t *testing.T, demo []byte, offset int64) int64 {
 	i := slices.Index(offsets, offset)
 	require.Positive(t, i)
 
-	for i--; !fullPackets[i]; i-- {
+	i--
+	for !fullPackets[i] {
+		i--
 	}
 
 	return offsets[i]
