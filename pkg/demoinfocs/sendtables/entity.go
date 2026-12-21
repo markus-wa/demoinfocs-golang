@@ -40,6 +40,8 @@ type Entity struct {
 	polySerializers []*serializer
 	// budgetSlots are the live slots charged for the entity, see entityBudget.
 	budgetSlots int64
+	// version counts the changes of the entity's values and of the properties its names resolve to, see changed().
+	version uint64
 
 	onCreateFinished []*func()
 	onUpdateFinished []*func()
@@ -57,6 +59,8 @@ type Entity struct {
 	handlers    handlerNode
 	hasHandlers bool // cached: len(updateHandlers) > 0
 	propCache   map[string]*Property
+	// recentProps holds properties found by Property(), see propertySet(). Nil before the first, cleared with propCache.
+	recentProps *[recentPropSets][2]*Property
 	// posProps are the positionProps once all were found, nil before, see positionProperties().
 	// Cleared with propCache.
 	posProps *[len(positionProps)]*Property
@@ -338,8 +342,10 @@ func (e *Entity) invalidateNameCaches() {
 	clear(e.fpNoop)
 	clear(e.propCache)
 
+	e.recentProps = nil
 	e.posProps = nil
 	e.fpGen++
+	e.changed()
 
 	e.rebuildHandlers()
 }
@@ -426,6 +432,47 @@ func (p *Property) bind(variable any, t stbridge.PropertyValueType) {
 //
 // Returns nil if the property wasn't found.
 func (e *Entity) Property(name string) *Property {
+	set := propertySet(name)
+	if recent := e.recentProps; recent != nil {
+		// callers mostly pass string constants: comparing a name to the same string is a pointer comparison
+		for _, prop := range recent[set] {
+			if prop != nil && prop.name == name {
+				return prop
+			}
+		}
+	}
+
+	prop := e.lookUpProperty(name)
+	if prop != nil {
+		if e.recentProps == nil {
+			e.recentProps = new([recentPropSets][2]*Property)
+		}
+
+		recent := &e.recentProps[set]
+		recent[1], recent[0] = recent[0], prop
+	}
+
+	return prop
+}
+
+// recentPropSets is the number of sets of Entity.recentProps, a power of two.
+const recentPropSets = 32
+
+// propertySet returns the set of Entity.recentProps that keeps the property name. It hashes the length and some bytes
+// of name, which is cheaper than hashing all of it as the lookup in Entity.propCache does.
+func propertySet(name string) int {
+	n := uint(len(name))
+	if n == 0 {
+		return 0
+	}
+
+	h := n*0x9E3779B1 ^ uint(name[n-1])*0x85EBCA77 ^ uint(name[n>>1])*0xC2B2AE3D ^ uint(name[n*3>>2])*0x27D4EB2F
+
+	return int((h ^ h>>15) & (recentPropSets - 1))
+}
+
+// lookUpProperty is Property() without Entity.recentProps.
+func (e *Entity) lookUpProperty(name string) *Property {
 	if prop := e.propCache[name]; prop != nil {
 		return prop
 	}
@@ -798,6 +845,7 @@ func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, create *decodedC
 	}
 
 	e.state = newEntityState(e.class)
+	e.changed()
 
 	if e.class.polyCount > 0 {
 		// the active types are sent anew too, see applyPolyUpdate()
@@ -1073,11 +1121,20 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 				budget.spendState(e, copied, copied, &path)
 			}
 
+			e.changed() // for the reads of the handlers
 			h.fire(c)
 
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
+
+	e.changed()
+}
+
+// changed counts a change of the entity's values, or of the properties its names resolve to: what was read from
+// it before may differ now. Handlers that read it (update handlers) must only be called after it.
+func (e *Entity) changed() {
+	e.version++
 }
 
 // applyOther sets c, which is next to the field at fp, to the value of up, of any kind.
