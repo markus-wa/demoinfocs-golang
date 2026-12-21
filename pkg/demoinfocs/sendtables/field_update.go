@@ -37,6 +37,13 @@ func (u *fieldUpdates) reset() {
 	u.countFrom = 0
 }
 
+// slots returns the size of the buffers of u in state slots (16 bytes, one fieldUpdate), see entityBudget.
+func (u *fieldUpdates) slots() int64 {
+	const pathBytes, vectorBytes, otherBytes = 28, 12, 16 // [7]int32, [3]float32 and an interface
+
+	return int64(cap(u.updates)) + int64(cap(u.paths)*pathBytes+cap(u.vectors)*vectorBytes+cap(u.others)*otherBytes+15)/16
+}
+
 // grow returns s with room for n more elements. It at least doubles the capacity if there isn't enough,
 // as append() grows large slices by so little that they'd be copied many times.
 func grow[E any](s []E, n int) []E {

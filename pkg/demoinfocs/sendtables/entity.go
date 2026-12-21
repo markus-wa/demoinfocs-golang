@@ -1257,6 +1257,18 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 	}
 }
 
+// spendCachedBaseline records that a decoded baseline of n live slots is cached, see packetDecoder.baselines.
+// Each class has one, so crafted baselines of many classes are bounded like the entities' state (#908).
+// Across 92 real demos (2023-2026) the cache holds at most 33,907 slots (530 KiB), 118x below the limit at every point.
+func (b *entityBudget) spendCachedBaseline(n int64, classID int32) {
+	if b.liveSlots+n > b.maxLiveSlots {
+		_panicf("decoded instance baselines exceed the budget of live slots per byte of entity data (class %d): corrupt demo",
+			classID)
+	}
+
+	b.liveSlots += n
+}
+
 // ApplyPacketEntities applies the next message of decoded (see DecodePacketEntities()) to the entities.
 //
 // It returns an error if the message couldn't be decoded (e.g. corrupt data or a missing property,

@@ -11,7 +11,7 @@ type packetDecoder struct {
 	fullPackets int
 	entities    entityTable[decoderEntity]
 	baselines   map[int32]*decodedBaseline // by class ID, decoded when they're used first
-	budget      entityBudget               // only for the baselines. Applying has its own, which is behind
+	budget      entityBudget               // only for the baselines (decoded bytes, cached live slots). Applying has its own, which is behind
 	released    chan *decodedPackets       // to reuse. Not a sync.Pool, the GC empties those so often that most were allocated anew
 }
 
@@ -36,7 +36,8 @@ type decodedBaseline struct {
 	serializer      *serializer // of the class when it was decoded
 	size            int
 	polySerializers []*serializer
-	failure         any // the panic value if it couldn't be decoded completely
+	failure         any   // the panic value if it couldn't be decoded completely
+	slots           int64 // charged to the live slots of packetDecoder.budget while it's cached
 }
 
 // decodedPackets are consecutive decoded PacketEntities messages.
@@ -143,7 +144,8 @@ func (p *parser) ResetDecoder() {
 	d := &p.decoder
 	d.entities = entityTable[decoderEntity]{}
 	d.fullPackets = p.appliedFullPackets
-	d.budget.maxBaselineBytes = p.entityBudget.maxBaselineBytes // the messages that weren't applied are credited again
+	// the messages that weren't applied are credited again
+	d.budget.maxLiveSlots, d.budget.maxBaselineBytes = p.entityBudget.maxLiveSlots, p.entityBudget.maxBaselineBytes
 
 	reset := func(index int32, e *Entity) {
 		if e != nil {
@@ -293,6 +295,8 @@ func (p *parser) decodedBaseline(class *ServerClass) *decodedBaseline {
 		return b
 	}
 
+	p.decoder.dropBaseline(class.classId)
+
 	b = &decodedBaseline{
 		serializer:      class.serializer,
 		size:            len(data),
@@ -321,6 +325,17 @@ func (b *decodedBaseline) decodeAll(data []byte, classID int32, budget *entityBu
 
 	budget.spendBaseline(len(data), classID)
 	b.decode(r, b.serializer, b.polySerializers)
+
+	b.slots = b.fieldUpdates.slots()
+	budget.spendCachedBaseline(b.slots, classID)
+}
+
+// dropBaseline removes the decoded baseline of the class from the cache and releases its live slots.
+func (d *packetDecoder) dropBaseline(classID int32) {
+	if b := d.baselines[classID]; b != nil {
+		d.budget.liveSlots -= b.slots
+		delete(d.baselines, classID)
+	}
 }
 
 // next returns the first packet that wasn't applied yet and its entities, and counts it as applied.

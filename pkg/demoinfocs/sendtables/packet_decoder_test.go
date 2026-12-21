@@ -149,7 +149,7 @@ func TestDecodePacketEntities_FailureAhead(t *testing.T) {
 
 	for _, m := range []*msg.CSVCMsg_PacketEntities{
 		entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: 2}),
-		entitiesMsg(t, 16,
+		entitiesMsg(t, 24,
 			entityOp{index: 5, update: true, arrSize: 3},
 			entityOp{index: 6, serial: 1, arrSize: maxFieldIndex + 1},
 			entityOp{index: 7, serial: 1, arrSize: 1}),
