@@ -102,18 +102,18 @@ func TestPropRef(t *testing.T) {
 	a := stfake.NewEntity(1, stfake.P("m_iHealth", int32(100)))
 	b := stfake.NewEntity(2, stfake.P("m_iHealth", int32(50)))
 
-	assert.Equal(t, 100, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, 100, getKept(dip, &ref, a, "m_iHealth", readInt))
 
 	stfake.Set(a, stfake.P("m_iHealth", int32(90)))
-	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", readInt))
 
-	assert.Equal(t, 50, getKept(dip, &ref, b, "m_iHealth", st.PropertyValue.Int))
-	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, 50, getKept(dip, &ref, b, "m_iHealth", readInt))
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", readInt))
 
-	assert.Zero(t, getKept(dip, &ref, nil, "m_iHealth", st.PropertyValue.Int))
-	assert.Zero(t, getKept(dip, &ref, entityWithoutProperty("m_iHealth"), "m_iHealth", st.PropertyValue.Int))
+	assert.Zero(t, getKept(dip, &ref, nil, "m_iHealth", readInt))
+	assert.Zero(t, getKept(dip, &ref, entityWithoutProperty("m_iHealth"), "m_iHealth", readInt))
 	assert.Equal(t, []string{"m_iHealth"}, missing)
-	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", readInt))
 }
 
 // propRef.handle() reads like PropertyValue.Handle(), false without a value or the property.
@@ -131,4 +131,39 @@ func TestPropRef_Handle(t *testing.T) {
 	assert.False(t, ok)
 
 	assert.Panics(t, func() { ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", int32(1))), "m_hPawn") })
+}
+
+// The readers read what their as() reads from the boxed value, also the values they don't read unboxed, and panic
+// where it panics.
+func TestReadersReadLikeAs(t *testing.T) {
+	values := []any{false, true, int32(-5), int32(300), uint32(7), uint64(1 << 40), float32(1.5), [3]float32{1, 2, 3},
+		[]float32{4, 5, 6}, "x", []byte("b")}
+
+	for _, v := range values {
+		e := stfake.NewEntity(1, stfake.P("m_x", v))
+
+		assertReadsLikeAs(t, e, readInt)
+		assertReadsLikeAs(t, e, readUint64)
+		assertReadsLikeAs(t, e, readHandle)
+		assertReadsLikeAs(t, e, readFloat)
+		assertReadsLikeAs(t, e, readBool)
+		assertReadsLikeAs(t, e, readR3Vec)
+		assertReadsLikeAs(t, e, readString)
+	}
+}
+
+func assertReadsLikeAs[T any](t *testing.T, e *st.Entity, r reader[T]) {
+	t.Helper()
+
+	read := func(f func() T) (v T, panicked bool) {
+		defer func() { panicked = recover() != nil }()
+
+		return f(), false
+	}
+
+	want, wantPanic := read(func() T { return r.as(e.MustPropertyValue("m_x")) })
+	got, gotPanic := read(func() T { return get(nil, e, "m_x", r) })
+
+	assert.Equal(t, wantPanic, gotPanic, "%T of %v", want, e.MustPropertyValue("m_x").Any)
+	assert.Equal(t, want, got, "%T of %v", want, e.MustPropertyValue("m_x").Any)
 }

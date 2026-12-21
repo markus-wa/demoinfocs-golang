@@ -89,6 +89,18 @@ const (
 	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
 )
 
+// NumberKind is the Go type of a number value, see Number.
+type NumberKind uint8
+
+// The kinds of numbers.
+const (
+	NumberBool NumberKind = iota
+	NumberInt32
+	NumberUint32
+	NumberUint64
+	NumberFloat32
+)
+
 // Array is the state of an array property.
 type Array interface {
 	Len() int
@@ -118,8 +130,12 @@ var (
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
 	ArrayLen func(entity any, prop string) (n int, found bool)
 
-	// Uint64 is Property.Value().Uint64() for prop *Property without boxing the value, ok is false if there is none.
-	Uint64 func(prop any) (v uint64, ok bool)
+	// Number returns the bits of the value of prop *Property without boxing it, ok is false unless it's a number of
+	// the given kind.
+	Number func(prop any, kind NumberKind) (bits uint64, ok bool)
+
+	// Vector returns the value of prop *Property without boxing it, ok is false unless it's a vector ([3]float32).
+	Vector func(prop any) (v [3]float32, ok bool)
 
 	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
 	HasProperty func(class any, prop string) bool
