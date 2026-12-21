@@ -80,8 +80,11 @@ func (m UserCmdParsingMode) reconstructsUserCmds() bool {
 // WithMsgQueueBufferSize sets the size of the internal net-message queue.
 // For large demos, fast i/o and slow CPUs higher numbers are suggested and vice versa.
 // The buffer size can easily be in the hundred-thousands to low millions for the best performance.
-// A negative value (the default) makes the Parser automatically decide the buffer size when parsing the header,
-// based on the number of ticks in the demo (number of ticks = buffer size).
+// Consecutive user commands of a packet (svc_UserCmds) count as one message if only their buttons are read, see
+// UserCmdParsingButtonsOnly. On recent demos a queue of a given size then holds about 2.6 times as many frames
+// as in the modes that handle each message.
+// A negative value (the default) makes the Parser use a buffer size of 20000: the number of ticks in the demo
+// isn't known yet when parsing the header.
 // Zero enforces sequential parsing.
 func WithMsgQueueBufferSize(size int) Option {
 	return func(c *config) {

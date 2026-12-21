@@ -427,6 +427,22 @@ func (e *Entity) PropertyValue(name string) (PropertyValue, bool) {
 	return v, true
 }
 
+// arrayElements returns the elements of the array property name, nil if it has none.
+// They are the entity's state, not a copy.
+func (e *Entity) arrayElements(name string) []any {
+	fp := e.fieldPathFor(name)
+	if fp == nil {
+		return nil
+	}
+
+	arr, ok := e.state.get(fp).(*fieldState)
+	if !ok {
+		return nil
+	}
+
+	return arr.state
+}
+
 // MustPropertyValue finds a property on the entity by name and returns its value.
 //
 // Panics with a *PropertyNotFoundError if the property was not found.

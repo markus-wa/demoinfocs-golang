@@ -56,7 +56,22 @@ type userCmdParseResult struct {
 // parseUserCmdDemo parses a demo of the given frames with a player in userCmdTestSlot.
 // It collects UserCmd and PlayerButtonsStateUpdate events, the warnings of both dispatchers,
 // and counts the CSVCMsg_UserCommands dispatched to net-message handlers.
+// Without such a handler, UserCmdParsingButtonsOnly doesn't unmarshal them: the buttons and warnings must be the same.
 func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) userCmdParseResult {
+	t.Helper()
+
+	res := parseUserCmdDemoWith(t, mode, true, frames...)
+
+	if mode == UserCmdParsingButtonsOnly {
+		unhandled := parseUserCmdDemoWith(t, mode, false, frames...)
+		assert.Equal(t, res.buttonUpdates, unhandled.buttonUpdates, "without a net-message handler")
+		assert.Equal(t, res.warns, unhandled.warns, "without a net-message handler")
+	}
+
+	return res
+}
+
+func parseUserCmdDemoWith(t *testing.T, mode UserCmdParsingMode, handleNetMessages bool, frames ...[]byte) userCmdParseResult {
 	t.Helper()
 
 	demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
@@ -75,7 +90,10 @@ func parseUserCmdDemo(t *testing.T, mode UserCmdParsingMode, frames ...[]byte) u
 	})
 	p.On(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
 	p.msgDispatcher.RegisterHandler(func(w events.ParserWarn) { res.warns = append(res.warns, w) })
-	p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })
+
+	if handleNetMessages {
+		p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) { res.netMessages++ })
+	}
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 

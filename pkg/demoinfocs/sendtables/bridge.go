@@ -2,7 +2,7 @@ package sendtables
 
 import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 
-// The parser constructor and the registration of the parser's own entity callbacks, see stbridge.
+// The parser constructor, the registration of the parser's own entity callbacks and its array reads, see stbridge.
 // The callbacks skip tagging their panics as user-code panics, unlike the public registration methods.
 func init() {
 	stbridge.NewParser = func() any {
@@ -17,6 +17,9 @@ func init() {
 	}
 	stbridge.BindProperty = func(entity any, prop string, variable any, t stbridge.PropertyValueType) {
 		entity.(*Entity).bindProperty(prop, variable, t)
+	}
+	stbridge.ArrayElements = func(entity any, prop string) []any {
+		return entity.(*Entity).arrayElements(prop)
 	}
 	stbridge.OnDestroy = func(entity any, delegate func()) {
 		entity.(*Entity).addOnDestroy(delegate)

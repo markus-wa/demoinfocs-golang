@@ -456,6 +456,10 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 			continue
 		}
 
+		if m.t == int32(msg.SVC_Messages_svc_UserCmds) && p.pendUserCmdButtons(m.buf) {
+			continue
+		}
+
 		msgCreator := msgCreatorForType(m.t)
 
 		if msgCreator == nil {
