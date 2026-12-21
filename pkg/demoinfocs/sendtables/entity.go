@@ -1278,6 +1278,10 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 		return nil
 	}
 
+	if packet.full {
+		p.appliedFullPackets++
+	}
+
 	p.entityBudget.credit(packet.size)
 
 	p.tuplesCache = p.tuplesCache[:0]

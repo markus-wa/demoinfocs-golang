@@ -1,6 +1,8 @@
 package sendtables
 
 import (
+	"slices"
+
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -54,6 +56,7 @@ type decodedPacket struct {
 	firstEntity, firstCreate, firstUpdate int
 
 	size    int // of the entity data
+	full    bool
 	ignored bool
 	failure any // the panic value if it couldn't be decoded completely, the entities before are still applied
 }
@@ -115,7 +118,7 @@ func (p *parser) DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities
 	})
 	packet := &d.packets[len(d.packets)-1]
 
-	if !m.GetLegacyIsDelta() {
+	if packet.full = !m.GetLegacyIsDelta(); packet.full {
 		if p.decoder.fullPackets > 0 {
 			packet.ignored = true
 
@@ -130,6 +133,30 @@ func (p *parser) DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities
 	packet.failure = p.decodeEntities(d, m)
 
 	return d
+}
+
+// ResetDecoder makes DecodePacketEntities() go on from the entities as they were applied.
+// It's needed after ApplyPacketEntities() failed: the entities after the failure weren't applied, but decoded.
+// The messages that were decoded and not applied must not be applied anymore.
+func (p *parser) ResetDecoder() {
+	d := &p.decoder
+	d.entities = entityTable[decoderEntity]{}
+	d.fullPackets = p.appliedFullPackets
+	d.budget.maxBaselineBytes = p.entityBudget.maxBaselineBytes // the messages that weren't applied are credited again
+
+	reset := func(index int32, e *Entity) {
+		if e != nil {
+			d.entities.set(index, &decoderEntity{class: e.class, polySerializers: slices.Clone(e.polySerializers)})
+		}
+	}
+
+	for index, e := range p.entities.dense {
+		reset(int32(index), e)
+	}
+
+	for index, e := range p.entities.other {
+		reset(index, e)
+	}
 }
 
 // ReleaseDecoded recycles the result of DecodePacketEntities(), it must not be used anymore.

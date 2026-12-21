@@ -568,6 +568,13 @@ const maxDecodedAhead = 1 << 20
 // and returns false. The message-handling goroutine handles the batch before this one goes on,
 // and decodes the batch's other CSVCMsg_PacketEntities itself.
 func (p *Parser) decodeAhead(b *frameBatch) (goOn bool) {
+	p.decodeAheadMu.Lock()
+	defer p.decodeAheadMu.Unlock()
+
+	if p.decodeAheadStopped {
+		return true
+	}
+
 	size := 0
 
 	for _, queued := range b.msgs {
@@ -783,6 +790,10 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	b := p.batch
 
+	if b.decodedAhead > 0 && p.decodeAheadStopped {
+		p.dropDecoded()
+	}
+
 	if b.decodedAhead > 0 {
 		b.decodedAhead--
 	} else {
@@ -804,6 +815,8 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 			return
 		}
 
+		p.resetDecoder()
+
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: fmt.Sprintf("encountered PacketEntities panic: %v", err),
 			Type:    events.WarnTypePacketEntitiesPanic,
@@ -815,6 +828,24 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 	p.entityBinder.flushPlayerControllerUpdates()
 
 	p.processingSnapshot = false
+}
+
+// resetDecoder makes decoding go on from the entities as they were applied, after applying failed
+// (e.g. for the entity budget): the entities after the failure were decoded, but not applied.
+// Entities aren't decoded ahead anymore, and the ones that were are decoded again.
+func (p *Parser) resetDecoder() {
+	p.decodeAheadMu.Lock()
+	defer p.decodeAheadMu.Unlock()
+
+	p.decodeAheadStopped = true
+	p.stParser.ResetDecoder()
+	p.dropDecoded()
+}
+
+// dropDecoded drops the decoded entities of the batch that's being handled.
+func (p *Parser) dropDecoded() {
+	p.stParser.ReleaseDecoded(p.batch.decoded)
+	p.batch.decoded, p.batch.decodedAhead = nil, 0
 }
 
 func (p *Parser) handleFrameParsed() {

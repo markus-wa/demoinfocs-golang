@@ -118,6 +118,32 @@ func TestDecodePacketEntities_FailureAhead(t *testing.T) {
 	assert.Equal(t, 4, arrLen(6))
 }
 
+// After applying a message failed, the decoder goes on from the entities as they were applied:
+// the entities after the failure were decoded, and an entity created again there had another class.
+func TestResetDecoder(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 20, serial: 1, arrSize: 2})))
+
+	// the arrays exceed the live budget, which only applying checks
+	ops := make([]entityOp, 0, 21)
+	for index := range int32(20) {
+		ops = append(ops, entityOp{index: index, serial: 1, arrSize: maxFieldIndex})
+	}
+
+	ops = append(ops, entityOp{index: 20, serial: 2, classID: 1, arrSize: 1})
+
+	require.ErrorContains(t, p.OnPacketEntities(entitiesMsg(t, 256, ops...)), "exceeds the budget")
+	p.ResetDecoder()
+
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 20, update: true, arrSize: 4})))
+	assert.Equal(t, "CArr", p.entities.at(20).class.name)
+	assert.Len(t, p.entities.at(20).MustPropertyValue("m_arr").Array(), 4)
+	assert.Equal(t, p.entityBudget.maxBaselineBytes, p.decoder.budget.maxBaselineBytes)
+}
+
 // If applying a message fails although it could be decoded, the entities after the failure are missing or the previous ones.
 // Updates decoded for the new ones aren't applied to those.
 func TestApplyPacketEntities_EntityMissingAfterFailure(t *testing.T) {

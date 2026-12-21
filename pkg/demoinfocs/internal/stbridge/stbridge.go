@@ -33,6 +33,9 @@ type Parser[SC, H any] interface {
 	DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities) any
 	// ApplyPacketEntities applies the next message of decoded and fires the handlers.
 	ApplyPacketEntities(decoded any) error
+	// ResetDecoder makes DecodePacketEntities go on from the entities as they were applied, after ApplyPacketEntities failed.
+	// The messages that were decoded and not applied must not be applied anymore.
+	ResetDecoder()
 	// ReleaseDecoded recycles decoded (which may be nil) once its messages were applied, or aren't needed.
 	ReleaseDecoded(decoded any)
 }

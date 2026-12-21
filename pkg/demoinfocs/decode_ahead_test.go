@@ -200,6 +200,7 @@ func TestDecodeAhead_Stops(t *testing.T) {
 		msgs    []any
 		opts    []Option
 		stopped bool
+		failed  bool // applying entities failed before
 		decoded int
 		goOn    bool
 	}{
@@ -208,6 +209,7 @@ func TestDecodeAhead_Stops(t *testing.T) {
 		"schema":             {msgs: []any{&msg.CDemoSendTables{}, entities(1)}},
 		"size":               {msgs: []any{entities(maxDecodedAhead), entities(1), entities(1)}, decoded: 1},
 		"parsing stopped":    {msgs: []any{entities(1)}, stopped: true, goOn: true},
+		"applying failed":    {msgs: []any{entities(1)}, failed: true, goOn: true},
 		"encrypted":          {msgs: []any{entities(1), &msg.CSVCMsg_EncryptedData{}, entities(1)}, decoded: 2, goOn: true},
 		"encrypted with key": {
 			msgs:    []any{entities(1), &msg.CSVCMsg_EncryptedData{}, entities(1)},
@@ -222,6 +224,7 @@ func TestDecodeAhead_Stops(t *testing.T) {
 			defer p.Close()
 
 			p.abort.stopped.Store(tc.stopped)
+			p.decodeAheadStopped = tc.failed
 
 			b := new(frameBatch)
 			for _, m := range tc.msgs {

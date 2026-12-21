@@ -87,6 +87,8 @@ type parser struct {
 	polyMaxCache map[*serializer]int
 	// entityBudget bounds the work of decoding entities, see entityBudget.
 	entityBudget entityBudget
+	// appliedFullPackets is the number of PacketEntities messages with all entities that were applied, see ResetDecoder().
+	appliedFullPackets int
 }
 
 // Bounds for the polymorphic pointer fields (see parser.nextPolyID), and thereby the size of an entity's polySerializers slice
