@@ -3,7 +3,6 @@ package demoinfocs
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
 	"io"
 	"math"
 	"slices"
@@ -81,19 +80,12 @@ func CorruptEntityData(demo []byte, offset int64) []byte {
 
 	payload, _ = proto.Marshal(m)
 
-	cmd := h.cmd
-
+	f := frame(h.cmd, uint32(h.tick), payload)
 	if h.compressed {
-		payload = snappy.Encode(nil, payload)
-		cmd |= msg.EDemoCommands_DEM_IsCompressed
+		f = compressedFrame(h.cmd, uint32(h.tick), payload)
 	}
 
-	frame := binary.AppendUvarint(nil, uint64(cmd))
-	frame = binary.AppendUvarint(frame, uint64(uint32(h.tick)))
-	frame = binary.AppendUvarint(frame, uint64(len(payload)))
-	frame = append(frame, payload...)
-
-	return slices.Concat(demo[:offset], frame, demo[start+int64(h.size):])
+	return slices.Concat(demo[:offset], f, demo[start+int64(h.size):])
 }
 
 // corruptEntityData sets the bits of the entity data of the CSVCMsg_PacketEntities in the net-messages data to ones.
