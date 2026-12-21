@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"crypto/rand"
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -852,6 +853,20 @@ func TestPlayerConnect_UnparseableNetworkIDWarns(t *testing.T) {
 	assert.Equal(t, uint64(0), p.entityBinder.rawPlayers[3].XUID)
 }
 
+// ignoreUnassertPanic calls f. With -tags unassert_panic (coverage CI) the unassert.Error after a ParserWarn panics,
+// that panic is ignored so the test can check the warning.
+func ignoreUnassertPanic(t *testing.T, f func()) {
+	t.Helper()
+
+	defer func() {
+		if r := recover(); r != nil {
+			assert.Contains(t, fmt.Sprint(r), "UNASSERT")
+		}
+	}()
+
+	f()
+}
+
 func TestHandleGameEvent_UnknownEventWarns(t *testing.T) {
 	p := newParser()
 
@@ -862,7 +877,9 @@ func TestHandleGameEvent_UnknownEventWarns(t *testing.T) {
 		1: {Name: proto.String("not_a_known_event")},
 	}
 
-	p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)})
+	ignoreUnassertPanic(t, func() {
+		p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)})
+	})
 
 	require.Len(t, warns, 1)
 	assert.Equal(t, events.WarnTypeUnknownGameEvent, warns[0].Type)

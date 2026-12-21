@@ -42,8 +42,10 @@ func TestServerRankUpdate_UnknownPlayerWarns(t *testing.T) {
 
 	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
 
-	p.handleServerRankUpdate(&msg.CCSUsrMsg_ServerRankUpdate{
-		RankUpdate: []*msg.CCSUsrMsg_ServerRankUpdate_RankUpdate{{AccountId: proto.Int32(1)}},
+	ignoreUnassertPanic(t, func() {
+		p.handleServerRankUpdate(&msg.CCSUsrMsg_ServerRankUpdate{
+			RankUpdate: []*msg.CCSUsrMsg_ServerRankUpdate_RankUpdate{{AccountId: proto.Int32(1)}},
+		})
 	})
 
 	require.Len(t, warns, 1)
@@ -57,7 +59,9 @@ func TestSayText2_UnknownMsgNameWarns(t *testing.T) {
 
 	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
 
-	p.handleMessageSayText2(&msg.CUserMessageSayText2{Messagename: proto.String("Not_A_Known_Chat_Message")})
+	ignoreUnassertPanic(t, func() {
+		p.handleMessageSayText2(&msg.CUserMessageSayText2{Messagename: proto.String("Not_A_Known_Chat_Message")})
+	})
 
 	require.Len(t, warns, 1)
 	assert.Equal(t, events.WarnTypeUnknownSayText2MsgName, warns[0].Type)
