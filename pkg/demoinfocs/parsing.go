@@ -585,12 +585,19 @@ func (p *Parser) parseFrame() (bool, error) {
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
+		err := checkFramePayloadSize(msgType, size)
+		if err != nil {
+			return false, newDecodeError(err, p.readerFrame)
+		}
+
 		p.msgQueue <- queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
 		}
 
 		p.skipPayload(size)
+
+		p.queueFrameParsed()
 
 		return true, nil
 	}
