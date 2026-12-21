@@ -129,6 +129,8 @@ func (p *Property) Name() string {
 //
 // An array's value (also a struct's, which is an array of its fields) is a copy the caller may keep and modify;
 // its structs and nested arrays are []any as well.
+// Other slices (the []float32 of Vector2D, Vector4D, Quaternion and CTransform properties, the []byte of binary blobs)
+// are the parser's own and must not be modified. Updates replace them instead of changing them, so they may be kept.
 func (p *Property) Value() PropertyValue {
 	v := p.live()
 	if v == nil {
@@ -354,11 +356,6 @@ var bindFactoryByType = map[stbridge.PropertyValueType]bindFactory{
 	stbridge.ValTypeInt: func(variable any) PropertyUpdateHandler {
 		return func(v PropertyValue) {
 			*variable.(*int) = v.Int()
-		}
-	},
-	stbridge.ValTypeArray: func(variable any) PropertyUpdateHandler {
-		return func(v PropertyValue) {
-			*variable.(*[]any) = v.Array()
 		}
 	},
 	stbridge.ValTypeString: func(variable any) PropertyUpdateHandler {

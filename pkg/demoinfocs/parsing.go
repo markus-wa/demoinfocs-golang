@@ -2,7 +2,6 @@ package demoinfocs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -116,6 +115,8 @@ func msgQueueSize(ticks int) int {
 // no further events are dispatched, all handlers are unregistered, net-messages that are already
 // queued are dropped and context.Cause(ctx) is returned, so errors.Is(err, context.Canceled)
 // and errors.Is(err, context.DeadlineExceeded) can be used to detect it.
+// Entity handlers (sendtables callbacks such as ServerClass.OnEntityCreated() and Property.OnUpdate()) can still be
+// called for the rest of the CSVCMsg_PacketEntities message that's being applied when ctx is done.
 // If ctx is already done, ParseToEnd returns right away without parsing anything.
 // To stop parsing from a handler, cancel ctx (e.g. via context.WithCancelCause()) - don't panic.
 //
@@ -388,16 +389,11 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 // Outside of CSTV broadcasts, buf is only valid until the next frame is read (it's reused, see readLargePayload()),
 // so it must not be retained, e.g. by unmarshaling with aliasing.
 //
-// A payload that's larger than the limit for msgType (see framePayloadLimit()) isn't read, errFrameTooLarge is returned.
+// size must be within the limit for msgType, see checkFramePayloadSize().
 // A compressed payload that can't be decompressed is consumed from the demo stream, an error is returned
 // (the caller decides what to do, see parseFrame()).
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
 func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCompressed, isCSTVBroadcast bool) (buf []byte, bp *[]byte, err error) {
-	err = checkFramePayloadSize(msgType, size)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	limit := framePayloadLimit(msgType)
 
 	n := int(size)
@@ -583,6 +579,13 @@ func (p *Parser) parseFrame() (bool, error) {
 
 	p.msgQueue <- ingameTickNumber(int32(tick))
 
+	// A frame that's too large isn't read: its size is corrupt (real frames are far below the limit),
+	// so the rest of the demo can't be read either, not even when it's a DEM_FullPacket (see below).
+	err := checkFramePayloadSize(msgType, size)
+	if err != nil {
+		return false, newDecodeError(err, p.readerFrame)
+	}
+
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
 		p.msgQueue <- queuedParserWarn{
@@ -592,17 +595,17 @@ func (p *Parser) parseFrame() (bool, error) {
 
 		p.skipPayload(size)
 
+		p.queueFrameParsed()
+
 		return true, nil
 	}
 
-	err := p.decodeFrame(msgCreator(), size, msgType, msgCompressed, isCSTVBroadcast)
+	err = p.decodeFrame(msgCreator(), size, msgType, msgCompressed, isCSTVBroadcast)
 	if err != nil {
 		// Some Valve matchmaking demos (~10% in 2023) contain a broken DEM_FullPacket, which the game skips as well (#409).
 		// Full packets are snapshots of the state that's also sent with the regular packets, so they can be skipped.
 		// The frame is still counted (see queueFrameParsed()), so CurrentFrame() stays the same for all later frames.
-		// A frame that's too large wasn't read: its size is corrupt (real full packets are far below the limit),
-		// so the rest of the demo can't be read either.
-		if msgType != msg.EDemoCommands_DEM_FullPacket || errors.Is(err, errFrameTooLarge) {
+		if msgType != msg.EDemoCommands_DEM_FullPacket {
 			return false, newDecodeError(err, p.readerFrame)
 		}
 
@@ -636,11 +639,6 @@ func (p *Parser) decodeFrame(
 ) error {
 	// shortcut(#887): the broadcast layout of DEM_SpawnGroups is unknown, so it's skipped and no *msg.CDemoSpawnGroups is dispatched
 	if isCSTVBroadcast && msgType == msg.EDemoCommands_DEM_SpawnGroups {
-		err := checkFramePayloadSize(msgType, size)
-		if err != nil {
-			return err
-		}
-
 		p.skipPayload(size)
 
 		return nil
