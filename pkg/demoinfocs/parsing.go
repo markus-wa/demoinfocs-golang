@@ -146,7 +146,6 @@ func msgQueueSize(ticks int) int {
 //
 // If a handler panics, parsing stops and ParseToEnd panics with a *PanicError on the calling goroutine,
 // which contains the original panic value and stack trace. This takes precedence over any error.
-// Close() can still be called afterwards, but not while ParseToEnd is running, see Parser.Close().
 //
 // ParseToEnd can't be resumed after it returned (or panicked):
 // further calls (to ParseToEnd() or ParseNextFrame()) return the same error, nil after success,
@@ -177,6 +176,8 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 			return err
 		}
 	}
+
+	p.queue.start()
 
 	if p.canDecodeAhead && p.queue.limit > 0 {
 		p.queue.startPreparing(p.decodeAhead)
@@ -247,6 +248,7 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 	// also if the demo is truncated or corrupt. Their errors take precedence, see abortState.
 	p.abort.setReaderError(readerErr)
 
+	// Handles every queued message.
 	// After a handler panic the handlers are unregistered already (see abortState.setPanic()),
 	// so this just empties the queue.
 	p.queue.sync()
@@ -278,8 +280,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
-// instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; handler panics are recovered by handleFrames()) is
+// recorded instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -302,8 +304,14 @@ func (p *Parser) readerFailure(r any) error {
 }
 
 // markDone marks the parser as done, further ParseToEnd() / ParseNextFrame() calls return err.
+// It drops what's only needed for parsing, callers may keep the Parser around (e.g. for GameState()).
 func (p *Parser) markDone(err error) {
 	p.queue.close()
+
+	p.demostream = nil
+	p.bitReader = nil
+	p.largeFrameBuf = nil
+	p.snappyScratch = nil
 
 	p.done = true
 	p.doneErr = err

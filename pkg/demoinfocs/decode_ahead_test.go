@@ -30,7 +30,7 @@ func readS2Demo(t *testing.T) []byte {
 	return demo
 }
 
-// However parsing ends, it leaves no goroutine behind after Close(): synctest.Test() fails if there's one.
+// However parsing ends, it leaves no goroutine behind: synctest.Test() fails if there's one.
 func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 	t.Parallel()
 
@@ -64,8 +64,19 @@ func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 			assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrUnexpectedEndOfDemo)
 		},
 		"not parsed to the end": func(t *testing.T, p *Parser) {
+			for range 100 {
+				_, err := p.ParseNextFrame()
+				assert.NoError(t, err)
+			}
+		},
+		"ParseNextFrame, then cancel ParseToEnd": func(t *testing.T, p *Parser) {
 			_, err := p.ParseNextFrame()
 			assert.NoError(t, err)
+
+			ctx, cancel := context.WithCancelCause(t.Context())
+			onLastFrame(p, func() { cancel(errStop) })
+
+			assert.ErrorIs(t, p.ParseToEnd(ctx), errStop)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -73,7 +84,6 @@ func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				p := NewParser(bytes.NewReader(demo[:len(demo)/10]))
-				defer p.Close()
 
 				parse(t, p)
 
@@ -103,7 +113,6 @@ func TestDecodeAhead_SameResult(t *testing.T) {
 		t.Helper()
 
 		p := NewParser(bytes.NewReader(demo), opts...)
-		defer p.Close()
 
 		before(p)
 
@@ -221,7 +230,6 @@ func TestDecodeAhead_Stops(t *testing.T) {
 			t.Parallel()
 
 			p := NewParser(bytes.NewReader(nil), tc.opts...)
-			defer p.Close()
 
 			p.abort.stopped.Store(tc.stopped)
 			p.decodeAheadStopped = tc.failed

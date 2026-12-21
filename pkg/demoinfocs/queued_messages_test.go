@@ -241,7 +241,6 @@ func TestOnNetMessage_RegisteredWhileParsing(t *testing.T) {
 		packetFrame(t, 2, netTick(t, 2), nested(t, int32(msg.SVC_Messages_svc_PacketEntities), entities)),
 		stopFrame(),
 	)))
-	defer p.Close()
 
 	var (
 		ticks      []uint32
@@ -294,7 +293,6 @@ func TestNetMsgType_OnlyKeepsKnown(t *testing.T) {
 	t.Parallel()
 
 	p := NewParser(bytes.NewReader(nil))
-	defer p.Close()
 
 	known := int32(msg.SVC_Messages_svc_PacketEntities)
 

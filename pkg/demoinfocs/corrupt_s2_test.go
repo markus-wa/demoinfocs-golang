@@ -141,7 +141,6 @@ func parseCorrupted(in corruptedInput) (failure error) {
 	defer stop()
 
 	p := NewParser(in.newRead(), WithMsgQueueBufferSize(1<<10))
-	defer p.Close()
 
 	registerFuzzHandlers(p)
 
@@ -192,7 +191,6 @@ func TestIgnorePacketEntitiesPanic_FlippedBits(t *testing.T) {
 				t.Parallel()
 
 				p := NewParser(bytes.NewReader(data), WithIgnorePacketEntitiesPanic(true), WithMsgQueueBufferSize(queueSize))
-				defer p.Close()
 
 				warns := 0
 				p.On(func(events.ParserWarn) { warns++ })

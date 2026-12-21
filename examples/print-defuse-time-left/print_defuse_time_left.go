@@ -25,7 +25,6 @@ func main() {
 
 	p := demoinfocs.NewParser(f)
 
-	defer p.Close()
 
 	type Plant struct {
 		time   time.Duration

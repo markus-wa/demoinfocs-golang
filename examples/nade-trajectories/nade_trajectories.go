@@ -48,7 +48,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	var (
 		mapRadarImg image.Image

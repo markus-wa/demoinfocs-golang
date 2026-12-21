@@ -241,7 +241,6 @@ func TestEncryptedNetMessage_PacketEntities(t *testing.T) {
 	demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, encrypted, nested(t, packetEntities, update(9))), stopFrame())
 
 	p := NewParser(bytes.NewReader(demo), WithNetMessageDecryptionKey(testDecryptionKey), WithIgnorePacketEntitiesPanic(true))
-	defer p.Close()
 
 	var warns []string
 

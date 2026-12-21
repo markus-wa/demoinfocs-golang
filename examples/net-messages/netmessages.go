@@ -18,7 +18,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	// Register handler for BSPDecal messages
 	p.OnNetMessage(func(m *msg.CSVCMsg_BSPDecal) {

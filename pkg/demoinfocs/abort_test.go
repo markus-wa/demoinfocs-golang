@@ -213,14 +213,12 @@ func TestCorruptDemoPacket(t *testing.T) {
 
 	t.Run("ParseToEnd", func(t *testing.T) {
 		p := NewParser(bytes.NewReader(data))
-		defer p.Close()
 
 		assertCorruptDemoPacket(t, p.ParseToEnd(t.Context()))
 	})
 
 	t.Run("ParseNextFrame", func(t *testing.T) {
 		p := NewParser(bytes.NewReader(data))
-		defer p.Close()
 
 		more, err := p.ParseNextFrame()
 		assert.True(t, more)
@@ -250,7 +248,6 @@ func assertCorruptDemoPacket(t *testing.T, err error) {
 // An error of a frame that's still queued when the demo turns out to be truncated takes precedence.
 func TestPrecedence_QueuedDecodeErrorOverTruncation(t *testing.T) {
 	p := NewParser(bytes.NewReader(handmadeDemo(demoPacketFrame(t, nil))))
-	defer p.Close()
 
 	// Called on the message-handling goroutine for the first frame,
 	// it blocks until the parsing goroutine recorded the end of the demo.
@@ -282,7 +279,6 @@ func TestPrecedence_DecodeErrorOverLaterCancel(t *testing.T) {
 	empty := demoPacketFrame(t, nil)
 
 	p := NewParser(bytes.NewReader(handmadeDemo(empty, empty, empty, demoPacketFrame(t, corruptPacketData))))
-	defer p.Close()
 
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
@@ -371,9 +367,9 @@ func TestCancel_NoUserHandlerRunsAfterCancelObserved(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/from %s/queue %d", kind, who, queueSize), func(t *testing.T) {
 					f, err := os.Open(s2DemPathInternal)
 					require.NoError(t, err)
+					t.Cleanup(func() { _ = f.Close() })
 
-					p := NewParser(f, WithMsgQueueBufferSize(queueSize)) // closes f
-					t.Cleanup(func() { assert.NoError(t, p.Close()) })
+					p := NewParser(f, WithMsgQueueBufferSize(queueSize))
 
 					ctx, cancel := context.WithCancel(t.Context())
 					defer cancel()

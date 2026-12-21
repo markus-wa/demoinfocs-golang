@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
@@ -26,7 +25,6 @@ func TestParser_CurrentFrame(t *testing.T) {
 
 func TestParser_ServerClasses_BeforeParsing(t *testing.T) {
 	p := NewParser(bytes.NewReader(make([]byte, 1024)))
-	defer p.Close()
 
 	assert.NotPanics(t, func() {
 		assert.Nil(t, p.ServerClasses().All())
@@ -98,7 +96,6 @@ func finishParsingWith(t *testing.T, r any) (err error) {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(nil))
-	t.Cleanup(func() { _ = p.Close() })
 
 	return p.finishParsing(r, nil, true, func() {})
 }
@@ -168,24 +165,6 @@ func TestParser_SetError_Multiple(t *testing.T) {
 	p.setError(errors.New("second error"))
 
 	assert.Same(t, err, errorOf(&p.abort))
-}
-
-// Close() ends the message-handling goroutine, also if the demo wasn't parsed to the end.
-func TestParser_Close(t *testing.T) {
-	p := NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
-
-	require.NoError(t, p.Close(), "before parsing")
-
-	p = NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
-
-	more, err := p.ParseNextFrame()
-	require.NoError(t, err)
-	assert.True(t, more)
-
-	require.NoError(t, p.Close())
-	<-p.queue.done
-
-	assert.NoError(t, p.Close(), "closed twice")
 }
 
 // TestParser_SetError_UnregistersHandlers ensures that recording a fatal error

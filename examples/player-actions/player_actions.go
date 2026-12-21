@@ -19,7 +19,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	p.On(func(e events.PlayerButtonsStateUpdate) {
 		fmt.Printf("[Tick %d] %s actions: %v (raw state: 0x%x)\n", p.GameState().IngameTick(), e.Player.Name(), e.ButtonsState, uint64(e.ButtonsState))
