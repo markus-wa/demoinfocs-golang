@@ -121,15 +121,9 @@ func TestPropertyValueAcrossReentry(t *testing.T) {
 	require.NotNil(t, a)
 	assertHeldReadsLikeLookup(t, e, a, int32(5))
 
-	w := &bitWriter{}
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-
-	r := newReader(w.buf)
-	defer r.release()
-
 	budget := newEntityBudget()
 
-	e.reenter(r, nil, &fieldUpdates{}, &budget)
+	e.reenter(&decodedPackets{}, &decodedEntity{}, &budget)
 
 	assert.Nil(t, e.polySerializers[0])
 

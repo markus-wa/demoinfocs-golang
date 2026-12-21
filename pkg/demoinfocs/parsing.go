@@ -83,6 +83,10 @@ func (p *Parser) parseHeader() error {
 		if !isCSTVBroadcast {
 			p.bitReader.Skip(8 << 3) // skip 8 bytes
 		}
+
+		// Not with user handlers of the message that were registered before parsing.
+		p.canDecodeAhead = !p.msgDispatcher.HasUserHandlersOf(packetEntitiesType)
+
 	default:
 		return ErrInvalidFileType
 	}
@@ -172,6 +176,10 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 		if err != nil {
 			return err
 		}
+	}
+
+	if p.canDecodeAhead && p.queue.limit > 0 {
+		p.queue.startPreparing(p.decodeAhead)
 	}
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
@@ -528,6 +536,10 @@ func (p *Parser) handleFrames(b *frameBatch) {
 		}
 	}()
 
+	p.batch = b
+
+	defer func() { p.stParser.ReleaseDecoded(b.decoded) }()
+
 	i := 0
 
 	for _, f := range b.frames {
@@ -545,6 +557,51 @@ func (p *Parser) handleFrames(b *frameBatch) {
 			p.handleFrameParsed()
 		}
 	}
+}
+
+// maxDecodedAhead is the number of bytes of entity data per batch after which decodeAhead() stops,
+// so corrupt data can't make it allocate a lot before ApplyPacketEntities() notices.
+const maxDecodedAhead = 1 << 20
+
+// decodeAhead decodes the CSVCMsg_PacketEntities of a batch, it's called on the preparing goroutine (see frameQueue).
+//
+// What's decoded depends on the schema and instance baselines, so it stops at the messages that change them
+// and returns false. The message-handling goroutine handles the batch before this one goes on,
+// and decodes the batch's other CSVCMsg_PacketEntities itself.
+func (p *Parser) decodeAhead(b *frameBatch) (goOn bool) {
+	size := 0
+
+	for _, queued := range b.msgs {
+		var entities *msg.CSVCMsg_PacketEntities
+
+		switch m := queued.msg.(type) {
+		case *packetEntities:
+			entities = &m.msg
+		case *msg.CSVCMsg_PacketEntities:
+			entities = m
+
+		case *msg.CSVCMsg_ServerInfo, *msg.CDemoSendTables, *msg.CDemoClassInfo,
+			*msg.CDemoStringTables, *msg.CSVCMsg_CreateStringTable, *msg.CSVCMsg_UpdateStringTable:
+			return false
+		}
+
+		if entities == nil {
+			continue
+		}
+
+		if p.abort.stopped.Load() {
+			return true
+		}
+
+		if size += len(entities.GetEntityData()); size > maxDecodedAhead {
+			return false
+		}
+
+		b.decoded = p.stParser.DecodePacketEntities(b.decoded, entities)
+		b.decodedAhead++
+	}
+
+	return true
 }
 
 // parseFrame reads the next frame and queues its messages.
@@ -711,7 +768,7 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 		return
 	}
 
-	// Used by Player.Velocity(). Also set for snapshots OnPacketEntities() ignores (e.g. the ones of
+	// Used by Player.Velocity(). Also set for snapshots ApplyPacketEntities() ignores (e.g. the ones of
 	// DEM_FullPacket, which repeat the last server tick) - position recording skips repeated ticks.
 	if m.ServerTick != nil {
 		p.snapshotTick = int(m.GetServerTick())
@@ -719,7 +776,15 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	p.processingSnapshot = true
 
-	err := p.stParser.OnPacketEntities(m)
+	b := p.batch
+
+	if b.decodedAhead > 0 {
+		b.decodedAhead--
+	} else {
+		b.decoded = p.stParser.DecodePacketEntities(b.decoded, m)
+	}
+
+	err := p.stParser.ApplyPacketEntities(b.decoded)
 	if err != nil {
 		// the entities before the failure were updated, but onEntity() wasn't called for them
 		p.gameState.markInventoriesChanged()

@@ -328,15 +328,9 @@ func TestPVS_ReentryResetsPolymorphicTypes(t *testing.T) {
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeA})
 	require.NotNil(t, e.Property("m_pMode.m_aField"))
 
-	w := &bitWriter{}
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-
-	r := newReader(w.buf)
-	defer r.release()
-
 	budget := newEntityBudget()
 
-	e.reenter(r, nil, &fieldUpdates{}, &budget)
+	e.reenter(&decodedPackets{}, &decodedEntity{}, &budget)
 
 	assert.Nil(t, e.polySerializers[0])
 	assert.Nil(t, e.Property("m_pMode.m_aField"))

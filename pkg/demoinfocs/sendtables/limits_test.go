@@ -442,7 +442,7 @@ func TestEntityGrowsPolySerializers(t *testing.T) {
 
 	budget := newEntityBudget()
 	r := newReader(w.buf)
-	e.readFields(r, &fieldUpdates{}, &budget)
+	readFields(e, r, &fieldUpdates{}, &budget)
 	r.release()
 
 	assert.Len(t, e.polySerializers, 3)
@@ -771,7 +771,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		n := sizes[round%len(sizes)]
 
 		r := newReader(vecUpdate(t, n))
-		e.readFields(r, &updates, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 
 		vec := e.state.cell(pathOf(0)).fields()
@@ -808,7 +808,7 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 		w.arrayFieldUpdate(t, uint64(i))
 
 		r := newReader(append(w.buf, make([]byte, 8)...))
-		e.readFields(r, &updates, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 	}
 

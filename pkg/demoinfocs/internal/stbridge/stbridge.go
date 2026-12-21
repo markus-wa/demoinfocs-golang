@@ -27,8 +27,14 @@ type Parser[SC, H any] interface {
 	SetInstanceBaseline(scID int, data []byte)
 	// ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.
 	ParsePacket(b []byte) error
-	// OnPacketEntities processes a PacketEntities message.
-	OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error
+	// DecodePacketEntities decodes a PacketEntities message and adds it to decoded, the result of the previous call or nil.
+	// It may run on another goroutine ahead of ApplyPacketEntities, as long as that doesn't call a method above
+	// other than ServerClasses and OnEntity meanwhile.
+	DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities) any
+	// ApplyPacketEntities applies the next message of decoded and fires the handlers.
+	ApplyPacketEntities(decoded any) error
+	// ReleaseDecoded recycles decoded (which may be nil) once its messages were applied, or aren't needed.
+	ReleaseDecoded(decoded any)
 }
 
 // NewParser returns a new *sendtables.parser, see Parser. It learns the server-classes from the demo.

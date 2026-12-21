@@ -1,6 +1,7 @@
 package sendtables
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"math"
@@ -64,16 +65,15 @@ type tuple struct {
 //
 // A parser must be created with newParser; the zero value is not usable.
 type parser struct {
-	serializers       map[string]*serializer
-	classIdSize       uint32 //nolint:revive
-	classBaselines    map[int32][]byte
-	classesById       map[int32]*ServerClass //nolint:revive
-	classesByName     map[string]*ServerClass
-	entityFullPackets int
-	entities          map[int32]*Entity
-	entityHandlers    []func(*Entity, stbridge.EntityOp) error
-	updatesCache      fieldUpdates
-	tuplesCache       []tuple
+	serializers    map[string]*serializer
+	classIdSize    uint32 //nolint:revive
+	classBaselines map[int32][]byte
+	classesById    map[int32]*ServerClass //nolint:revive
+	classesByName  map[string]*ServerClass
+	decoder        packetDecoder
+	entities       map[int32]*Entity
+	entityHandlers []func(*Entity, stbridge.EntityOp) error
+	tuplesCache    []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to
 	// polymorphic fixed-table fields as they are encountered during ParsePacket.
 	// It isn't reset for later schemas: their fields can reference serializers of earlier ones
@@ -160,6 +160,7 @@ func newParser() *parser {
 		classBaselines: make(map[int32][]byte),
 		classesById:    make(map[int32]*ServerClass),
 		classesByName:  make(map[string]*ServerClass),
+		decoder:        newPacketDecoder(),
 		entities:       make(map[int32]*Entity),
 		polyMaxCache:   make(map[*serializer]int),
 		entityBudget:   newEntityBudget(),
@@ -212,7 +213,13 @@ func (p *parser) SetInstanceBaseline(scID int, data []byte) {
 		panic(fmt.Sprintf("scID %d is out of bounds", scID))
 	}
 
-	p.classBaselines[int32(scID)] = data
+	classID := int32(scID)
+
+	if !bytes.Equal(p.classBaselines[classID], data) {
+		delete(p.decoder.baselines, classID)
+	}
+
+	p.classBaselines[classID] = data
 }
 
 // ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.

@@ -1,0 +1,169 @@
+package sendtables
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+)
+
+// OnPacketEntities decodes and applies m.
+func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error {
+	decoded := p.DecodePacketEntities(nil, m)
+	defer p.ReleaseDecoded(decoded)
+
+	return p.ApplyPacketEntities(decoded)
+}
+
+// readFields decodes an update of e from r and applies it, updates is a buffer to reuse.
+func readFields(e *Entity, r *reader, updates *fieldUpdates, budget *entityBudget) {
+	ps := make([]*serializer, e.class.polyCount)
+	copy(ps, e.polySerializers)
+
+	updates.reset()
+
+	failure := updates.decode(r, e.class.serializer, ps)
+
+	e.apply(updates.updates, updates, budget)
+
+	if failure != nil {
+		panic(failure)
+	}
+}
+
+func entityStates(p *parser) map[int32]string {
+	states := make(map[int32]string, len(p.entities))
+	for id, e := range p.entities {
+		states[id] = e.String()
+	}
+
+	return states
+}
+
+// Decoding messages ahead has the same result as decoding each right before it's applied.
+func TestDecodePacketEntities_Ahead(t *testing.T) {
+	t.Parallel()
+
+	sendTables := s2File(t, "sendtables.bin")
+	msgs := readPacketEntities(s2File(t, "packetentities.bin"))
+
+	want, err := newS2Parser(t, sendTables)
+	require.NoError(t, err)
+	require.NoError(t, applyPacketEntities(want, msgs))
+
+	for _, ahead := range []int{2, 7, len(msgs)} {
+		p, err := newS2Parser(t, sendTables)
+		require.NoError(t, err)
+
+		var decoded any
+
+		for rest := msgs; len(rest) > 0; {
+			n := min(ahead, len(rest))
+
+			for _, m := range rest[:n] {
+				decoded = p.DecodePacketEntities(decoded, m)
+			}
+
+			for range n {
+				require.NoError(t, p.ApplyPacketEntities(decoded))
+			}
+
+			rest = rest[n:]
+		}
+
+		assert.Equal(t, entityStates(want), entityStates(p), "%d ahead", ahead)
+		assert.Equal(t, want.entityBudget, p.entityBudget, "%d ahead", ahead)
+	}
+}
+
+// A message that can't be decoded fails when it's applied: the messages and entities before the corrupt data are applied,
+// and so are the messages after it (see demoinfocs.WithIgnorePacketEntitiesPanic()).
+func TestDecodePacketEntities_FailureAhead(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+
+	var decoded any
+
+	for _, m := range []*msg.CSVCMsg_PacketEntities{
+		entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: 2}),
+		entitiesMsg(t, 16,
+			entityOp{index: 5, update: true, arrSize: 3},
+			entityOp{index: 6, serial: 1, arrSize: maxFieldIndex + 1},
+			entityOp{index: 7, serial: 1, arrSize: 1}),
+		entitiesMsg(t, 16, entityOp{index: 7, update: true, arrSize: 4}),
+		entitiesMsg(t, 16, entityOp{index: 6, update: true, arrSize: 4}),
+	} {
+		decoded = p.DecodePacketEntities(decoded, m)
+	}
+
+	arrLen := func(index int32) int { return len(p.entities[index].MustPropertyValue("m_arr").Array()) }
+
+	require.NoError(t, p.ApplyPacketEntities(decoded))
+	assert.Equal(t, 2, arrLen(5))
+
+	require.ErrorContains(t, p.ApplyPacketEntities(decoded), "out of range [0, 65536] (path [0])")
+	assert.Equal(t, 3, arrLen(5))
+	assert.Contains(t, p.entities, int32(6))
+	assert.NotContains(t, p.entities, int32(7))
+
+	require.ErrorContains(t, p.ApplyPacketEntities(decoded), "unable to find existing entity 7")
+
+	require.NoError(t, p.ApplyPacketEntities(decoded))
+	assert.Equal(t, 4, arrLen(6))
+}
+
+// If applying a message fails although it could be decoded, the entities after the failure are missing or the previous ones.
+// Updates decoded for the new ones aren't applied to those.
+func TestApplyPacketEntities_EntityMissingAfterFailure(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 7, serial: 1, arrSize: 2})))
+
+	unregister := p.classesById[0].OnEntityCreated(func(*Entity) { panic(&PropertyNotFoundError{}) })
+
+	assert.Panics(t, func() {
+		_ = p.OnPacketEntities(entitiesMsg(t, 32,
+			entityOp{index: 5, serial: 1, arrSize: 1},
+			entityOp{index: 6, serial: 1, arrSize: 1},
+			entityOp{index: 7, serial: 2, classID: 1, arrSize: 1}))
+	})
+
+	unregister()
+
+	for _, index := range []int32{6, 7} {
+		require.ErrorContains(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: index, update: true, arrSize: 3})),
+			"unable to find existing entity")
+	}
+
+	assert.Len(t, p.entities[7].MustPropertyValue("m_arr").Array(), 2)
+}
+
+// A decoded baseline is replaced when the baseline or the class's serializer changes.
+func TestSetInstanceBaseline_Changed(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+
+	create := func(serial uint64) int {
+		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: serial, noArr: true})))
+
+		return len(p.entities[5].MustPropertyValue("m_arr").Array())
+	}
+
+	for i, n := range []uint64{3, 3, 5} {
+		w := &bitWriter{}
+		w.arrayFieldUpdate(t, n)
+
+		p.SetInstanceBaseline(0, w.buf)
+		assert.EqualValues(t, n, create(uint64(i)))
+	}
+
+	p.classesById[0].serializer = newSerializer("CArr", 1)
+
+	require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 4, noArr: true})))
+}

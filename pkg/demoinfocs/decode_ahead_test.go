@@ -1,0 +1,228 @@
+package demoinfocs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"testing/synctest"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
+)
+
+func readS2Demo(t *testing.T) []byte {
+	t.Helper()
+
+	if testing.Short() {
+		t.Skip("skipping test")
+	}
+
+	demo, err := os.ReadFile("../../test/cs-demos/s2/s2.dem")
+	require.NoError(t, err)
+
+	return demo
+}
+
+// However parsing ends, it leaves no goroutine behind after Close(): synctest.Test() fails if there's one.
+func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
+	t.Parallel()
+
+	demo := readS2Demo(t)
+	errStop := errors.New("stop")
+
+	const lastFrame = 2000
+
+	onLastFrame := func(p *Parser, f func()) {
+		p.On(func(events.FrameDone) {
+			if p.CurrentFrame() == lastFrame {
+				f()
+			}
+		})
+	}
+
+	for name, parse := range map[string]func(t *testing.T, p *Parser){
+		"cancel": func(t *testing.T, p *Parser) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			onLastFrame(p, func() { cancel(errStop) })
+
+			assert.ErrorIs(t, p.ParseToEnd(ctx), errStop)
+			assert.Equal(t, lastFrame, p.CurrentFrame())
+		},
+		"handler panic": func(t *testing.T, p *Parser) {
+			onLastFrame(p, func() { panic(errStop) })
+
+			assert.Panics(t, func() { _ = p.ParseToEnd(t.Context()) })
+		},
+		"truncated": func(t *testing.T, p *Parser) {
+			assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrUnexpectedEndOfDemo)
+		},
+		"not parsed to the end": func(t *testing.T, p *Parser) {
+			_, err := p.ParseNextFrame()
+			assert.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				p := NewParser(bytes.NewReader(demo[:len(demo)/10]))
+				defer p.Close()
+
+				parse(t, p)
+
+				if name != "not parsed to the end" {
+					assert.True(t, p.canDecodeAhead)
+				}
+			})
+		})
+	}
+}
+
+// Entities are only decoded on another goroutine by ParseToEnd(), with a queue,
+// and if no user handler can change the messages before. The result is the same.
+func TestDecodeAhead_SameResult(t *testing.T) {
+	t.Parallel()
+
+	demo := readS2Demo(t)
+	demo = demo[:len(demo)/4]
+
+	type result struct {
+		frames  int
+		updates int
+		states  map[int]string
+	}
+
+	parse := func(t *testing.T, wantAhead bool, opts []Option, before func(p *Parser), toEnd func(p *Parser) error) (res result) {
+		t.Helper()
+
+		p := NewParser(bytes.NewReader(demo), opts...)
+		defer p.Close()
+
+		before(p)
+
+		decodedAhead := false
+
+		p.OnNetMessage(func(*msg.CNETMsg_Tick) {
+			decodedAhead = decodedAhead || p.batch.decodedAhead > 0
+		})
+		p.On(func(events.FrameDone) { res.frames++ })
+		p.On(func(events.DataTablesParsed) {
+			for _, sc := range p.ServerClasses().All() {
+				sc.OnEntityCreated(func(e *st.Entity) {
+					e.OnUpdateFinished(func() { res.updates++ })
+				})
+			}
+		})
+
+		require.ErrorIs(t, toEnd(p), ErrUnexpectedEndOfDemo)
+		assert.Equal(t, wantAhead, decodedAhead)
+
+		res.states = map[int]string{}
+		for id, e := range p.GameState().Entities() {
+			res.states[id] = e.String()
+		}
+
+		return res
+	}
+
+	nothing := func(*Parser) {}
+	parseToEnd := func(p *Parser) error { return p.ParseToEnd(t.Context()) }
+
+	want := parse(t, true, nil, nothing, parseToEnd)
+	require.Greater(t, want.frames, 1000)
+	require.NotEmpty(t, want.states)
+
+	for name, f := range map[string]func(t *testing.T) result{
+		"sequential": func(t *testing.T) result {
+			return parse(t, false, []Option{WithMsgQueueBufferSize(0)}, nothing, parseToEnd)
+		},
+		"ParseNextFrame": func(t *testing.T) result {
+			return parse(t, false, nil, nothing, func(p *Parser) error {
+				for {
+					if more, err := p.ParseNextFrame(); err != nil || !more {
+						return err
+					}
+				}
+			})
+		},
+		"ParseNextFrame first": func(t *testing.T) result {
+			return parse(t, true, nil, nothing, func(p *Parser) error {
+				for range 100 {
+					_, err := p.ParseNextFrame()
+					require.NoError(t, err)
+				}
+
+				return parseToEnd(p)
+			})
+		},
+		"handler of the message": func(t *testing.T) result {
+			return parse(t, false, nil, func(p *Parser) {
+				p.OnNetMessage(func(*msg.CSVCMsg_PacketEntities) {})
+			}, parseToEnd)
+		},
+		"handler of all messages": func(t *testing.T) result {
+			return parse(t, false, nil, func(p *Parser) {
+				p.OnNetMessage(func(proto.Message) {})
+			}, parseToEnd)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, want, f(t))
+		})
+	}
+}
+
+// decodeAhead stops at messages that change what decoding depends on, and before decoding a lot.
+func TestDecodeAhead_Stops(t *testing.T) {
+	t.Parallel()
+
+	message := func(size int) *msg.CSVCMsg_PacketEntities {
+		return &msg.CSVCMsg_PacketEntities{EntityData: make([]byte, size), LegacyIsDelta: proto.Bool(true)}
+	}
+
+	entities := func(size int) *packetEntities {
+		e := new(packetEntities)
+		e.msg.EntityData, e.msg.LegacyIsDelta = make([]byte, size), proto.Bool(true)
+
+		return e
+	}
+
+	for name, tc := range map[string]struct {
+		msgs    []any
+		stopped bool
+		decoded int
+		goOn    bool
+	}{
+		"nothing to stop at": {[]any{entities(1), &msg.CNETMsg_Tick{}, message(1)}, false, 2, true},
+		"string table":       {[]any{entities(1), &msg.CSVCMsg_UpdateStringTable{}, entities(1)}, false, 1, false},
+		"schema":             {[]any{&msg.CDemoSendTables{}, entities(1)}, false, 0, false},
+		"size":               {[]any{entities(maxDecodedAhead), entities(1), entities(1)}, false, 1, false},
+		"parsing stopped":    {[]any{entities(1)}, true, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			p := NewParser(bytes.NewReader(nil))
+			defer p.Close()
+
+			p.abort.stopped.Store(tc.stopped)
+
+			b := new(frameBatch)
+			for _, m := range tc.msgs {
+				b.msgs = append(b.msgs, queuedMsg{msg: m})
+			}
+
+			assert.Equal(t, tc.goOn, p.decodeAhead(b))
+			assert.Equal(t, tc.decoded, b.decodedAhead)
+		})
+	}
+}

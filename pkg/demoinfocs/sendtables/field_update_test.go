@@ -82,7 +82,7 @@ func TestDecode_FailureAfterNewParent(t *testing.T) {
 	budget := newEntityBudget()
 
 	requirePanicContaining(t, "insufficient buffer", func() {
-		e.readFields(newReader(w.buf), &fieldUpdates{}, &budget)
+		readFields(e, newReader(w.buf), &fieldUpdates{}, &budget)
 	})
 
 	assert.Equal(t, []any{nil, nil, nil}, e.state.get(pathOf(0)))

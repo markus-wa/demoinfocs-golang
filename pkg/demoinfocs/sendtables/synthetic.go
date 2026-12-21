@@ -140,7 +140,7 @@ func fireSyntheticEntityHandlers(p *parser, e *Entity, op stbridge.EntityOp) {
 	}
 }
 
-// syntheticCreate mirrors parser.OnPacketEntities for a newly created entity.
+// syntheticCreate mirrors parser.ApplyPacketEntities for a newly created entity.
 // The created-handlers of p's class (if p isn't nil) fire, not those of the entity's own class copy.
 func syntheticCreate(e *Entity, p *parser) {
 	createdHandlers := e.class.createdHandlers
@@ -162,8 +162,8 @@ func syntheticCreate(e *Entity, p *parser) {
 	e.fireUpdateFinished()
 }
 
-// syntheticSet sets the given values in field-path order, like Entity.readFields does.
-// With finish, it mirrors parser.OnPacketEntities for an updated entity.
+// syntheticSet sets the given values in field-path order, like Entity.apply does.
+// With finish, it mirrors parser.ApplyPacketEntities for an updated entity.
 func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, finish bool) {
 	if len(names) != len(values) {
 		_panicf("synthetic entity: %d property names but %d values", len(names), len(values))
@@ -190,7 +190,7 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 		return slices.Compare(a.fp.path[:a.fp.last+1], b.fp.path[:b.fp.last+1])
 	})
 
-	// Like parser.OnPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
+	// Like parser.ApplyPacketEntities, an update re-activates a destroyed entity and brings back an entity that left
 	// the PVS before its fields are read, also without finish (so Destroy and Leave work again afterwards).
 	// Only finish fires the entity handlers (Entered).
 	op := stbridge.EntityOpUpdated
@@ -246,7 +246,7 @@ func (e *Entity) setSyntheticArray(fp *fieldPath, elems []any) {
 	arr.state = resized
 }
 
-// syntheticDestroy mirrors parser.OnPacketEntities for a deleted entity,
+// syntheticDestroy mirrors parser.ApplyPacketEntities for a deleted entity,
 // with replaced for one whose index is reused for a new entity (see Entity.Replaced()).
 func syntheticDestroy(e *Entity, p *parser, replaced bool) {
 	if !e.active {
@@ -258,7 +258,7 @@ func syntheticDestroy(e *Entity, p *parser, replaced bool) {
 	fireSyntheticEntityHandlers(p, e, stbridge.EntityOpLeft|stbridge.EntityOpDeleted)
 }
 
-// syntheticLeave mirrors parser.OnPacketEntities for an entity that leaves the PVS without being deleted.
+// syntheticLeave mirrors parser.ApplyPacketEntities for an entity that leaves the PVS without being deleted.
 func syntheticLeave(e *Entity, p *parser) {
 	if !e.active || !e.inPVS {
 		return // entity has already been destroyed or left the PVS

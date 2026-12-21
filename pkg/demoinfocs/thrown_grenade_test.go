@@ -710,7 +710,11 @@ type failingEntityParser struct {
 	update func()
 }
 
-func (p failingEntityParser) OnPacketEntities(*msg.CSVCMsg_PacketEntities) error {
+func (p failingEntityParser) DecodePacketEntities(any, *msg.CSVCMsg_PacketEntities) any {
+	return nil
+}
+
+func (p failingEntityParser) ApplyPacketEntities(any) error {
 	p.update()
 
 	return errors.New("decoding failed")
@@ -738,6 +742,7 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 		"decode error after the weapon was destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
 			gt.p.ignorePacketEntitiesPanic = true
 			gt.p.stParser = failingEntityParser{gt.p.stParser, func() { stfake.Destroy(gt.weapons[testFlashA]) }}
+			gt.p.batch = new(frameBatch)
 			gt.p.handlePacketEntities(new(msg.CSVCMsg_PacketEntities))
 		},
 		"acting pawn": func(gt *thrownGrenadeTest, controller *st.Entity) {
