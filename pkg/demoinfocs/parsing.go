@@ -405,10 +405,12 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 // (the caller decides what to do, see parseFrame()).
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
 func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCompressed, isCSTVBroadcast bool) (buf []byte, bp *[]byte, err error) {
-	limit := framePayloadLimit(msgType)
-	if uint64(size) > limit {
-		return nil, nil, fmt.Errorf("%w: %v payload of %d bytes exceeds the limit of %d bytes", errFrameTooLarge, msgType, size, limit)
+	err = checkFramePayloadSize(msgType, size)
+	if err != nil {
+		return nil, nil, err
 	}
+
+	limit := framePayloadLimit(msgType)
 
 	n := int(size)
 
@@ -637,13 +639,25 @@ func (p *Parser) parseFrame() (bool, error) {
 
 // decodeFrame reads and decodes the current frame's payload into m and queues it.
 // For (full) packets, the embedded net-messages are decoded and queued as well (see decodeDemoPacket()),
-// nothing is queued for a frame that can't be decoded completely.
+// nothing is queued for a frame that can't be decoded completely. Broadcast DEM_SpawnGroups frames are skipped (#887).
 func (p *Parser) decodeFrame(
 	m proto.Message,
 	size uint32,
 	msgType msg.EDemoCommands,
 	msgCompressed, isCSTVBroadcast bool,
 ) error {
+	// shortcut(#887): the broadcast layout of DEM_SpawnGroups is unknown, so it's skipped and no *msg.CDemoSpawnGroups is dispatched
+	if isCSTVBroadcast && msgType == msg.EDemoCommands_DEM_SpawnGroups {
+		err := checkFramePayloadSize(msgType, size)
+		if err != nil {
+			return err
+		}
+
+		p.skipPayload(size)
+
+		return nil
+	}
+
 	buf, bp, err := p.readFramePayload(msgType, size, msgCompressed, isCSTVBroadcast)
 	if err != nil {
 		return err
@@ -653,13 +667,6 @@ func (p *Parser) decodeFrame(
 		switch m := m.(type) {
 		case *msg.CDemoPacket:
 			m.Data = buf
-
-		case *msg.CDemoSpawnGroups:
-			if len(buf) == 0 {
-				return errors.New("empty DEM_SpawnGroups payload") //nolint:err113 // only used as cause of a DecodeError
-			}
-
-			m.Msgs = [][]byte{buf[1:]} // TODO: index might be a varint, also we should collect all entries into one msg
 
 		default:
 			err = proto.Unmarshal(buf, m)

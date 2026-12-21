@@ -109,6 +109,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Errors from your `io.Reader`: a panic → an error `reading demo: …`.
 - `NewParser` on an empty or failing stream: panics → returns the parser; the error comes from `ParseToEnd`/`ParseNextFrame`.
 - Corrupt frame other than `DEM_FullPacket`: `ParserWarn` + empty message → `ErrDecodeFailed`.
+- Broadcasts: `OnNetMessage(*msg.CDemoSpawnGroups)` called with a guessed payload → not called (#887).
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.

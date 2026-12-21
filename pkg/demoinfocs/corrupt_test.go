@@ -937,7 +937,8 @@ func cstvFrame(cmd msg.EDemoCommands, size uint32, payload []byte) []byte {
 	return append(b, payload...)
 }
 
-func parseCSTV(t *testing.T, frames ...[]byte) error {
+// parseCSTV parses the frames as a CSTV broadcast. setup, if not nil, is called with the parser before parsing.
+func parseCSTV(t *testing.T, setup func(*Parser), frames ...[]byte) error {
 	t.Helper()
 
 	cfg := newConfig(nil)
@@ -946,48 +947,74 @@ func parseCSTV(t *testing.T, frames ...[]byte) error {
 	p := newParserFromConfig(bytes.NewReader(bytes.Join(frames, nil)), cfg)
 	defer p.Close()
 
+	if setup != nil {
+		setup(p)
+	}
+
 	return p.ParseToEnd(t.Context())
+}
+
+// The broadcast layout of DEM_SpawnGroups is unknown (#887), so the frame is skipped whatever its payload.
+func TestCSTV_SpawnGroupsSkipped(t *testing.T) {
+	t.Parallel()
+
+	for name, payload := range map[string][]byte{"empty": nil, "non-empty": {1, 2, 3, 4}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dispatched := 0
+
+			err := parseCSTV(t,
+				func(p *Parser) {
+					p.OnNetMessage(func(*msg.CDemoSpawnGroups) { dispatched++ })
+				},
+				cstvFrame(msg.EDemoCommands_DEM_SpawnGroups, uint32(len(payload)), payload),
+				cstvFrame(msg.EDemoCommands_DEM_Stop, 0, nil),
+			)
+
+			require.NoError(t, err)
+			assert.Zero(t, dispatched)
+		})
+	}
 }
 
 // Not parallel, see fuzzcheck.AllocatedBytes().
 //
 //nolint:paralleltest
 func TestCSTV_Corrupt(t *testing.T) {
-	t.Run("oversize frame", func(t *testing.T) {
-		var err error
+	for name, cmd := range map[string]msg.EDemoCommands{
+		"oversize frame":        msg.EDemoCommands_DEM_Packet,
+		"oversize spawn groups": msg.EDemoCommands_DEM_SpawnGroups,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var err error
 
-		allocated := fuzzcheck.AllocatedBytes(func() {
-			err = parseCSTV(t, cstvFrame(msg.EDemoCommands_DEM_Packet, maxFramePayload+1, make([]byte, 64)))
+			allocated := fuzzcheck.AllocatedBytes(func() {
+				err = parseCSTV(t, nil, cstvFrame(cmd, maxFramePayload+1, make([]byte, 64)))
+			})
+
+			require.ErrorIs(t, err, ErrDecodeFailed)
+			assert.ErrorIs(t, err, errFrameTooLarge)
+			assert.Less(t, allocated, uint64(4<<20))
 		})
-
-		require.ErrorIs(t, err, ErrDecodeFailed)
-		assert.Contains(t, err.Error(), "payload of 16777217 bytes exceeds the limit")
-		assert.Less(t, allocated, uint64(4<<20))
-	})
+	}
 
 	t.Run("truncated", func(t *testing.T) {
 		var err error
 
 		allocated := fuzzcheck.AllocatedBytes(func() {
-			err = parseCSTV(t, cstvFrame(msg.EDemoCommands_DEM_Packet, maxFramePayload, make([]byte, 64)))
+			err = parseCSTV(t, nil, cstvFrame(msg.EDemoCommands_DEM_Packet, maxFramePayload, make([]byte, 64)))
 		})
 
 		assertTruncated(t, err)
 		assert.Less(t, allocated, uint64(4<<20))
 	})
 
-	t.Run("empty spawn groups", func(t *testing.T) {
-		err := parseCSTV(t, cstvFrame(msg.EDemoCommands_DEM_SpawnGroups, 0, nil), cstvFrame(msg.EDemoCommands_DEM_Stop, 0, nil))
-
-		require.ErrorIs(t, err, ErrDecodeFailed)
-		assert.Contains(t, err.Error(), "empty DEM_SpawnGroups payload")
-	})
-
 	t.Run("snappy bomb", func(t *testing.T) {
 		payload := binary.AppendUvarint(nil, maxFramePayload)
 		payload = append(payload, make([]byte, 100)...)
 
-		err := parseCSTV(t, cstvFrame(msg.EDemoCommands_DEM_Packet|msg.EDemoCommands_DEM_IsCompressed, uint32(len(payload)), payload))
+		err := parseCSTV(t, nil, cstvFrame(msg.EDemoCommands_DEM_Packet|msg.EDemoCommands_DEM_IsCompressed, uint32(len(payload)), payload))
 
 		require.ErrorIs(t, err, ErrDecodeFailed)
 		assert.ErrorIs(t, err, errSnappyLimit)
