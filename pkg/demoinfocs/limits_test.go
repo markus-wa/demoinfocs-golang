@@ -32,11 +32,7 @@ func TestCloseReleasesFrameBuffers(t *testing.T) {
 		compressedFrame(msg.EDemoCommands_DEM_AnimationData, 0, payload), stopFrame())))
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
-	assert.NotNil(t, p.largeFrameBuf)
-	assert.NotNil(t, p.snappyScratch)
-
-	require.NoError(t, p.Close())
-	assert.Nil(t, p.largeFrameBuf)
+	assert.Nil(t, p.largeFrameBuf, "released once parsing is done")
 	assert.Nil(t, p.snappyScratch)
 }
 

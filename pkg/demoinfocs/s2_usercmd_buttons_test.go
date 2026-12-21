@@ -76,7 +76,6 @@ func TestUserCmdButtons_CancelStopsRemainingEvents(t *testing.T) {
 			t.Run(name+"/"+caseName, func(t *testing.T) {
 				demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
 				p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
-				t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 				pl := csNewPlayer(p.demoInfoProvider)
 				csPlayer(pl).EntityID = userCmdTestSlot + 1

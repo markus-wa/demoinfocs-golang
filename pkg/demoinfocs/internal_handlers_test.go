@@ -20,9 +20,9 @@ func newInternalHandlerTestParser(t *testing.T) *Parser {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(make([]byte, 1024)))
-	t.Cleanup(func() { _ = p.Close() })
 
 	p.initMsgQueue(1)
+	p.startMsgQueue()
 
 	return p
 }

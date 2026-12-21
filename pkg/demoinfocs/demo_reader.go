@@ -19,8 +19,8 @@ import (
 //
 // Panics of the stream itself are tagged as user-code panics, ParseToEnd() / ParseNextFrame() re-panic them as *PanicError.
 //
-// It deliberately doesn't implement io.Closer, otherwise the bit reader would close the stream.
-// Parser.Close() closes it instead.
+// It deliberately doesn't implement io.Closer, otherwise the bit reader would close the stream:
+// whoever opened the stream closes it.
 type demoReader struct {
 	r          io.Reader
 	pendingErr error // the last Read() of r returned data together with this (normalized) error, returned by the next Read()

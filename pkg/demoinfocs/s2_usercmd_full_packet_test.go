@@ -77,7 +77,6 @@ func parseUserCmdDemoWith(t *testing.T, mode UserCmdParsingMode, handleNetMessag
 
 	demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
 	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
-	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 	pl := csNewPlayer(p.demoInfoProvider)
 	csPlayer(pl).EntityID = userCmdTestSlot + 1
@@ -260,7 +259,6 @@ func TestUserCmd_DisabledSkipsLiveMessages(t *testing.T) {
 	)
 
 	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(UserCmdParsingDisabled))
-	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 	var userCmdMsgs, ticks int
 
@@ -327,7 +325,6 @@ func TestFullPacketUserCmd_NotANetMessage(t *testing.T) {
 			)
 
 			p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(tc.mode))
-			t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 			var types []reflect.Type
 

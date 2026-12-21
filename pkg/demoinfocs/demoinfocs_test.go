@@ -323,7 +323,9 @@ func TestParseToEnd_CancelFromOtherGoroutineThenClose(t *testing.T) {
 
 	f := openFile(t, s2DemPath)
 
-	p := demoinfocs.NewParser(f) // p.Close() closes f
+	defer mustClose(t, f)
+
+	p := demoinfocs.NewParser(f)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -338,7 +340,6 @@ func TestParseToEnd_CancelFromOtherGoroutineThenClose(t *testing.T) {
 
 	err := p.ParseToEnd(ctx)
 	assert.ErrorIs(t, err, context.Canceled)
-	assert.NoError(t, p.Close())
 }
 
 // See https://github.com/markus-wa/demoinfocs-golang/issues/276

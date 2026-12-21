@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	dispatch "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
@@ -25,7 +28,6 @@ func TestParser_CurrentFrame(t *testing.T) {
 
 func TestParser_ServerClasses_BeforeParsing(t *testing.T) {
 	p := NewParser(bytes.NewReader(make([]byte, 1024)))
-	defer p.Close()
 
 	assert.NotPanics(t, func() {
 		assert.Nil(t, p.ServerClasses().All())
@@ -97,7 +99,6 @@ func finishParsingWith(t *testing.T, r any) (err error) {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(nil))
-	t.Cleanup(func() { _ = p.Close() })
 
 	return p.finishParsing(r, nil, true, func() {})
 }
@@ -181,26 +182,46 @@ func TestParser_SetError_Multiple(t *testing.T) {
 	assert.Same(t, err, errorOf(&p.abort))
 }
 
-func TestParser_Close(t *testing.T) {
-	p := new(Parser)
-	q := make(chan any, 1)
+// queueGoroutines counts the message-handling goroutines of p (other tests' parsers may run concurrently).
+func queueGoroutines(p *Parser) int {
+	buf := make([]byte, 1<<22)
+	buf = buf[:runtime.Stack(buf, true)]
 
-	p.msgDispatcher = new(dispatch.Dispatcher)
-	p.msgDispatcher.AddQueues(q)
+	return bytes.Count(buf, fmt.Appendf(nil, "godispatch.(*Dispatcher).dispatchQueue(%p", p.msgDispatcher))
+}
 
-	called := false
-	p.msgDispatcher.RegisterHandler(func(any) {
-		called = true
-	})
+// Nothing runs between ParseNextFrame() calls, so a caller can stop calling it at any frame (no Close()).
+func TestParseNextFrame_NoGoroutineBetweenCalls(t *testing.T) {
+	t.Parallel()
 
-	err := p.Close()
-	assert.NoError(t, err)
+	if _, err := os.Stat(s2DemPathInternal); err != nil {
+		t.Skip("demo not available")
+	}
 
-	q <- "this should not trigger the handler"
+	f, err := os.Open(s2DemPathInternal)
+	require.NoError(t, err)
 
-	p.msgDispatcher.SyncAllQueues()
+	defer f.Close()
 
-	assert.False(t, called)
+	p := NewParser(f)
+
+	for range 100 {
+		more, err := p.ParseNextFrame()
+		require.NoError(t, err)
+		require.True(t, more)
+
+		// the goroutine exits right after ParseNextFrame() saw it handle the last message
+		assert.Eventually(t, func() bool { return queueGoroutines(p) == 0 }, time.Second, time.Millisecond,
+			"no goroutine may outlive a ParseNextFrame() call")
+	}
+}
+
+func TestNewParser_NoGoroutineBeforeParsing(t *testing.T) {
+	t.Parallel()
+
+	p := NewParser(bytes.NewReader(nil), WithMsgQueueBufferSize(0))
+
+	assert.Zero(t, queueGoroutines(p))
 }
 
 // TestParser_SetError_UnregistersHandlers ensures that recording a fatal error

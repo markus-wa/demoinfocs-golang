@@ -63,7 +63,6 @@ func TestNewParser_AppliesOptions(t *testing.T) {
 		WithEagerVelocityTracking(true),
 		WithNetMessageDecryptionKey([]byte("key")),
 	)
-	defer p.Close()
 
 	assert.NotNil(t, p.msgQueue, "sequential parsing should init the queue right away")
 	assert.True(t, p.eagerVelocityTracking)
@@ -100,7 +99,6 @@ func newBroadcastReader(t *testing.T) *broadcast.Reader {
 
 func TestNewParser_DetectsBroadcastReader(t *testing.T) {
 	p := NewParser(newBroadcastReader(t))
-	defer p.Close()
 
 	assert.Equal(t, demoFormatCSTVBroadcast, p.config.Format)
 
@@ -113,7 +111,6 @@ func TestNewParser_DetectsBroadcastReader(t *testing.T) {
 func TestNewParser_WrappedBroadcastReaderIsNotDetected(t *testing.T) {
 	// the same bytes through a wrapper are read as a .dem file
 	p := NewParser(bufio.NewReader(newBroadcastReader(t)))
-	defer p.Close()
 
 	assert.Equal(t, demoFormatFile, p.config.Format)
 
