@@ -106,20 +106,29 @@ func parseSequentially(t *testing.T, r io.Reader) (*frameRecorder, error) {
 	return rec, p.ParseToEnd(t.Context())
 }
 
+// testSections is the most sections the tests parse, independent of the cores of the machine.
+const testSections = 8
+
 func parseSections(ctx context.Context, r io.ReaderAt, configure ...func(i int, p *demoinfocs.Parser)) ([]*frameRecorder, error) {
-	var sections []*frameRecorder
+	return parseSectionsWith(ctx, r, []demoinfocs.Option{demoinfocs.WithSections(testSections)}, configure...)
+}
+
+func parseSectionsWith(ctx context.Context, r io.ReaderAt, opts []demoinfocs.Option,
+	configure ...func(i int, p *demoinfocs.Parser),
+) ([]*frameRecorder, error) {
+	var recs []*frameRecorder
 
 	err := demoinfocs.ParseSections(ctx, r, func(p *demoinfocs.Parser) error {
 		for _, c := range configure {
-			c(len(sections), p)
+			c(len(recs), p)
 		}
 
-		sections = append(sections, newFrameRecorder(p))
+		recs = append(recs, newFrameRecorder(p))
 
 		return nil
-	})
+	}, opts...)
 
-	return sections, err
+	return recs, err
 }
 
 func readDemo(t *testing.T, path string) []byte {
@@ -163,24 +172,25 @@ func assertSameAsSequential(t *testing.T, want *frameRecorder, sections []*frame
 	assert.Equal(t, want.warns, got.warns)
 }
 
-// Not parallel: GOMAXPROCS sets the number of sections.
 func TestParseSections_SameAsParseToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping test due to -short flag")
 	}
 
-	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(16))
+	t.Parallel()
 
 	tests := []struct {
 		path     string
 		sections int
 	}{
-		{path: s2DemPath, sections: 8},
+		{path: s2DemPath, sections: testSections},
 		{path: s2DMDemPath, sections: 1}, // its only full packet is the first frame
 	}
 
 	for _, tt := range tests {
 		t.Run(filepath.Base(tt.path), func(t *testing.T) {
+			t.Parallel()
+
 			demo := readDemo(t, tt.path)
 
 			want, err := parseSequentially(t, bytes.NewReader(demo))
@@ -194,17 +204,17 @@ func TestParseSections_SameAsParseToEnd(t *testing.T) {
 			assert.NotEmpty(t, want.frames)
 		})
 	}
+}
 
-	t.Run("one core", func(t *testing.T) {
-		runtime.GOMAXPROCS(1)
-		defer runtime.GOMAXPROCS(16)
+// Not parallel: GOMAXPROCS sets the number of sections by default.
+func TestParseSections_OneCore(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 
-		demo := readDemo(t, s2DemPath)
+	demo := readDemo(t, s2DemPath)
 
-		sections, err := parseSections(t.Context(), bytes.NewReader(demo))
-		require.NoError(t, err)
-		assert.Len(t, sections, 1)
-	})
+	sections, err := parseSectionsWith(t.Context(), bytes.NewReader(demo), nil)
+	require.NoError(t, err)
+	assert.Len(t, sections, 1)
 }
 
 func TestParseSections_Truncated(t *testing.T) {
@@ -215,7 +225,7 @@ func TestParseSections_Truncated(t *testing.T) {
 	t.Parallel()
 
 	demo := readDemo(t, s2DemPath)
-	offsets := demoinfocs.SectionOffsets(bytes.NewReader(demo), 16)
+	offsets := demoinfocs.SectionOffsets(bytes.NewReader(demo), testSections)
 	require.Len(t, offsets, 7)
 
 	demo = demo[:offsets[5]+12345]
@@ -240,7 +250,7 @@ func TestParseSections_BrokenFullPacket(t *testing.T) {
 	t.Parallel()
 
 	demo := readDemo(t, s2DemPath)
-	offsets := demoinfocs.SectionOffsets(bytes.NewReader(demo), 16)
+	offsets := demoinfocs.SectionOffsets(bytes.NewReader(demo), testSections)
 	require.Len(t, offsets, 7)
 
 	for i := range 100 {

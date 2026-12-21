@@ -81,7 +81,13 @@ Example, counting the kills of each section:
 */
 func ParseSections(ctx context.Context, r io.ReaderAt, configure ParserCallback, opts ...Option) error {
 	cfg := newConfig(opts)
-	sections := splitDemo(r, cfg, max(1, runtime.GOMAXPROCS(0)/2)) // a Parser runs on several goroutines
+
+	n := cfg.sections
+	if n == 0 {
+		n = max(1, runtime.GOMAXPROCS(0)/2)
+	}
+
+	sections := splitDemo(r, cfg, n)
 	parsers := make([]*Parser, len(sections))
 
 	for i, s := range sections {

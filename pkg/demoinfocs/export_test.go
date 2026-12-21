@@ -12,9 +12,14 @@ func ApplyPacketEntities(p *Parser, m *msg.CSVCMsg_PacketEntities) {
 	p.handlePacketEntities(m)
 }
 
-// SectionOffsets returns the offsets of the sections ParseSections() would parse with n cores, but the first.
+// WithSections sets the most sections ParseSections() parses, instead of the default (it depends on the cores).
+func WithSections(n int) Option {
+	return func(c *config) { c.sections = n }
+}
+
+// SectionOffsets returns the offsets of the sections ParseSections() parses with WithSections(n), but the first.
 func SectionOffsets(r io.ReaderAt, n int) (offsets []int64) {
-	for _, s := range splitDemo(r, newConfig(nil), n/2)[1:] {
+	for _, s := range splitDemo(r, newConfig(nil), n)[1:] {
 		offsets = append(offsets, s.offset)
 	}
 
