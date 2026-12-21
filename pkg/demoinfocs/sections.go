@@ -299,10 +299,8 @@ func (s *section) takeOver() bool {
 // splitDemo splits the demo into up to n sections, see ParseSections().
 func splitDemo(r io.ReaderAt, cfg config, n int) []*section {
 	idx := indexDemo(r)
-	first := &section{started: make(chan struct{})}
-	first.warmedUp(false) // it has no warm-up
-
-	sections := []*section{first}
+	sections := []*section{{started: make(chan struct{})}}
+	sections[0].warmedUp(false) // the first one has no warm-up
 
 	bounds := idx.boundaries(n)
 	if len(bounds) == 0 {
