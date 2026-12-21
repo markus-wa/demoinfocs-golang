@@ -116,6 +116,8 @@ func msgQueueSize(ticks int) int {
 // no further events are dispatched, all handlers are unregistered, net-messages that are already
 // queued are dropped and context.Cause(ctx) is returned, so errors.Is(err, context.Canceled)
 // and errors.Is(err, context.DeadlineExceeded) can be used to detect it.
+// Entity handlers (sendtables callbacks such as ServerClass.OnEntityCreated() and Property.OnUpdate()) can still be
+// called for the rest of the CSVCMsg_PacketEntities message that's being applied when ctx is done.
 // If ctx is already done, ParseToEnd returns right away without parsing anything.
 // To stop parsing from a handler, cancel ctx (e.g. via context.WithCancelCause()) - don't panic.
 //
