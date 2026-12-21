@@ -3,7 +3,6 @@ package demoinfocs
 import (
 	"embed"
 	"fmt"
-	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -288,13 +287,22 @@ var bidirectionalMessageCreators = map[msg.Bidirectional_Messages]func() proto.M
 }
 
 type pendingMessage struct {
-	t   int32
-	buf []byte
+	t        int32
+	priority int // see messagePriority()
+	buf      []byte
 }
 
-// Calculates the priority of the message. Lower is more important.
-func (m *pendingMessage) priority() int {
-	switch m.t {
+// Priorities of net-messages: the messages of a packet are queued in this order, see queueNetMessages().
+const (
+	priorityContext = iota
+	priorityDefault
+	priorityEntities
+	numPriorities
+)
+
+// messagePriority returns the priority of messages of type t.
+func messagePriority(t int32) int {
+	switch t {
 	case
 		// These messages provide context needed for the rest of the tick
 		// and should have the highest priority.
@@ -302,16 +310,16 @@ func (m *pendingMessage) priority() int {
 		int32(msg.SVC_Messages_svc_CreateStringTable),
 		int32(msg.SVC_Messages_svc_UpdateStringTable),
 		int32(msg.NET_Messages_net_SpawnGroup_Load):
-		return -10
+		return priorityContext
 
 	case
 		// These messages benefit from having context but may also need to
 		// provide context in terms of delta updates.
 		int32(msg.SVC_Messages_svc_PacketEntities):
-		return 5
+		return priorityEntities
 	}
 
-	return 0
+	return priorityDefault
 }
 
 // msgCreatorForType returns the creator for a net-message type, or nil if the type is unknown.
@@ -428,17 +436,20 @@ func (p *Parser) queueNetMessages(b *frameBatch, tick ingameTickNumber, data []b
 		buf := b.alloc(int(size))
 		r.read(buf)
 
-		p.pendingMessagesCache = append(p.pendingMessagesCache, pendingMessage{t, buf})
+		p.pendingMessagesCache = append(p.pendingMessagesCache, pendingMessage{t: t, priority: messagePriority(t), buf: buf})
 	}
 
-	slices.SortStableFunc(p.pendingMessagesCache, func(a, b pendingMessage) int {
-		return a.priority() - b.priority()
-	})
+	// A pass per priority is faster than sorting the few messages.
+	for priority := range numPriorities {
+		for _, m := range p.pendingMessagesCache {
+			if m.priority != priority {
+				continue
+			}
 
-	for _, m := range p.pendingMessagesCache {
-		err := p.queueNetMessage(b, m, isFullPacket)
-		if err != nil {
-			return fmt.Errorf("failed to unmarshal net-message of type %d: %w", m.t, err)
+			err := p.queueNetMessage(b, m, isFullPacket)
+			if err != nil {
+				return fmt.Errorf("failed to unmarshal net-message of type %d: %w", m.t, err)
+			}
 		}
 	}
 
