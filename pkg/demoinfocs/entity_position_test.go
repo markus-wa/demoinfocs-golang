@@ -4,12 +4,11 @@ import (
 	"testing"
 
 	"github.com/golang/geo/r3"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
 	st "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/sendtables"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Entities without a CBodyComponent (controllers, team entities, ...) have no position properties.
