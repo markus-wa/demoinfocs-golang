@@ -13,74 +13,102 @@ type fpHuffNode struct {
 	value int16
 }
 
-// fpHuffNodes is the pre-built flat huffman tree used by readFieldPaths.
+// fpHuffNodes is the flat huffman tree of the field path operations, only used to build the tables below.
 // The root is always at index 0.
 var fpHuffNodes []fpHuffNode
 
-const (
-	// fpHuffBits is the number of bits peeked per fpHuffLUT lookup.
-	// Must cover the majority of code lengths in one lookup; the observed
-	// max code length for the field-path table is 17.
-	fpHuffBits = 10
-	// fpHuffLeafMarker marks fpHuffLUT entries that resolve to a leaf.
-	// node then stores ^op so the marker cannot collide with a tree index.
-	fpHuffLeafMarker = int16(-0x8000)
-)
-
-// fpHuffLUTEntry is one fpHuffLUT slot: the tree node to continue from
-// (fpHuffLeafMarker|~op for leaves) and the number of bits consumed.
-type fpHuffLUTEntry struct {
-	consumed uint32
-	node     int16
+// fpRun is what the next fpRunBits bits of the stream decode to: up to 3 of the operations PlusOne to PlusFour,
+// which are 60% of all, and the operation after them.
+type fpRun struct {
+	bits  uint8    // size of the codes
+	count uint8    // number of Plus operations
+	last  [3]uint8 // increase of the last component after the first, second and all of them
+	op    uint8    // fpOpNone if the bits don't have the whole code
 }
 
-// fpHuffLUT is a peek table built from fpHuffNodes; indexed by the next
-// fpHuffBits bits of the stream. The reader's bit order is LSB-first
-// (next bit = LSB of bitVal), so stream bit i lives at index bit i.
-var fpHuffLUT [1 << fpHuffBits]fpHuffLUTEntry
+const (
+	fpRunBits = 11
+	// fpOpNone is the op of fpRuns without one. Without Plus operations too, the code is longer than fpRunBits.
+	fpOpNone = 0xff
 
-// buildFpHuffLUT fills fpHuffLUT from fpHuffNodes.
-// For every tree leaf at depth <= fpHuffBits, all table indices whose low
-// `depth` bits are the leaf's code (first-read bit = LSB) are filled with
-// that leaf. Deeper codes resolve to the tree node reached after fpHuffBits
-// bits (node >= 0), which readFieldPaths continues from with the per-bit walk.
-func buildFpHuffLUT() {
-	var fill func(node int16, depth int, code uint32)
+	// The codes longer than fpRunBits have the same first bits, so the bits after those are enough to tell them apart.
+	fpLongPrefixBits = 10
+	fpLongCodeBits   = 17
+)
 
-	fill = func(node int16, depth int, code uint32) {
-		n := fpHuffNodes[node]
+// fpHuffCode is a huffman code of fpHuffNodes: the field path operation and the size of its code in bits.
+type fpHuffCode struct {
+	op   uint8
+	bits uint8
+}
 
-		if n.left < 0 {
-			entry := fpHuffLUTEntry{consumed: uint32(depth), node: fpHuffLeafMarker | ^n.value}
+var (
+	// fpRuns is indexed by the next bits of the stream. The stream's bit order is LSB-first,
+	// so stream bit i lives at index bit i.
+	fpRuns [1 << fpRunBits]fpRun
+	// fpLongCodes is indexed by the bits after the first fpLongPrefixBits.
+	fpLongCodes [1 << (fpLongCodeBits - fpLongPrefixBits)]fpHuffCode
+)
 
-			// leaf: replicate across the remaining (high) padding
-			shift := uint32(fpHuffBits - depth)
-			for tail := uint32(0); tail < 1<<shift; tail++ {
-				fpHuffLUT[code|(tail<<depth)] = entry
-			}
+// fieldPathCode returns the operation whose code x starts with, by walking the huffman tree.
+func fieldPathCode(x uint64) fpHuffCode {
+	var node, depth int
 
-			return
+	for fpHuffNodes[node].left >= 0 {
+		if x>>depth&1 == 0 {
+			node = int(fpHuffNodes[node].left)
+		} else {
+			node = int(fpHuffNodes[node].right)
 		}
 
-		if depth == fpHuffBits {
-			entry := fpHuffLUTEntry{consumed: fpHuffBits, node: node}
-			fpHuffLUT[code] = entry
-
-			return
-		}
-
-		// first-read bit = LSB: left (0) keeps the bit unset, right (1) sets it
-		fill(n.left, depth+1, code)
-		fill(n.right, depth+1, code|1<<depth)
+		depth++
 	}
 
-	fill(0, 0, 0)
+	return fpHuffCode{op: uint8(fpHuffNodes[node].value), bits: uint8(depth)}
+}
+
+func newFieldPathRun(x uint64) fpRun {
+	run := fpRun{op: fpOpNone}
+
+	for {
+		code := fieldPathCode(x >> run.bits)
+		if run.bits+code.bits > fpRunBits {
+			return run
+		}
+
+		if code.op > fpOpPlusFour {
+			run.bits += code.bits
+			run.op = code.op
+
+			return run
+		}
+
+		if int(run.count) == len(run.last) {
+			return run
+		}
+
+		run.bits += code.bits
+
+		for i := int(run.count); i < len(run.last); i++ {
+			run.last[i] += code.op - fpOpPlusOne + 1
+		}
+
+		run.count++
+	}
 }
 
 func init() {
 	fpHuffNodes = buildFlatHuffmanTree(newHuffmanTree())
 
-	buildFpHuffLUT()
+	for x := range uint64(1 << fpLongCodeBits) {
+		if x < 1<<fpRunBits {
+			fpRuns[x] = newFieldPathRun(x)
+		}
+
+		if code := fieldPathCode(x); code.bits > fpRunBits {
+			fpLongCodes[x>>fpLongPrefixBits] = code
+		}
+	}
 }
 
 // buildFlatHuffmanTree converts an interface-based huffman tree into a flat

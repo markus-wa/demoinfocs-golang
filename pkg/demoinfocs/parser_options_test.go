@@ -64,7 +64,7 @@ func TestNewParser_AppliesOptions(t *testing.T) {
 		WithNetMessageDecryptionKey([]byte("key")),
 	)
 
-	assert.Zero(t, p.msgQueueBufferSize)
+	assert.Zero(t, p.config.MsgQueueBufferSize)
 	assert.True(t, p.eagerVelocityTracking)
 	assert.Equal(t, []byte("key"), p.decryptionKey)
 	assert.Equal(t, demoFormatFile, p.config.Format)

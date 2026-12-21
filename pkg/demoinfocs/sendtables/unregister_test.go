@@ -25,11 +25,21 @@ func updateHandlerCount(_ *parser, e *Entity) (n int) {
 		n += len(hs)
 	}
 
-	for _, hs := range e.handlersByFP {
-		n += len(hs)
+	return n + e.handlers.count()
+}
+
+// count returns the number of handlers of n and the nodes below.
+func (n *handlerNode) count() int {
+	if n == nil {
+		return 0
 	}
 
-	return n
+	sum := len(n.handlers)
+	for _, below := range n.below {
+		sum += below.count()
+	}
+
+	return sum
 }
 
 var callbackMethods = []callbackMethod{
@@ -216,11 +226,11 @@ func TestUnregister_OnUpdate_PolyTypeSwitch(t *testing.T) {
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeB})
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeA})
 
-	e.dispatchUpdate(polySubPath(), int32(1))
+	e.state.set(polySubPath(), int32(1))
+	e.dispatchUpdate(polySubPath())
 	assert.Equal(t, []string{"kept"}, fired)
 
-	key, _ := fpFlatKey(polySubPath())
-	assert.Len(t, e.handlersByFP[key], 1)
+	assert.Equal(t, 1, e.handlers.count())
 }
 
 // A re-entry compares each handler's value from before with the one after, by the handler's position in handlerLog:
@@ -232,7 +242,7 @@ func TestUnregister_OnUpdate_PVSReentry(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 2})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 
 	var fired []string
 
@@ -262,7 +272,7 @@ func TestUnregister_OnUpdate_PVSReentry(t *testing.T) {
 	assert.Empty(t, fired)
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 3})
-	require.Same(t, e, p.entities[5])
+	require.Same(t, e, p.entities.at(5))
 	assert.Equal(t, []string{"a=3", "b=3"}, fired)
 
 	fired = nil

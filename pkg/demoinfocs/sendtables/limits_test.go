@@ -18,13 +18,13 @@ func TestFieldStateSet_MaxFieldIndex(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range [][]int{{maxFieldIndex}, {1, maxFieldIndex}} {
-		fp := &fieldPath{path: path, last: len(path) - 1}
+		fp := pathOf(path...)
 
 		assert.NotPanics(t, func() { newFieldState().set(fp, "x") }, "set(%v)", path)
 	}
 
 	for _, path := range [][]int{{maxFieldIndex + 1}, {1, maxFieldIndex + 1}} {
-		fp := &fieldPath{path: path, last: len(path) - 1}
+		fp := pathOf(path...)
 
 		assert.Panics(t, func() { newFieldState().set(fp, "x") }, "set(%v)", path)
 	}
@@ -36,7 +36,7 @@ func TestFieldStateSet_Allocated(t *testing.T) {
 	s := &fieldState{}
 
 	set := func(path ...int) [2]int {
-		allocated, freed := s.set(&fieldPath{path: path, last: len(path) - 1}, 1)
+		allocated, freed := s.set(pathOf(path...), 1)
 
 		return [2]int{allocated, freed}
 	}
@@ -58,7 +58,7 @@ func TestFieldStateSet_AmortisedGrowth(t *testing.T) {
 	reallocs := 0
 
 	for i := range maxFieldIndex + 1 {
-		if allocated, _ := s.set(&fieldPath{path: []int{i}}, 1); allocated > 0 {
+		if allocated, _ := s.set(pathOf(i), 1); allocated > 0 {
 			reallocs++
 		}
 	}
@@ -74,8 +74,8 @@ func TestFieldStateSet_AmortisedGrowth(t *testing.T) {
 func TestEntityBudget(t *testing.T) {
 	t.Parallel()
 
-	fp := &fieldPath{path: []int{1}}
-	e := &Entity{class: &ServerClass{classId: 7}}
+	fp := pathOf(1)
+	e := &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 
 	b := newEntityBudget()
 	b.spendState(e, entityBudgetBaseLiveSlots, 0, fp)
@@ -89,7 +89,7 @@ func TestEntityBudget(t *testing.T) {
 	})
 
 	// refunds release the live slots of the entity, but not the allocated slots
-	e = &Entity{class: &ServerClass{classId: 7}}
+	e = &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 	b = newEntityBudget()
 	b.credit(10)
 	b.spendState(e, 1000, 0, fp)
@@ -184,7 +184,7 @@ func (w *bitWriter) fieldPathOp(t *testing.T, name string) {
 func fieldPathOpCode(t *testing.T, name string) (code uint64, n int) {
 	t.Helper()
 
-	op := slices.IndexFunc(fieldPathTable, func(o fieldPathOp) bool { return o.name == name })
+	op := slices.IndexFunc(fieldPathTable[:], func(o fieldPathOp) bool { return o.name == name })
 	require.GreaterOrEqual(t, op, 0, name)
 
 	var find func(node int16, code uint64, n int) (uint64, int)
@@ -221,6 +221,30 @@ func (w *bitWriter) arrayFieldUpdate(t *testing.T, n uint64) {
 	w.varUint(n)
 }
 
+// arrayElementsUpdate writes an update of m_arr like arrayFieldUpdate() that also sets its n elements to 0.
+func (w *bitWriter) arrayElementsUpdate(t *testing.T, n uint64) {
+	t.Helper()
+
+	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+
+	w.bits(plusOne, plusOneBits)                      // [0]
+	w.fieldPathOp(t, "PushOneLeftDeltaZeroRightZero") // [0 0]
+
+	for range n - 1 {
+		w.bits(plusOne, plusOneBits)
+	}
+
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+	w.varUint(n)
+
+	for range n {
+		w.varUint(0)
+	}
+}
+
+// testClassIDBits is the size of class IDs in the test parsers' messages, see entitiesMsg().
+const testClassIDBits = 7
+
 // budgetTestParser returns a parser with two classes (IDs 0 and 1) with one field each, the variable array m_arr.
 func budgetTestParser(t *testing.T) *parser {
 	t.Helper()
@@ -238,7 +262,7 @@ func budgetTestParser(t *testing.T) *parser {
 	ser.addField(arr)
 
 	p := newParser()
-	p.classIdSize = 1
+	p.classIdSize = testClassIDBits
 
 	for id, name := range []string{"CArr", "CArr2"} {
 		p.classesById[int32(id)] = &ServerClass{
@@ -262,6 +286,21 @@ type entityOp struct {
 	arrSize uint64
 	classID uint64 // of a create, see budgetTestParser()
 	noArr   bool   // create without fields (m_arr keeps its baseline value)
+	elems   bool   // also set the arrSize elements of m_arr to 0
+}
+
+// entityFields writes the fields of the update or create op.
+func (w *bitWriter) entityFields(t *testing.T, op entityOp) {
+	t.Helper()
+
+	switch {
+	case op.noArr:
+		w.fieldPathOp(t, "FieldPathEncodeFinish")
+	case op.elems:
+		w.arrayElementsUpdate(t, op.arrSize)
+	default:
+		w.arrayFieldUpdate(t, op.arrSize)
+	}
 }
 
 // entitiesMsg returns a delta PacketEntities message with the ops (in ascending index order),
@@ -283,18 +322,13 @@ func entitiesMsg(t *testing.T, size int, ops ...entityOp) *msg.CSVCMsg_PacketEnt
 			w.bits(1, 2)
 		case op.update:
 			w.bits(0, 2)
-			w.arrayFieldUpdate(t, op.arrSize)
+			w.entityFields(t, op)
 		default:
 			w.bits(2, 2) // create
-			w.bits(op.classID, 1)
+			w.bits(op.classID, testClassIDBits)
 			w.bits(op.serial, 17)
 			w.varUint(0)
-
-			if op.noArr {
-				w.fieldPathOp(t, "FieldPathEncodeFinish")
-			} else {
-				w.arrayFieldUpdate(t, op.arrSize)
-			}
+			w.entityFields(t, op)
 		}
 	}
 
@@ -335,7 +369,7 @@ func TestEntityBudget_Churn(t *testing.T) {
 				}
 			}
 
-			e := p.entities[5]
+			e := p.entities.at(5)
 			require.NotNil(t, e)
 			assert.Equal(t, e.budgetSlots, p.entityBudget.liveSlots, "only the last entity is live")
 		})
@@ -389,10 +423,10 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 6, entityOp{index: 5, serial: uint64(i % 2)}))
+			err = p.OnPacketEntities(entitiesMsg(t, 7, entityOp{index: 5, serial: uint64(i % 2)}))
 		}
 
-		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget")
+		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget of 64 bytes")
 	})
 
 	t.Run("large state", func(t *testing.T) {
@@ -403,7 +437,7 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 8, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
+			err = p.OnPacketEntities(entitiesMsg(t, 9, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
 		}
 
 		assertBudgetExceeded(t, err, "entity state exceeds the budget of allocated slots per byte of entity data")
@@ -444,7 +478,7 @@ func TestEntityGrowsPolySerializers(t *testing.T) {
 
 	budget := newEntityBudget()
 	r := newReader(w.buf)
-	e.readFields(r, &[]*fieldPath{}, &budget)
+	readFields(e, r, &fieldUpdates{}, &budget)
 	r.release()
 
 	assert.Len(t, e.polySerializers, 3)
@@ -606,7 +640,7 @@ func TestParsePacket_Resent(t *testing.T) {
 	}
 
 	require.NoError(t, applyPacketEntities(p, rest))
-	require.Len(t, p.entities, 161)
+	require.Len(t, p.entities.all(), 161)
 }
 
 // fsvBytes returns the FlattenedSerializer message, length-prefixed as ParsePacket expects.
@@ -746,7 +780,7 @@ func vecUpdate(t *testing.T, n int) []byte {
 
 // heldSlots returns the slots e holds, see entityBudget.
 func heldSlots(e *Entity) int64 {
-	return int64(entityFixedSlots - entityInitialStateSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
+	return int64(entityFixedSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
 }
 
 // The live charge of an entity is what it holds: replaced slices and dropped nested states are credited back,
@@ -762,7 +796,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 	require.Equal(t, heldSlots(e), e.budgetSlots)
 
 	var (
-		paths   []*fieldPath
+		updates fieldUpdates
 		maxHeld int64
 	)
 
@@ -773,11 +807,10 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		n := sizes[round%len(sizes)]
 
 		r := newReader(vecUpdate(t, n))
-		e.readFields(r, &paths, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 
-		vec, ok := e.state.get(&fieldPath{path: []int{0}}).(*fieldState)
-		require.True(t, ok)
+		vec := e.state.cell(pathOf(0)).fields()
 		require.Len(t, vec.state, n)
 
 		require.Equal(t, heldSlots(e), e.budgetSlots, "round %d", round)
@@ -802,7 +835,7 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 	budget.credit(1 << 20)
 	budget.spendEntity(e, 0)
 
-	var paths []*fieldPath
+	var updates fieldUpdates
 
 	const n = 10_000
 
@@ -811,10 +844,40 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 		w.arrayFieldUpdate(t, uint64(i))
 
 		r := newReader(append(w.buf, make([]byte, 8)...))
-		e.readFields(r, &paths, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 	}
 
 	assert.Less(t, budget.allocatedSlots, int64(entityFixedSlots+4*n))
 	assert.Equal(t, heldSlots(e), e.budgetSlots)
+}
+
+// Update handlers of a collection get a copy of its elements for each update of its size, even if that stays the same.
+func TestEntityBudget_CopiesForHandlers(t *testing.T) {
+	t.Parallel()
+
+	update := func(withHandler bool) (p *parser, err error) {
+		p = budgetTestParser(t)
+
+		if withHandler {
+			p.classesById[0].OnEntityCreated(func(e *Entity) { e.Property("m_arr").OnUpdate(func(PropertyValue) {}) })
+		}
+
+		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: maxFieldIndex})))
+
+		for range 1000 {
+			if err := p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, update: true, arrSize: maxFieldIndex})); err != nil {
+				return p, err
+			}
+		}
+
+		return p, nil
+	}
+
+	_, err := update(false)
+	require.NoError(t, err)
+
+	p, err := update(true)
+	assertBudgetExceeded(t, err, "allocated slots")
+	assert.Equal(t, heldSlots(p.entities.at(5)), p.entities.at(5).budgetSlots, "the copies aren't live")
 }

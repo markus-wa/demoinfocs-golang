@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/golang/geo/r3"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -27,6 +28,19 @@ func (p *Parser) handleGameEventList(gel *msg.CMsgSource1LegacyGameEventList) {
 	for _, d := range gel.GetDescriptors() {
 		p.gameEventDescs[d.GetEventid()] = d
 	}
+}
+
+// brokenGameEvent returns why ge doesn't match its descriptor desc, or "" if it does.
+func brokenGameEvent(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) string {
+	switch {
+	case desc == nil:
+		return fmt.Sprintf("skipped game-event with unknown ID %d", ge.GetEventid())
+	case len(ge.GetKeys()) < len(desc.GetKeys()):
+		return fmt.Sprintf("skipped game-event %q with %d keys, its descriptor has %d",
+			desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys()))
+	}
+
+	return ""
 }
 
 func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
@@ -54,23 +68,17 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 
 	desc := p.gameEventDescs[ge.GetEventid()]
 
-	var broken string
-
-	switch {
-	case desc == nil:
-		broken = fmt.Sprintf("skipped game-event with unknown ID %d", ge.GetEventid())
-	case len(ge.GetKeys()) < len(desc.GetKeys()):
-		broken = fmt.Sprintf("skipped game-event %q with %d keys, its descriptor has %d",
-			desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys()))
-	}
-
-	if broken != "" {
+	if broken := brokenGameEvent(desc, ge); broken != "" {
 		p.eventDispatcher.Dispatch(events.ParserWarn{Type: events.WarnTypeBrokenGameEvent, Message: broken})
 
 		return
 	}
 
 	debugGameEvent(desc, ge)
+
+	if !p.isGameEventUsed(desc, ge) {
+		return
+	}
 
 	data := mapGameEventData(desc, ge)
 
@@ -92,6 +100,30 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 		Name: desc.GetName(),
 		Data: data,
 	})
+}
+
+// isGameEventUsed returns false for game events that do nothing because nothing handles the events they're dispatched as.
+// Of those with an own event it only knows the frequent ones: player_sound makes up most game events of many demos.
+func (p *Parser) isGameEventUsed(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) bool {
+	handler, eventKnown := p.gameEventHandler.gameEventNameToHandler[desc.GetName()]
+	isValid := eventKnown && len(ge.Keys) >= len(desc.Keys)
+
+	if !isValid || p.eventDispatcher.HasHandlers[events.GenericGameEvent]() {
+		return true
+	}
+
+	if len(p.gameState.playersByUserID) == 0 {
+		return handler != nil // delayed (see delayIfNoPlayers), there may be a handler by then
+	}
+
+	switch desc.GetName() {
+	case "player_sound":
+		return p.eventDispatcher.HasHandlers[events.PlayerSound]()
+	case "player_footstep":
+		return p.eventDispatcher.HasHandlers[events.Footstep]()
+	}
+
+	return handler != nil
 }
 
 // victimTickHealthDamage records the victim's last reported health within a single game tick, so a
@@ -1068,27 +1100,12 @@ func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyG
 	}
 
 	geh.dispatch(events.OtherDeath{
-		Killer:        geh.playerByPawnEntityID(int(data["entindex_attacker"].GetValLong())),
+		Killer:        geh.gameState().Participants().byPawnEntityID(int(data["entindex_attacker"].GetValLong())),
 		OtherType:     className,
 		OtherID:       int32(killedID),
 		OtherPosition: killed.Position(),
 		InflictorType: inflictorType,
 	})
-}
-
-// playerByPawnEntityID resolves a player from his pawn entity-ID (CS2). Returns nil if not found.
-func (geh gameEventHandler) playerByPawnEntityID(entityID int) *cs.Player {
-	if entityID <= 0 {
-		return nil
-	}
-
-	for _, player := range geh.gameState().Participants().All() {
-		if pawn := player.PlayerPawnEntity(); pawn != nil && pawn.ID() == entityID {
-			return player
-		}
-	}
-
-	return nil
 }
 
 func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*cs.Player, *cs.Equipment) {
@@ -1456,18 +1473,9 @@ func (p *Parser) processFrameGameEvents() {
 // Not gated on DisableMimicSource1Events: InfernoFireOut is not a source1-mimic event, it's new
 // functionality driven by entity state.
 func (p *Parser) processInfernoFireOut() {
-	// Iterate in a stable entity-ID order rather than Go's randomised map order, so that when two
-	// infernos flame out on the same frame their InfernoFireOut events dispatch deterministically.
-	ids := make([]int, 0, len(p.gameState.infernos))
-	for id := range p.gameState.infernos {
-		ids = append(ids, id)
-	}
+	var firedOut []int
 
-	sort.Ints(ids)
-
-	for _, id := range ids {
-		inf := p.gameState.infernos[id]
-
+	for id, inf := range p.gameState.infernos {
 		state := p.gameState.infernoFireStates[id]
 		if state == nil {
 			state = &infernoFireState{}
@@ -1483,8 +1491,16 @@ func (p *Parser) processInfernoFireOut() {
 		} else if state.wasBurning {
 			state.firedOut = true
 
-			p.eventDispatcher.Dispatch(events.InfernoFireOut{Inferno: inf})
+			firedOut = append(firedOut, id)
 		}
+	}
+
+	// Dispatch in a stable entity-ID order rather than Go's randomised map order, when several
+	// infernos flame out on the same frame.
+	slices.Sort(firedOut)
+
+	for _, id := range firedOut {
+		p.eventDispatcher.Dispatch(events.InfernoFireOut{Inferno: p.gameState.infernos[id]})
 	}
 }
 
@@ -1494,17 +1510,19 @@ func (p *Parser) processInfernoFireOut() {
 // value were never sent and hold the default, e.g. after a re-entry into the PVS on POV demos
 // (an extinguished fire's flag isn't sent again).
 //
-// Cheaper than Inferno.Fires().Active() because it reads only the m_bFireIsBurning flags and
-// stops at the first burning one, instead of also reading every fire's position and building
-// the full Fire slice.
+// Called for every burning inferno on every frame, so it reads the flags without allocating
+// and stops at the first burning one, unlike Inferno.Fires().Active().
 func infernoHasBurningFire(entity *st.Entity) bool {
 	countVal, _ := entity.PropertyValue("m_fireCount")
 	nFires, _ := countVal.Any.(int32)
 
-	for i := 0; i < int(nFires); i++ {
-		burningVal, _ := entity.PropertyValue(fmt.Sprintf("m_bFireIsBurning.%04d", i))
+	burning := stbridge.ArrayElements(entity, "m_bFireIsBurning")
+	if burning == nil {
+		return false
+	}
 
-		if burning, _ := burningVal.Any.(bool); burning {
+	for i := range min(burning.Len(), int(nFires)) {
+		if burning.Bool(i) {
 			return true
 		}
 	}

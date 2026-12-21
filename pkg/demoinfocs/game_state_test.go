@@ -125,6 +125,53 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 	assert.Equal(t, expectedAll, ptcps.TeamMembers(cs.TeamTerrorists))
 }
 
+// With several players on one pawn (e.g. a stale player after a reconnect), the first one of All() wins.
+// The lookup runs on weapon and game events, so it mustn't allocate.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestParticipants_FindByPawnHandle(t *testing.T) {
+	const pawnID, sharedPawnID, missingPawnID = 50, 51, 52
+
+	p := newParser()
+	newTestPawn(p, pawnID)
+	newTestPawn(p, sharedPawnID)
+
+	pl := newTestPlayer(p, 1, pawnID, 1)
+
+	for userID := 10; userID > 1; userID-- {
+		csPlayer(newTestPlayer(p, userID, sharedPawnID, userID)).UserID = userID
+	}
+
+	ptcp := p.gameState.Participants()
+
+	assert.Same(t, pl, ptcp.FindByPawnHandle(pawnID))
+	assert.Same(t, p.gameState.playersByUserID[2], ptcp.FindByPawnHandle(sharedPawnID))
+	assert.Nil(t, ptcp.FindByPawnHandle(missingPawnID))
+	assert.Nil(t, ptcp.FindByPawnHandle(constants.InvalidEntityHandleSource2))
+
+	if !raceEnabled {
+		assert.Zero(t, testing.AllocsPerRun(100, func() { ptcp.FindByPawnHandle(sharedPawnID) }))
+	}
+}
+
+// A controller's pawn properties have no value until they're sent.
+func TestParticipants_FindByPawnHandle_ControllerWithoutPawnValue(t *testing.T) {
+	const pawnID = 50
+
+	p := newParser()
+	newTestPawn(p, pawnID)
+
+	pl := newTestPlayer(p, 1, pawnID, 1)
+
+	for i, prop := range []string{"m_hPawn", "m_hPlayerPawn"} {
+		other := newTestPlayer(p, 2+i, pawnID, 2+i)
+		csPlayer(other).UserID = 2 + i
+		stfake.Set(other.Entity(), stfake.P(prop, nil))
+	}
+
+	assert.Same(t, pl, p.gameState.Participants().FindByPawnHandle(pawnID))
+}
+
 func TestParticipants_Playing(t *testing.T) {
 	terrorist := newPlayerOnTeam(cs.TeamTerrorists)
 	ct := newPlayerOnTeam(cs.TeamCounterTerrorists)

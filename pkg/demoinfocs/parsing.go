@@ -17,10 +17,9 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 )
 
-// msgBufPool recycles the byte slices that hold frame and embedded-message
-// payloads. proto.Unmarshal always copies bytes fields into the message, so
-// the input buffers are dead once the message is unmarshaled and can be
-// returned to this pool. See parseFrame() and decodeDemoPacket().
+// msgBufPool recycles the byte slices that hold frame payloads, see readFramePayload().
+// proto.Unmarshal always copies bytes fields into the message, and net-messages are copied into the frameBatch,
+// so the payload isn't used anymore once the frame is queued.
 var msgBufPool = sync.Pool{
 	New: func() any {
 		b := make([]byte, 0, 1024)
@@ -82,9 +81,21 @@ func (p *Parser) parseHeader() error {
 		if !isCSTVBroadcast {
 			p.bitReader.Skip(8 << 3) // skip 8 bytes
 		}
+
+		// Not with user handlers of the message that were registered before parsing.
+		p.canDecodeAhead = !p.msgDispatcher.HasUserHandlersOf(packetEntitiesType)
+
 	default:
 		return ErrInvalidFileType
 	}
+
+	bufferSize := p.config.MsgQueueBufferSize
+	if bufferSize < 0 {
+		// The amount of ticks seems to be a good indicator of how many events we'll get
+		bufferSize = msgQueueSize(h.PlaybackTicks)
+	}
+
+	p.queue = newFrameQueue(bufferSize, p.handleFrames)
 
 	p.header = &h
 
@@ -166,7 +177,11 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 		}
 	}
 
-	p.startMsgQueue()
+	p.queue.start()
+
+	if p.canDecodeAhead && p.queue.limit > 0 {
+		p.queue.startPreparing(p.decodeAhead)
+	}
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
 	for {
@@ -233,10 +248,10 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 	// also if the demo is truncated or corrupt. Their errors take precedence, see abortState.
 	p.abort.setReaderError(readerErr)
 
-	// Handles every queued message, markDone() then stops the message-handling goroutine.
+	// Handles every queued message.
 	// After a handler panic the handlers are unregistered already (see abortState.setPanic()),
 	// so this just empties the queue.
-	p.msgDispatcher.SyncAllQueues()
+	p.queue.sync()
 
 	// Only stop watching ctx after the queue is drained: handlers skip messages once ctx is done
 	// (see aborted()), so a cancellation during the drain must still be recorded.
@@ -265,7 +280,7 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A panic of user code (the demo stream, see demoReader; handler panics are recovered by queueMsg()) is
+// A panic of user code (the demo stream, see demoReader; handler panics are recovered by handleFrames()) is
 // recorded instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
@@ -276,7 +291,7 @@ func (p *Parser) readerFailure(r any) error {
 
 	case panics.KindEndOfDemo:
 		// Only the main demo stream panics with a bare io.EOF / io.ErrUnexpectedEOF here,
-		// nested readers have their own boundaries (see decodeDemoPacket()).
+		// nested readers have their own boundaries (see netMsgReader).
 		return errUnexpectedEndOfDemo
 
 	case panics.KindRead:
@@ -291,8 +306,9 @@ func (p *Parser) readerFailure(r any) error {
 // markDone marks the parser as done, further ParseToEnd() / ParseNextFrame() calls return err.
 // It drops what's only needed for parsing, callers may keep the Parser around (e.g. for GameState()).
 func (p *Parser) markDone(err error) {
-	p.closeMsgQueue()
+	p.queue.close()
 
+	p.queue, p.batch, p.pendingMessagesCache = nil, nil, nil
 	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
@@ -300,15 +316,6 @@ func (p *Parser) markDone(err error) {
 
 	p.done = true
 	p.doneErr = err
-}
-
-func (p *Parser) closeMsgQueue() {
-	p.msgDispatcher.RemoveAllQueues()
-
-	if p.msgQueue != nil {
-		close(p.msgQueue)
-		p.msgQueue = nil
-	}
 }
 
 /*
@@ -378,46 +385,31 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 	msg.EDemoCommands_DEM_Recovery:        func() proto.Message { return &msg.CDemoRecovery{} },
 }
 
-// readFramePayload reads (and, if needed, decompresses) the current frame's payload of the given size.
+// readFramePayload reads the current frame's payload of the given size, as it's in the demo (i.e. maybe compressed).
 //
-// Regular demos read into a pooled buffer and reuse the per-parser snappy
-// scratch as the decompression destination; the pool entry is returned so the
-// caller can put it back after proto.Unmarshal (which copies everything it
-// needs). bp is nil whenever buf is not pool-backed.
+// The payload is read into a pooled buffer bp, which the caller puts back with putMsgBuf().
 // Payloads larger than maxPooledBuffer are read into a per-parser buffer instead, see readLargePayload().
+// CSTV broadcasts retain buf in messages, so they get a new one. bp is nil in both cases.
 //
-// CSTV broadcasts retain buf in messages (m.Data = buf), so they get a plain,
-// unpooled read with a fresh snappy destination.
-//
-// Outside of CSTV broadcasts, buf is only valid until the next frame is read (it's reused, see readLargePayload()),
+// Outside of CSTV broadcasts, buf is only valid until the next frame is read,
 // so it must not be retained, e.g. by unmarshaling with aliasing.
 //
-// size must be within the limit for msgType, see checkFramePayloadSize().
-// A compressed payload that can't be decompressed is consumed from the demo stream, an error is returned
-// (the caller decides what to do, see parseFrame()).
+// size must be within the limit for the frame's command, see checkFramePayloadSize().
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
-func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCompressed, isCSTVBroadcast bool) (buf []byte, bp *[]byte, err error) {
-	limit := framePayloadLimit(msgType)
-
+func (p *Parser) readFramePayload(size uint32, isCSTVBroadcast bool) (buf []byte, bp *[]byte) {
 	n := int(size)
 
-	if isCSTVBroadcast {
+	switch {
+	case isCSTVBroadcast:
 		buf = make([]byte, 0, min(n, maxPreallocatedPayload))
 		p.readPayloadInto(&buf, n)
 
-		if msgCompressed {
-			buf, err = decodeSnappy(nil, buf, limit)
-			if err != nil {
-				return nil, nil, err
-			}
-		}
+		return buf, nil
 
-		return buf, nil, nil
-	}
-
-	if n > maxPooledBuffer {
+	case n > maxPooledBuffer:
 		buf = p.readLargePayload(n)
-	} else {
+
+	default:
 		bp = getMsgBuf(preallocSize(n, p.largestPayload))
 		p.readPayloadInto(bp, n)
 		buf = *bp
@@ -425,21 +417,15 @@ func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCom
 
 	p.largestPayload = max(p.largestPayload, n)
 
-	if !msgCompressed {
-		return buf, bp, nil
-	}
+	return buf, bp
+}
 
-	// Reuse the per-parser scratch as the snappy destination: the decoded
-	// payload is dead after the caller's proto.Unmarshal, and frame parsing
-	// is single-threaded.
-	buf, err = decodeSnappy(p.snappyScratch, buf, limit)
-
-	// The pooled input is consumed either way; only the decoded scratch
-	// carries data from here on.
-	putMsgBuf(bp)
-
+// decompressPayload decompresses the payload of a frame into a per-parser buffer.
+// The result is only valid until the next frame is read, like the one of readFramePayload().
+func (p *Parser) decompressPayload(payload []byte, msgType msg.EDemoCommands) ([]byte, error) {
+	buf, err := decodeSnappy(p.snappyScratch, payload, framePayloadLimit(msgType))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	p.largestPayload = max(p.largestPayload, len(buf))
@@ -451,7 +437,7 @@ func (p *Parser) readFramePayload(msgType msg.EDemoCommands, size uint32, msgCom
 		p.snappyScratch = nil
 	}
 
-	return buf, nil, nil
+	return buf, nil
 }
 
 // readLargePayload reads a payload of n bytes (more than maxPooledBuffer) into p.largeFrameBuf and returns it.
@@ -522,19 +508,124 @@ func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 	p.eventDispatcher.Dispatch(events.ParserWarn(w))
 }
 
-// queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
-// (see handleFrameParsed()), but on the parsing goroutine.
-func (p *Parser) queueFrameParsed() {
-	p.queueMsg(frameParsedToken)
+// queueFrame queues a frame with the given messages.
+//
+// If counted isn't set, only its tick and messages are handled. Otherwise it ends with FrameDone and increments
+// currentFrame (see handleFrameParsed()). readerFrame is the same count on the parsing goroutine.
+func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
+	b := p.queue.begin()
+	defer p.queue.publish()
 
-	p.readerFrame++
+	for _, m := range msgs {
+		b.msgs = append(b.msgs, queuedMsg{msg: m})
+	}
+
+	p.endFrame(b, tick, counted)
+}
+
+// endFrame ends the frame with the messages added to b since the last one, see queueFrame().
+func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
+	b.endFrame(tick, counted)
+
+	if counted {
+		p.readerFrame++
+	}
+}
+
+// handleFrames handles the frames and their messages in order, it's called on the message-handling goroutine.
+func (p *Parser) handleFrames(b *frameBatch) {
+	defer func() {
+		if r := recover(); r != nil {
+			p.handlePanic(r) // stops all handlers, so the remaining frames don't have to be handled
+		}
+	}()
+
+	p.batch = b
+
+	defer func() { p.stParser.ReleaseDecoded(b.decoded) }()
+
+	i := 0
+
+	for _, f := range b.frames {
+		if p.abort.stopped.Load() {
+			return
+		}
+
+		p.gameState.handleIngameTickNumber(f.tick)
+
+		for ; i < f.endMsg; i++ {
+			p.handleMsg(&b.msgs[i])
+		}
+
+		if f.counted {
+			p.handleFrameParsed()
+		}
+	}
+}
+
+// maxDecodedAhead is the number of bytes of entity data per batch after which decodeAhead() stops,
+// so corrupt data can't make it allocate a lot before ApplyPacketEntities() notices.
+const maxDecodedAhead = 1 << 20
+
+// decodeAhead decodes the CSVCMsg_PacketEntities of a batch, it's called on the preparing goroutine (see frameQueue).
+//
+// What's decoded depends on the schema and instance baselines, so it stops at the messages that change them
+// and returns false. The message-handling goroutine handles the batch before this one goes on,
+// and decodes the batch's other CSVCMsg_PacketEntities itself.
+func (p *Parser) decodeAhead(b *frameBatch) (goOn bool) {
+	p.decodeAheadMu.Lock()
+	defer p.decodeAheadMu.Unlock()
+
+	if p.decodeAheadStopped {
+		return true
+	}
+
+	size := 0
+
+	for _, queued := range b.msgs {
+		var entities *msg.CSVCMsg_PacketEntities
+
+		switch m := queued.msg.(type) {
+		case *packetEntities:
+			entities = &m.msg
+		case *msg.CSVCMsg_PacketEntities:
+			entities = m
+
+		case *msg.CSVCMsg_ServerInfo, *msg.CDemoSendTables, *msg.CDemoClassInfo,
+			*msg.CDemoStringTables, *msg.CSVCMsg_CreateStringTable, *msg.CSVCMsg_UpdateStringTable:
+			return false
+
+		case *msg.CSVCMsg_EncryptedData:
+			// It may contain any of these messages, see handleEncryptedData().
+			if p.decryptionKey != nil {
+				return false
+			}
+		}
+
+		if entities == nil {
+			continue
+		}
+
+		if p.abort.stopped.Load() {
+			return true
+		}
+
+		if size += len(entities.GetEntityData()); size > maxDecodedAhead {
+			return false
+		}
+
+		b.decoded = p.stParser.DecodePacketEntities(b.decoded, entities)
+		b.decodedAhead++
+	}
+
+	return true
 }
 
 // parseFrame reads the next frame and queues its messages.
 // It returns false after the last frame, failures to decode the frame are returned as *DecodeError.
 //
 //nolint:funlen
-func (p *Parser) parseFrame() (bool, error) {
+func (p *Parser) parseFrame() (more bool, err error) {
 	cmd := msg.EDemoCommands(p.bitReader.ReadVarInt32())
 
 	msgType := cmd & ^msg.EDemoCommands_DEM_IsCompressed
@@ -553,9 +644,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		p.bitReader.Skip(8)
 
 		if cmd == msg.EDemoCommands_DEM_Stop {
-			p.queueMsg(ingameTickNumber(int32(tick)))
-
-			p.queueFrameParsed()
+			p.queueFrame(ingameTickNumber(int32(tick)), true)
 
 			return false, nil
 		}
@@ -570,9 +659,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		}
 
 		if msgType == msg.EDemoCommands_DEM_Stop {
-			p.queueMsg(ingameTickNumber(int32(tick)))
-
-			p.queueFrameParsed()
+			p.queueFrame(ingameTickNumber(int32(tick)), true)
 
 			return false, nil
 		}
@@ -580,62 +667,71 @@ func (p *Parser) parseFrame() (bool, error) {
 		size = p.bitReader.ReadVarInt32()
 	}
 
-	p.queueMsg(ingameTickNumber(int32(tick)))
+	ingameTick := ingameTickNumber(int32(tick))
 
 	// A frame that's too large isn't read: its size is corrupt (real frames are far below the limit),
 	// so the rest of the demo can't be read either, not even when it's a DEM_FullPacket (see below).
-	err := checkFramePayloadSize(msgType, size)
+	err = checkFramePayloadSize(msgType, size)
 	if err != nil {
+		p.queueFrame(ingameTick, false) // its tick is still the current one
+
 		return false, newDecodeError(err, p.readerFrame)
 	}
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
-		p.queueMsg(queuedParserWarn{
+		p.queueFrame(ingameTick, true, queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
 		})
 
 		p.skipPayload(size)
 
-		p.queueFrameParsed()
-
 		return true, nil
 	}
 
-	err = p.decodeFrame(msgCreator(), size, msgType, msgCompressed, isCSTVBroadcast)
+	queued := false
+
+	defer func() {
+		// The tick of a frame that can't be read (or decoded) is still the current one.
+		if !queued {
+			p.queueFrame(ingameTick, false)
+		}
+	}()
+
+	err = p.decodeFrame(ingameTick, msgCreator, size, msgType, msgCompressed, isCSTVBroadcast)
 	if err != nil {
 		// Some Valve matchmaking demos (~10% in 2023) contain a broken DEM_FullPacket, which the game skips as well (#409).
 		// Full packets are snapshots of the state that's also sent with the regular packets, so they can be skipped.
-		// The frame is still counted (see queueFrameParsed()), so CurrentFrame() stays the same for all later frames.
+		// The frame is still counted (see queueFrame()), so CurrentFrame() stays the same for all later frames.
 		if msgType != msg.EDemoCommands_DEM_FullPacket {
 			return false, newDecodeError(err, p.readerFrame)
 		}
 
 		de := newDecodeError(err, p.readerFrame)
 
-		p.queueMsg(queuedParserWarn{
+		queued = true
+
+		p.queueFrame(ingameTick, true, queuedParserWarn{
 			Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", de.Cause),
 			Type:    events.WarnTypeBrokenFullPacket,
 			Err:     de,
 		})
 
-		p.queueFrameParsed()
-
 		return true, nil
 	}
 
-	// Queue up some post processing
-	p.queueFrameParsed()
+	queued = true
 
 	return msgType != msg.EDemoCommands_DEM_Stop, nil
 }
 
-// decodeFrame reads and decodes the current frame's payload into m and queues it.
-// For (full) packets, the embedded net-messages are decoded and queued as well (see decodeDemoPacket()),
+// decodeFrame reads and decodes the payload of the current frame and queues it.
+// For (full) packets, the embedded net-messages are queued as well (see queueNetMessages()),
 // nothing is queued for a frame that can't be decoded completely. Broadcast DEM_SpawnGroups frames are skipped (#887).
 func (p *Parser) decodeFrame(
-	m proto.Message,
+	tick ingameTickNumber,
+	msgCreator func() proto.Message,
 	size uint32,
 	msgType msg.EDemoCommands,
 	msgCompressed, isCSTVBroadcast bool,
@@ -643,42 +739,44 @@ func (p *Parser) decodeFrame(
 	// shortcut(#887): the broadcast layout of DEM_SpawnGroups is unknown, so it's skipped and no *msg.CDemoSpawnGroups is dispatched
 	if isCSTVBroadcast && msgType == msg.EDemoCommands_DEM_SpawnGroups {
 		p.skipPayload(size)
+		p.queueFrame(tick, true)
 
 		return nil
 	}
 
-	buf, bp, err := p.readFramePayload(msgType, size, msgCompressed, isCSTVBroadcast)
-	if err != nil {
-		return err
+	buf, bp := p.readFramePayload(size, isCSTVBroadcast)
+	defer putMsgBuf(bp)
+
+	if msgType == msg.EDemoCommands_DEM_Packet || msgType == msg.EDemoCommands_DEM_SignonPacket {
+		return p.queueDemoPacket(tick, buf, msgCompressed, isCSTVBroadcast)
 	}
 
-	if isCSTVBroadcast {
-		switch m := m.(type) {
-		case *msg.CDemoPacket:
-			m.Data = buf
+	var err error
 
-		default:
-			err = proto.Unmarshal(buf, m)
+	if msgCompressed {
+		if isCSTVBroadcast {
+			buf, err = decodeSnappy(nil, buf, framePayloadLimit(msgType))
+		} else {
+			buf, err = p.decompressPayload(buf, msgType)
 		}
-	} else {
-		err = proto.Unmarshal(buf, m)
 
-		putMsgBuf(bp)
+		if err != nil {
+			return err
+		}
 	}
 
+	m := msgCreator()
+
+	err = proto.Unmarshal(buf, m)
 	if err != nil {
 		return err
 	}
 
-	switch m := m.(type) {
-	case *msg.CDemoPacket:
-		return p.decodeDemoPacket(m, m, false)
-
-	case *msg.CDemoFullPacket:
-		return p.decodeDemoPacket(m, m.GetPacket(), true)
+	if m, ok := m.(*msg.CDemoFullPacket); ok {
+		return p.queueFullPacket(tick, m)
 	}
 
-	p.queueMsg(m)
+	p.queueFrame(tick, true, m)
 
 	return nil
 }
@@ -688,7 +786,7 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 		return
 	}
 
-	// Used by Player.Velocity(). Also set for snapshots OnPacketEntities() ignores (e.g. the ones of
+	// Used by Player.Velocity(). Also set for snapshots ApplyPacketEntities() ignores (e.g. the ones of
 	// DEM_FullPacket, which repeat the last server tick) - position recording skips repeated ticks.
 	if m.ServerTick != nil {
 		p.snapshotTick = int(m.GetServerTick())
@@ -696,7 +794,19 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 	p.processingSnapshot = true
 
-	err := p.stParser.OnPacketEntities(m)
+	b := p.batch
+
+	if b.decodedAhead > 0 && p.decodeAheadStopped {
+		p.dropDecoded()
+	}
+
+	if b.decodedAhead > 0 {
+		b.decodedAhead--
+	} else {
+		b.decoded = p.stParser.DecodePacketEntities(b.decoded, m)
+	}
+
+	err := p.stParser.ApplyPacketEntities(b.decoded)
 	if err != nil {
 		// the entities before the failure were updated, but onEntity() wasn't called for them
 		p.gameState.markInventoriesChanged()
@@ -711,6 +821,8 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 			return
 		}
 
+		p.resetDecoder()
+
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: fmt.Sprintf("encountered PacketEntities panic: %v", err),
 			Type:    events.WarnTypePacketEntitiesPanic,
@@ -724,11 +836,25 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 	p.processingSnapshot = false
 }
 
-type frameParsedTokenType struct{}
+// resetDecoder makes decoding go on from the entities as they were applied, after applying failed
+// (e.g. for the entity budget): the entities after the failure were decoded, but not applied.
+// Entities aren't decoded ahead anymore, and the ones that were are decoded again.
+func (p *Parser) resetDecoder() {
+	p.decodeAheadMu.Lock()
+	defer p.decodeAheadMu.Unlock()
 
-var frameParsedToken = new(frameParsedTokenType)
+	p.decodeAheadStopped = true
+	p.stParser.ResetDecoder()
+	p.dropDecoded()
+}
 
-func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
+// dropDecoded drops the decoded entities of the batch that's being handled.
+func (p *Parser) dropDecoded() {
+	p.stParser.ReleaseDecoded(p.batch.decoded)
+	p.batch.decoded, p.batch.decodedAhead = nil, 0
+}
+
+func (p *Parser) handleFrameParsed() {
 	if p.aborted() {
 		return
 	}
@@ -742,6 +868,7 @@ func (p *Parser) handleFrameParsed(*frameParsedTokenType) {
 	// and mutates parser-owned cache state, and map order doesn't matter here.
 	if p.gameState.inventoriesChanged {
 		p.gameState.inventoriesChanged = false
+		p.gameState.activeGrenadeMatters = false
 
 		for _, pl := range p.gameState.participantsRaw() {
 			p.gameState.updateLastKnownGrenadeWeapons(pl)

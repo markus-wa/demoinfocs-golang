@@ -175,7 +175,7 @@ func TestS2Testdata(t *testing.T) {
 	msgs := readPacketEntities(s2File(t, "packetentities.bin"))
 	require.Len(t, msgs, 20)
 	require.NoError(t, applyPacketEntities(p, msgs))
-	require.Len(t, p.entities, 161)
+	require.Len(t, p.entities.all(), 161)
 }
 
 // FuzzSendTables parses a fuzzed schema, and applies the first svc_PacketEntities message of s2.dem with it.
@@ -239,8 +239,8 @@ func FuzzPacketEntities(f *testing.F) {
 		}
 
 		p := packetEntitiesParser.p
-		p.entities = make(map[int32]*Entity)
-		p.entityFullPackets = 0
+		p.entities = entityTable[Entity]{}
+		p.decoder = newPacketDecoder()
 		p.entityBudget = newEntityBudget()
 
 		msgs := readPacketEntities(data)

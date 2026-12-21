@@ -2,41 +2,23 @@ package demoinfocs
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/markus-wa/go-unassert"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
 func (b *entityBinder) bindWeapons() {
 	for _, sc := range b.serverClasses().All() {
-		hasIndexProp := false
-		hasClipProp := false
-		hasThrower := false
-
-		for _, prop := range sc.PropertyNames() {
-			if prop == "m_iItemDefinitionIndex" {
-				hasIndexProp = true
-			}
-
-			if prop == "m_iClip1" {
-				hasClipProp = true
-			}
-
-			if prop == "m_hThrower" {
-				hasThrower = true
-			}
-		}
-
-		isEquipmentClass := hasClipProp && hasIndexProp
-
-		if isEquipmentClass {
+		if stbridge.HasProperty(sc, "m_iClip1") && stbridge.HasProperty(sc, "m_iItemDefinitionIndex") {
 			stOnEntityCreated(sc, b.bindWeapon)
 		}
 
-		if hasThrower {
+		if stbridge.HasProperty(sc, "m_hThrower") {
 			stOnEntityCreated(sc, b.bindGrenadeProjectiles)
 		}
 	}
@@ -359,6 +341,49 @@ func (b *entityBinder) linkInfernoProjectile(link pendingInfernoLink) {
 	}
 }
 
+// ownerMoney is the last change of a weapon owner's money, used to detect when the weapon is refunded.
+// This happens when:
+// - The player is inside the buy zone
+// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
+type ownerMoney struct {
+	amount         int
+	lastUpdateTick int
+	increased      bool
+}
+
+// refundWatch is a weapon's ownerMoney to update with the money of owner, the player it was given to.
+type refundWatch struct {
+	owner *cs.Player
+	money *ownerMoney
+}
+
+// watchForRefund updates money with the changes of the owner's money, until stopWatchingForRefund().
+// All weapons of a player share one property handler, as handlers can't be removed.
+func (b *entityBinder) watchForRefund(owner *cs.Player, money *ownerMoney) {
+	watches := b.gameState.refundWatches
+	controller := owner.Entity()
+	money.amount = owner.Money()
+
+	if _, ok := watches[controller]; !ok {
+		stOnUpdate(controller.Property("m_pInGameMoneyServices.m_iAccount"), func(st.PropertyValue) {
+			for _, watch := range watches[controller] {
+				amount := watch.owner.Money()
+				*watch.money = ownerMoney{amount: amount, lastUpdateTick: b.gameState.ingameTick, increased: amount > watch.money.amount}
+			}
+		})
+		stOnDestroy(controller, func() { delete(watches, controller) })
+	}
+
+	watches[controller] = append(watches[controller], refundWatch{owner: owner, money: money})
+}
+
+func (b *entityBinder) stopWatchingForRefund(money *ownerMoney) {
+	watches := b.gameState.refundWatches
+	for controller := range watches {
+		watches[controller] = slices.DeleteFunc(watches[controller], func(watch refundWatch) bool { return watch.money == money })
+	}
+}
+
 //nolint:funlen
 func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
@@ -397,15 +422,7 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 		b.gameState.weapons[entityID] = equipment
 	}
 
-	// Used to detect when a player has been refunded for a weapon
-	// This happens when:
-	// - The player is inside the buy zone
-	// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
-	var (
-		oldOwnerMoney       int
-		lastMoneyUpdateTick int
-		lastMoneyIncreased  bool
-	)
+	money := new(ownerMoney)
 
 	stOnUpdate(entity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
 		if val.Any == nil {
@@ -417,28 +434,21 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 			return
 		}
 
-		oldOwnerMoney = owner.Money()
-
-		stOnUpdate(owner.Entity().Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
-			lastMoneyUpdateTick = b.gameState.ingameTick
-			currentMoney := owner.Money()
-			lastMoneyIncreased = currentMoney > oldOwnerMoney
-			oldOwnerMoney = currentMoney
-		})
+		b.watchForRefund(owner, money)
 	})
 
 	stOnDestroy(entity, func() {
 		owner := b.gameState.Participants().FindByPawnHandle(entity.MustPropertyValue("m_hOwnerEntity").Handle())
 		// replaced weapons (e.g. round restart / backup restore) weren't refunded, even though the money may have changed
 		if owner != nil && !isEntityReplaced(entity) && owner.IsInBuyZone() &&
-			b.gameState.IngameTick() == lastMoneyUpdateTick && lastMoneyIncreased {
+			b.gameState.IngameTick() == money.lastUpdateTick && money.increased {
 			b.eventDispatcher.Dispatch(events.ItemRefund{
 				Player: owner,
 				Weapon: equipment,
 			})
 		}
 
-		lastMoneyIncreased = false
+		b.stopWatchingForRefund(money)
 
 		// the entry may already belong to the weapon entity replacing this one (see bindPlayerWeapons)
 		if b.gameState.weapons[entityID] == equipment {

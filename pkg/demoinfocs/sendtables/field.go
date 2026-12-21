@@ -15,7 +15,7 @@ const (
 	fieldModelVariableTable
 )
 
-// polyUpdate is returned by the base decoder of a polymorphic fixed-table field.
+// polyUpdate is the decoded update of a polymorphic pointer.
 // id is the field's polySerializerID; ser is the newly selected serializer
 // (nil when the pointer is inactive / boolean was false).
 type polyUpdate struct {
@@ -24,6 +24,12 @@ type polyUpdate struct {
 }
 
 type field struct {
+	// decoder decodes the value sent for the field itself: that of a simple field, the size of a collection,
+	// or whether a pointer is set.
+	decoder fieldDecoder
+	// elem describes the elements of a collection: the decoder of their values or their serializer.
+	elem *field
+
 	varName string
 	// name is the canonical field name: the varName, prefixed with the sendNode
 	// when another field in the same serializer shares the varName and only the
@@ -47,10 +53,6 @@ type field struct {
 	// It indexes into the per-entity polySerializers slice, so the active
 	// serializer is tracked per entity rather than on the shared field object.
 	polySerializerID int
-
-	decoder      fieldDecoder
-	baseDecoder  fieldDecoder
-	childDecoder fieldDecoder
 }
 
 func newField(serializers map[string]*serializer, ser *msg.CSVCMsg_FlattenedSerializer, f *msg.ProtoFlattenedSerializerFieldT) *field {
@@ -111,29 +113,13 @@ func (f *field) setModel(model int) {
 	f.model = model
 
 	switch model {
-	case fieldModelFixedArray:
-		f.decoder = findDecoder(f)
-
 	case fieldModelFixedTable:
-		if len(f.polyTypes) == 0 {
-			// Fixed pointer: single serializer, never changes type.
-			// Only a boolean is read from the stream; serializer is on the field.
-			f.baseDecoder = booleanDecoder
-		} else {
-			// Polymorphic pointer: bool then (if true) a ubitvar type index.
-			// Returns a *polyUpdate so the active serializer can be stored
-			// per entity rather than on this shared field object.
-			polyTypes := f.polyTypes
-			polyID := f.polySerializerID
-			f.baseDecoder = func(r *reader) any {
-				if r.readBoolean() {
-					r.polyScratch = polyUpdate{id: polyID, ser: polyTypes[r.readUBitVar()]}
-				} else {
-					r.polyScratch = polyUpdate{id: polyID}
-				}
+		// Fixed pointer: single serializer, never changes type.
+		// Only a boolean is read from the stream; serializer is on the field.
+		f.decoder = booleanDecoder
 
-				return &r.polyScratch
-			}
+		if len(f.polyTypes) > 0 {
+			f.decoder = fieldDecoder{kind: decodePoly}
 		}
 
 	case fieldModelVariableArray:
@@ -141,18 +127,76 @@ func (f *field) setModel(model int) {
 			_panicf("no generic type for variable array field %#v", f)
 		}
 
-		f.baseDecoder = unsignedDecoder
-		f.childDecoder = findDecoderByBaseType(f)
+		f.decoder = collectionDecoder
+		f.elem = &field{
+			decoder: findDecoderByBaseType(f),
+			model:   fieldModelVariableArray,
+			elem:    &field{decoder: collectionDecoder, model: fieldModelSimple},
+		}
 
 	case fieldModelVariableTable:
-		f.baseDecoder = unsignedDecoder
+		f.decoder = collectionDecoder
+		f.elem = &field{
+			decoder:          collectionDecoder,
+			model:            fieldModelFixedTable,
+			serializer:       f.serializer,
+			polySerializerID: -1,
+		}
 
-	case fieldModelSimple:
+	case fieldModelFixedArray, fieldModelSimple:
 		f.decoder = findDecoder(f)
 	}
 }
 
-func (f *field) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []string {
+// activeSerializer returns the serializer of the fields of a fixed table, nil if it's an inactive polymorphic pointer.
+// ps are the active serializers of the polymorphic pointers, see Entity.polySerializers.
+func (f *field) activeSerializer(ps []*serializer) *serializer {
+	if f.polySerializerID >= 0 && f.polySerializerID < len(ps) {
+		return ps[f.polySerializerID]
+	}
+
+	return f.serializer
+}
+
+// fieldLevel has the fields of one level of a field path.
+type fieldLevel struct {
+	fields []*field // by index
+	elem   *field   // the field at every index if it's not nil
+}
+
+func (l *fieldLevel) field(z int) *field {
+	if l.elem != nil {
+		return l.elem
+	}
+
+	return l.fields[z]
+}
+
+// below returns the fields below f. Below a value (only in corrupt data) it's the field itself.
+func (f *field) below(fp *fieldPath, ps []*serializer) fieldLevel {
+	switch f.model {
+	case fieldModelFixedTable:
+		ser := f.activeSerializer(ps)
+		if ser == nil {
+			// A sub-field update under a polymorphic pointer that has no active
+			// serializer. Field paths are emitted in ascending order, so the
+			// pointer's own update (which selects the type) always precedes its
+			// sub-fields within an entity's stream — reaching this means the
+			// tracked per-entity type has desynced from the encoder's. Fail
+			// loudly instead of skipping the value bits and misreading the
+			// rest of the packet.
+			_panicf("no serializer for polymorphic pointer at field path %v: corrupt or desynced demo bitstream", fp.components())
+		}
+
+		return fieldLevel{fields: ser.fields}
+	case fieldModelVariableArray, fieldModelVariableTable:
+		return fieldLevel{elem: f.elem}
+	}
+
+	return fieldLevel{elem: f}
+}
+
+func (f *field) getNameForFieldPath(fp *fieldPath, pos int32, ps []*serializer) []string {
 	x := []string{f.name}
 
 	switch f.model {
@@ -163,12 +207,7 @@ func (f *field) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []
 
 	case fieldModelFixedTable:
 		if fp.last >= pos {
-			ser := f.serializer
-			if f.polySerializerID >= 0 && f.polySerializerID < len(ps) {
-				ser = ps[f.polySerializerID]
-			}
-
-			if ser != nil {
+			if ser := f.activeSerializer(ps); ser != nil {
 				x = append(x, ser.getNameForFieldPath(fp, pos, ps)...)
 			}
 		}
@@ -188,49 +227,6 @@ func (f *field) getNameForFieldPath(fp *fieldPath, pos int, ps []*serializer) []
 	}
 
 	return x
-}
-
-// getDecoderAndCollection returns the decoder and whether this field path is a
-// variable-length collection update that requires fieldState handling.
-// This encodes the (base && variableArray|variableTable) check directly,
-// avoiding a separate getFieldForFieldPath traversal.
-func (f *field) getDecoderAndCollection(fp *fieldPath, pos int, ps []*serializer) (fieldDecoder, bool) {
-	switch f.model {
-	case fieldModelFixedArray:
-		return f.decoder, false
-
-	case fieldModelFixedTable:
-		if fp.last == pos-1 {
-			return f.baseDecoder, false // base decoder but fixed, no fieldState update
-		}
-
-		ser := f.serializer
-		if f.polySerializerID >= 0 && f.polySerializerID < len(ps) {
-			ser = ps[f.polySerializerID]
-		}
-
-		if ser == nil {
-			return nil, false // polymorphic pointer not yet activated
-		}
-
-		return ser.getDecoderAndCollection(fp, pos, ps)
-
-	case fieldModelVariableArray:
-		if fp.last == pos {
-			return f.childDecoder, false
-		}
-
-		return f.baseDecoder, true // variable collection update
-
-	case fieldModelVariableTable:
-		if fp.last >= pos+1 {
-			return f.serializer.getDecoderAndCollection(fp, pos+1, ps)
-		}
-
-		return f.baseDecoder, true // variable collection update
-	}
-
-	return f.decoder, false
 }
 
 // getFieldPathForName resolves the remainder of a dotted name below this field.
@@ -259,11 +255,7 @@ func (f *field) getFieldPathForName(fp *fieldPath, name string, ps []*serializer
 		return true
 
 	case fieldModelFixedTable:
-		ser := f.serializer
-		if f.polySerializerID >= 0 && f.polySerializerID < len(ps) {
-			ser = ps[f.polySerializerID]
-		}
-
+		ser := f.activeSerializer(ps)
 		if ser == nil {
 			return false
 		}
@@ -290,18 +282,18 @@ func (f *field) getFieldPathForName(fp *fieldPath, name string, ps []*serializer
 }
 
 //nolint:gocognit,funlen
-func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []*fieldPath {
-	x := make([]*fieldPath, 0, 1)
+func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []fieldPath {
+	x := make([]fieldPath, 0, 1)
 
 	switch f.model {
 	case fieldModelFixedArray:
-		if sub, ok := stateAtField(state, fp); ok {
+		if sub := stateAtField(state, fp); sub != nil {
 			fp.last++
 
-			for i, v := range sub.state {
-				if v != nil {
-					fp.path[fp.last] = i
-					x = append(x, fp.copy())
+			for i := range sub.state {
+				if sub.state[i].ref != nil {
+					fp.path[fp.last] = int32(i)
+					x = append(x, *fp)
 				}
 			}
 
@@ -309,13 +301,8 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 		}
 
 	case fieldModelFixedTable:
-		if sub, ok := stateAtField(state, fp); ok {
-			ser := f.serializer
-			if f.polySerializerID >= 0 && f.polySerializerID < len(ps) {
-				ser = ps[f.polySerializerID]
-			}
-
-			if ser != nil {
+		if sub := stateAtField(state, fp); sub != nil {
+			if ser := f.activeSerializer(ps); ser != nil {
 				fp.last++
 				x = append(x, ser.getFieldPaths(fp, sub, ps)...)
 				fp.last--
@@ -323,13 +310,13 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 		}
 
 	case fieldModelVariableArray:
-		if sub, ok := stateAtField(state, fp); ok {
+		if sub := stateAtField(state, fp); sub != nil {
 			fp.last++
 
-			for i, v := range sub.state {
-				if v != nil {
-					fp.path[fp.last] = i
-					x = append(x, fp.copy())
+			for i := range sub.state {
+				if sub.state[i].ref != nil {
+					fp.path[fp.last] = int32(i)
+					x = append(x, *fp)
 				}
 			}
 
@@ -337,12 +324,12 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 		}
 
 	case fieldModelVariableTable:
-		if sub, ok := stateAtField(state, fp); ok {
+		if sub := stateAtField(state, fp); sub != nil {
 			fp.last += 2
 
-			for i, v := range sub.state {
-				if vv, ok := v.(*fieldState); ok {
-					fp.path[fp.last-1] = i
+			for i := range sub.state {
+				if vv := sub.state[i].fields(); vv != nil {
+					fp.path[fp.last-1] = int32(i)
 					x = append(x, f.serializer.getFieldPaths(fp, vv, ps)...)
 				}
 			}
@@ -351,14 +338,14 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 		}
 
 	case fieldModelSimple:
-		x = append(x, fp.copy())
+		x = append(x, *fp)
 	}
 
 	return x
 }
 
 // stateAtField returns the fieldState stored at the state slot of the current
-// field during a getFieldPaths traversal.
+// field during a getFieldPaths traversal, nil if there is none.
 //
 // state is the fieldState of the serializer currently being enumerated, and the
 // current field's component within it is fp.path[fp.last] (set by
@@ -367,29 +354,27 @@ func (f *field) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer
 // full path from the serializer root, so a full-path state lookup would
 // mis-index (this previously broke enumeration of tables nested under tables,
 // e.g. polymorphic pointer sub-fields).
-func stateAtField(state *fieldState, fp *fieldPath) (*fieldState, bool) {
-	i := fp.path[fp.last]
+func stateAtField(state *fieldState, fp *fieldPath) *fieldState {
+	i := int(fp.path[fp.last])
 
 	if i < 0 || i >= len(state.state) {
-		return nil, false
+		return nil
 	}
 
-	sub, ok := state.state[i].(*fieldState)
-
-	return sub, ok
+	return state.state[i].fields()
 }
 
 // atoi4 parses a 4-digit array-index segment (e.g. "0007") as generated by
 // getNameForFieldPath.
-func atoi4(s string) (int, bool) {
+func atoi4(s string) (int32, bool) {
 	if len(s) != 4 {
 		return 0, false
 	}
 
-	n, err := strconv.Atoi(s)
+	n, err := strconv.ParseInt(s, 10, 32)
 	if err != nil || n < 0 {
 		return 0, false
 	}
 
-	return n, true
+	return int32(n), true
 }

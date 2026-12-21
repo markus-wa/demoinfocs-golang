@@ -134,21 +134,26 @@ func (qfd *quantizedFloatDecoder) quantize(val float32) float32 {
 	return qfd.Low + float32((qfd.High-qfd.Low)*float32(float32(i)*qfd.DecMul))
 }
 
-// Actual float decoding
-func (qfd *quantizedFloatDecoder) decode(r *reader) float32 {
-	if (qfd.Flags&qff_rounddown) != 0 && r.readBoolean() {
-		return qfd.Low
+// decode returns the value at the start of x and its size in bits
+func (qfd *quantizedFloatDecoder) decode(x uint64) (v float32, size uint) {
+	for _, f := range [...]struct {
+		flag  uint32
+		value float32
+	}{{qff_rounddown, qfd.Low}, {qff_roundup, qfd.High}, {qff_encode_zero, 0}} {
+		if qfd.Flags&f.flag != 0 {
+			size++
+
+			if x&1 != 0 {
+				return f.value, size
+			}
+
+			x >>= 1
+		}
 	}
 
-	if (qfd.Flags&qff_roundup) != 0 && r.readBoolean() {
-		return qfd.High
-	}
+	n := uint(qfd.Bitcount)
 
-	if (qfd.Flags&qff_encode_zero) != 0 && r.readBoolean() {
-		return 0.0
-	}
-
-	return qfd.Low + float32((qfd.High-qfd.Low)*float32(r.readBits(qfd.Bitcount))*qfd.DecMul)
+	return qfd.Low + float32((qfd.High-qfd.Low)*float32(uint32(x&(1<<n-1)))*qfd.DecMul), size + n
 }
 
 // maxQuantizedIntegerRangeLog2 bounds the integer range of quantized floats with qff_encode_integers,

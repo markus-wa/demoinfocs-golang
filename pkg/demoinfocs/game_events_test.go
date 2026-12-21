@@ -974,6 +974,80 @@ func TestBombPickup_PlayerFromUserIDPawn(t *testing.T) {
 	assert.Equal(t, []events.BombPickup{{BombEventBase: events.BombEventBase{Player: pl}}}, got)
 }
 
+// Data and events of player_sound are only created if something handles them, also if that's registered later on.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestHandleGameEvent_PlayerSoundHandlers(t *testing.T) {
+	newSoundParser := func() (p *Parser, sound func()) {
+		p = NewParser(rand.Reader)
+		p.gameEventDescs = map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT{1: {
+			Name: proto.String("player_sound"),
+			Keys: []*msg.CMsgSource1LegacyGameEventListKeyT{{Name: proto.String("radius")}},
+		}}
+		ge := &msg.CMsgSource1LegacyGameEvent{
+			Eventid: proto.Int32(1),
+			Keys:    []*msg.CMsgSource1LegacyGameEventKeyT{{ValLong: proto.Int32(30)}},
+		}
+
+		return p, func() { p.handleGameEvent(ge) }
+	}
+
+	t.Run("no handler", func(t *testing.T) {
+		p, sound := newSoundParser()
+		newTestPlayer(p, 1, 2, 3)
+
+		if !raceEnabled {
+			sound()
+			assert.Zero(t, testing.AllocsPerRun(100, sound))
+		}
+	})
+
+	t.Run("registered by a handler of the same game event", func(t *testing.T) {
+		p, sound := newSoundParser()
+		newTestPlayer(p, 1, 2, 3)
+
+		var got []events.GenericGameEvent
+
+		p.On(func(e events.PlayerSound) {
+			assert.Equal(t, 30, e.Radius)
+			p.On(func(e events.GenericGameEvent) { got = append(got, e) })
+		})
+		sound()
+		require.Len(t, got, 1)
+		assert.Equal(t, int32(30), got[0].Data["radius"].GetValLong())
+	})
+
+	t.Run("registered before the delayed event", func(t *testing.T) {
+		p, sound := newSoundParser()
+
+		var got []events.PlayerSound
+
+		sound() // delayed until the end of the frame, there are no players yet
+		p.On(func(e events.PlayerSound) { got = append(got, e) })
+		p.processFrameGameEvents()
+		assert.Equal(t, []events.PlayerSound{{Radius: 30}}, got)
+	})
+}
+
+// A game event with fewer values than its descriptor has keys is skipped with a warning, whether or not something handles it.
+func TestHandleGameEvent_MissingValuesWithoutHandler(t *testing.T) {
+	p := NewParser(rand.Reader)
+	newTestPlayer(p, 1, 2, 3)
+
+	var warns []events.ParserWarn
+
+	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
+
+	p.gameEventDescs = map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT{1: {
+		Name: proto.String("player_sound"),
+		Keys: []*msg.CMsgSource1LegacyGameEventListKeyT{{Name: proto.String("radius")}},
+	}}
+
+	assert.NotPanics(t, func() { p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)}) })
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeBrokenGameEvent, warns[0].Type)
+}
+
 // Inferno fire properties without a value hold the default (not burning), e.g. the flag of an
 // extinguished fire after a re-entry into the PVS on POV demos. They don't panic and don't block InfernoFireOut.
 func TestProcessInfernoFireOut_UndecodedFireProperties(t *testing.T) {
@@ -983,8 +1057,7 @@ func TestProcessInfernoFireOut_UndecodedFireProperties(t *testing.T) {
 
 	infEntity := stfake.NewEntity(infernoID,
 		stfake.P("m_fireCount", nil),
-		stfake.P("m_bFireIsBurning.0000", nil),
-		stfake.P("m_bFireIsBurning.0001", nil),
+		stfake.P("m_bFireIsBurning", make([]any, 2)),
 	)
 
 	inf := csNewInferno(p.demoInfoProvider, infEntity, nil, 1)
@@ -1019,6 +1092,46 @@ func TestProcessInfernoFireOut_MissingFireCount(t *testing.T) {
 
 	assert.NotPanics(t, p.processInfernoFireOut)
 	assert.False(t, p.gameState.infernoFireStates[infernoID].wasBurning)
+}
+
+// Infernos that flame out on the same frame are dispatched in entity-ID order.
+// The check runs for every inferno on every frame, so it mustn't allocate while nothing changes.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestProcessInfernoFireOut_SeveralInfernos(t *testing.T) {
+	const nInfernos, nBurntOut = 20, 2
+
+	p := NewParser(rand.Reader)
+
+	var got []int
+
+	want := make([]int, 0, nInfernos)
+
+	p.On(func(e events.InfernoFireOut) { got = append(got, e.Inferno.Entity().ID()) })
+
+	for id := range nInfernos {
+		entity := stfake.NewEntity(id,
+			stfake.P("m_fireCount", int32(nBurntOut+1)),
+			stfake.P("m_bFireIsBurning", []any{false, false, true, true}),
+		)
+		p.gameState.infernos[id] = csNewInferno(p.demoInfoProvider, entity, nil, 1)
+		want = append(want, id)
+	}
+
+	p.processInfernoFireOut()
+
+	if !raceEnabled {
+		assert.Zero(t, testing.AllocsPerRun(100, p.processInfernoFireOut))
+	}
+
+	for _, inf := range p.gameState.infernos {
+		stfake.Set(inf.Entity(), stfake.P("m_fireCount", int32(nBurntOut)))
+	}
+
+	assert.Empty(t, got)
+	p.processInfernoFireOut()
+	p.processInfernoFireOut()
+	assert.Equal(t, want, got)
 }
 
 func TestBombEvents_Site(t *testing.T) {

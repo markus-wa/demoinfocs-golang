@@ -46,6 +46,18 @@ func (c *ServerClass) PropertyNames() []string {
 	return c.collectFieldsEntries(c.serializer.fields, "")
 }
 
+// hasProperty reports whether PropertyNames() contains name, for names without a serializer prefix ("Serializer.").
+func (c *ServerClass) hasProperty(name string) bool {
+	i, ok := c.serializer.fieldIndexes()[name]
+	if !ok {
+		return false
+	}
+
+	f := c.serializer.fields[i]
+
+	return f.serializer == nil && len(f.polyTypes) == 0
+}
+
 // OnEntityCreated registers a function to be called when a new entity is created from this server-class.
 // It isn't called again when an entity re-enters the PVS, see Entity.OnEnterPVS.
 //
@@ -127,8 +139,8 @@ func fpFlatKey(fp *fieldPath) (uint64, bool) {
 
 	var key uint64
 
-	for i := 0; i <= fp.last; i++ {
-		v := fp.path[i]
+	for i := int32(0); i <= fp.last; i++ {
+		v := int(fp.path[i])
 		if uint(v) > 0x3FFF {
 			return 0, false
 		}
@@ -159,8 +171,8 @@ func (c *ServerClass) getNameForFieldPath(fp *fieldPath, ps []*serializer) strin
 		// Slow path: deep or large-component path — use the pointer tree.
 		currentCacheNode := c.fpNameCache
 
-		for i := 0; i <= fp.last; i++ {
-			pos := fp.path[i]
+		for i := int32(0); i <= fp.last; i++ {
+			pos := int(fp.path[i])
 			if pos >= len(currentCacheNode.next) {
 				needed := pos + 1
 				if cap(currentCacheNode.next) >= needed {
@@ -200,6 +212,6 @@ func (c *ServerClass) getFieldPathForName(fp *fieldPath, name string, ps []*seri
 	return c.serializer.getFieldPathForName(fp, name, ps)
 }
 
-func (c *ServerClass) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []*fieldPath {
+func (c *ServerClass) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []fieldPath {
 	return c.serializer.getFieldPaths(fp, state, ps)
 }

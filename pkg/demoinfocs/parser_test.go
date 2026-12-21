@@ -2,21 +2,17 @@ package demoinfocs
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"os"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	dispatch "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 )
 
@@ -139,19 +135,7 @@ func TestFinishParsing_ReadError(t *testing.T) {
 	assert.EqualError(t, err, "reading demo: "+io.ErrClosedPipe.Error())
 }
 
-type consumerCodePanicMock struct {
-	value any
-}
-
-func (ucp consumerCodePanicMock) String() string {
-	return fmt.Sprint(ucp.value)
-}
-
-func (ucp consumerCodePanicMock) Value() any {
-	return ucp.value
-}
-
-func TestFinishParsing_ConsumerCodePanic(t *testing.T) {
+func TestFinishParsing_UserPanic(t *testing.T) {
 	defer func() {
 		pe, ok := recover().(*PanicError)
 		if assert.True(t, ok, "expected *PanicError") {
@@ -159,7 +143,7 @@ func TestFinishParsing_ConsumerCodePanic(t *testing.T) {
 		}
 	}()
 
-	_ = finishParsingWith(t, consumerCodePanicMock{value: 1})
+	_ = finishParsingWith(t, panics.Capture(1))
 
 	assert.Fail(t, "expected panic")
 }
@@ -181,59 +165,6 @@ func TestParser_SetError_Multiple(t *testing.T) {
 	p.setError(errors.New("second error"))
 
 	assert.Same(t, err, errorOf(&p.abort))
-}
-
-// queueGoroutines counts the goroutines of p's message queue (other tests' parsers may run concurrently).
-func queueGoroutines(p *Parser) int {
-	buf := make([]byte, 1<<22)
-	buf = buf[:runtime.Stack(buf, true)]
-
-	return bytes.Count(buf, fmt.Appendf(nil, "(*Dispatcher).dispatchQueue(%p", p.msgDispatcher))
-}
-
-// ParseNextFrame() handles its frame on the calling goroutine, so a caller can stop calling it at any frame (no Close()).
-func TestParseNextFrame_NoGoroutine(t *testing.T) {
-	t.Parallel()
-
-	if _, err := os.Stat(s2DemPathInternal); err != nil {
-		t.Skip("demo not available")
-	}
-
-	f, err := os.Open(s2DemPathInternal)
-	require.NoError(t, err)
-
-	defer f.Close()
-
-	p := NewParser(f)
-
-	for range 100 {
-		more, err := p.ParseNextFrame()
-		require.NoError(t, err)
-		require.True(t, more)
-		require.Zero(t, queueGoroutines(p))
-	}
-}
-
-// ParseToEnd() ends its goroutines before it returns, also when it's cancelled.
-func TestParseToEnd_NoGoroutineAfterwards(t *testing.T) {
-	t.Parallel()
-
-	p := NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
-
-	require.NoError(t, p.ParseToEnd(t.Context()))
-	assert.Zero(t, queueGoroutines(p))
-
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	p = NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
-
-	more, err := p.ParseNextFrame()
-	require.NoError(t, err)
-	require.True(t, more)
-
-	require.ErrorIs(t, p.ParseToEnd(ctx), context.Canceled)
-	assert.Zero(t, queueGoroutines(p))
 }
 
 // TestParser_SetError_UnregistersHandlers ensures that recording a fatal error
@@ -258,11 +189,7 @@ func TestParser_SetError_UnregistersHandlers(t *testing.T) {
 
 	p.setError(errors.New("fatal"))
 
-	q := make(chan any, 1)
-	p.msgDispatcher.AddQueues(q)
 	p.msgDispatcher.Dispatch("msg backlog")
-	p.msgDispatcher.SyncAllQueues()
-
 	p.eventDispatcher.Dispatch("event backlog")
 
 	assert.Zero(t, atomic.LoadInt32(&msgCalls))

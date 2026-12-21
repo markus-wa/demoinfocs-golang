@@ -5,7 +5,6 @@ import (
 	"io"
 	"testing"
 
-	dispatch "github.com/markus-wa/godispatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,58 +68,18 @@ func TestCapture_StackContainsPanickingFunction(t *testing.T) {
 	assert.Contains(t, string(c.Stack), "userCodeThatPanics")
 }
 
-func TestCapture_UnwrapsNestedConsumerCodePanic(t *testing.T) {
-	inner := new(dispatch.Dispatcher)
-	inner.RegisterHandler(func(int) {
-		userCodeThatPanics("boom")
-	})
-
-	outer := new(dispatch.Dispatcher)
-	outer.RegisterHandler(func(string) {
-		inner.Dispatch(1)
-	})
-
-	r := recoverFrom(func() { outer.Dispatch("x") })
-
-	ccp, ok := r.(dispatch.ConsumerCodePanic)
-	require.True(t, ok, "expected ConsumerCodePanic, got %T", r)
-	_, nested := ccp.Value().(dispatch.ConsumerCodePanic)
-	require.True(t, nested, "expected nested ConsumerCodePanic")
-	assert.True(t, IsTagged(r))
-
-	c := Capture(r)
-	assert.Equal(t, "boom", c.Value)
-}
-
 func TestCapture_KeepsExistingCaptured(t *testing.T) {
-	d := new(dispatch.Dispatcher)
-	d.RegisterHandler(func(int) {
+	r := recoverFrom(func() {
+		defer GuardUser()
+
 		guarded("boom")
 	})
 
-	r := recoverFrom(func() { d.Dispatch(1) })
-
-	ccp, ok := r.(dispatch.ConsumerCodePanic)
+	c, ok := r.(*Captured)
 	require.True(t, ok)
-
-	orig, ok := ccp.Value().(*Captured)
-	require.True(t, ok)
-
-	assert.Same(t, orig, Capture(r))
-	assert.Same(t, orig, Capture(orig))
-	assert.Contains(t, string(Capture(r).Stack), "userCodeThatPanics")
-}
-
-func TestCapture_UnwrappedPanicsStayUntagged(t *testing.T) {
-	d := new(dispatch.Dispatcher)
-	d.RegisterHandlerWithOptions(func(int) {
-		userCodeThatPanics("boom")
-	}, dispatch.HandlerOptions{UnwrappedPanics: true})
-
-	r := recoverFrom(func() { d.Dispatch(1) })
-
-	assert.Equal(t, "boom", r)
-	assert.False(t, IsTagged(r))
+	assert.Equal(t, "boom", c.Value)
+	assert.Contains(t, string(c.Stack), "userCodeThatPanics")
+	assert.Same(t, c, Capture(c))
 }
 
 func TestIsTagged(t *testing.T) {

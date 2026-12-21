@@ -6,16 +6,17 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
 	"google.golang.org/protobuf/proto"
 
 	bit "github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -80,16 +81,19 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	msgQueue                        chan any       // Queue of net-messages, only while ParseToEnd() runs, see queueMsg()
-	msgQueueBufferSize              int            // see WithMsgQueueBufferSize()
-	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
-	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
+	queue                           *frameQueue          // Frames read from the demo, nil until parseHeader()
+	batch                           *frameBatch          // The frames that are being handled
+	canDecodeAhead                  bool                 // Whether entities can be decoded before the messages are handled, see parseHeader()
+	decodeAheadMu                   sync.Mutex           // Held while entities are decoded ahead, see resetDecoder()
+	decodeAheadStopped              bool                 // Whether applying entities failed, see resetDecoder(). Written with decodeAheadMu held
+	msgDispatcher                   *dispatch.Dispatcher // Net-message dispatcher
+	decryptionKey                   []byte               // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
 	entityBinder                    entityBinder
-	eventDispatcher                 *dp.Dispatcher
+	eventDispatcher                 *dispatch.Dispatcher
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
-	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrameParsed()
+	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrame()
 	tickInterval                    float32      // Duration between ticks in seconds
 	header                          *header      // Pointer so we can check for nil
 	gameState                       *GameState
@@ -118,14 +122,13 @@ type Parser struct {
 	stringTables         []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
 	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
 	pendingMessagesCache []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
-	pendingMsgBufs       []*[]byte                                                // Pool entries backing pendingMessagesCache's buffers, returned to msgBufPool when the packet is done
-	pendingMsgs          []any                                                    // The decoded net-messages (and warnings) of the current packet, see decodeDemoPacket()
+	netMsgTypes          map[int32]*msgType                                       // The types of the net-messages read so far, see netMsgType()
 	snappyScratch        []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
 	largeFrameBuf        []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
 	largestPayload       int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
 	userCmdStates        map[int32]*userCmdPlayerState                            // Per-player command-number ring reconstructed from full + delta updates
 	userCmdButtonStates  map[int32]*userCmdButtonPlayerState                      // Per-player buttonstate1 of the current command, see UserCmdParsingButtonsOnly
-	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see pendUserCmdButtons()
+	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see queueUserCmdButtons()
 	hasUserCmdMessages   bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
 	lastUniqueID         uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
 }
@@ -267,7 +270,7 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 		panic(fmt.Sprintf("Parser.On: events are delivered by value, use func(%s) instead of func(%s)", t.Elem(), t))
 	}
 
-	id := p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
+	return p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
 		if p.aborted() {
 			return
@@ -275,8 +278,6 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 
 		h(e)
 	})
-
-	return func() { p.eventDispatcher.UnregisterHandler(id) }
 }
 
 /*
@@ -303,7 +304,7 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 		p.userCmdsHandled.Store(true)
 	}
 
-	id := p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
+	return p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
 		if p.aborted() {
 			return
@@ -311,8 +312,6 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 
 		h(m)
 	})
-
-	return func() { p.msgDispatcher.UnregisterHandler(id) }
 }
 
 // ensureOpen opens the demo stream for reading, unless it's open already.
@@ -346,8 +345,7 @@ func (p *Parser) setError(err error) {
 	p.abort.setError(err)
 }
 
-// handlePanic is the PanicHandler of the message dispatcher, it's called on the message-handling goroutine
-// (or by queueMsg() on the parsing goroutine).
+// handlePanic handles a panic of a handler, it's called on the message-handling goroutine.
 // Handler panics are recorded via setPanic(), anything else is a decoding failure.
 // It must never panic, otherwise the message-handling goroutine dies and parsing deadlocks.
 func (p *Parser) handlePanic(r any) {
@@ -459,12 +457,10 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.source2FallbackGameEventListBin = cfg.Source2FallbackGameEventListBin
 	p.ignorePacketEntitiesPanic = cfg.IgnorePacketEntitiesPanic
 	p.decryptionKey = cfg.NetMessageDecryptionKey
-	p.msgQueueBufferSize = cfg.MsgQueueBufferSize
 
-	// Only the message dispatcher has a queue, events are dispatched synchronously
-	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them).
-	p.msgDispatcher = dp.NewDispatcherWithConfig(dp.Config{PanicHandler: p.handlePanic})
-	p.eventDispatcher = new(dp.Dispatcher)
+	p.msgDispatcher = new(dispatch.Dispatcher)
+	p.netMsgTypes = make(map[int32]*msgType)
+	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 
 	// Created up front so ServerClasses() values obtained before the header is parsed stay live.
@@ -486,9 +482,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleDemoFileHeader)
 	registerInternal(&p, p.handleClassInfo)
 	registerInternal(&p, p.handleStringTables)
-	registerInternal(&p, p.handleFrameParsed)
 	registerInternal(&p, p.handleQueuedParserWarn)
-	registerInternal(&p, p.gameState.handleIngameTickNumber)
 	registerInternal(&p, p.handleUserCommands)
 	registerInternal(&p, p.handleQueuedUserCmds)
 	registerInternal(&p, p.handleFullPacketUserCommands)
@@ -517,36 +511,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	}
 
 	return &p
-}
-
-// startMsgQueue starts the message-handling goroutine, which handles the queued messages until markDone().
-// The buffer size defaults to the amount of ticks, it seems to be a good indicator of how many events we'll get.
-func (p *Parser) startMsgQueue() {
-	size := p.msgQueueBufferSize
-	if size < 0 {
-		size = msgQueueSize(p.header.PlaybackTicks)
-	}
-
-	p.msgQueue = make(chan any, size)
-	p.msgDispatcher.AddQueues(p.msgQueue)
-}
-
-// queueMsg queues m for the message-handling goroutine, or handles it on the calling goroutine
-// if there's none (ParseNextFrame()), with the same panic handling.
-func (p *Parser) queueMsg(m any) {
-	if p.msgQueue != nil {
-		p.msgQueue <- m
-
-		return
-	}
-
-	defer func() {
-		if r := recover(); r != nil {
-			p.handlePanic(r)
-		}
-	}()
-
-	p.msgDispatcher.Dispatch(m)
 }
 
 type demoInfoProvider struct {

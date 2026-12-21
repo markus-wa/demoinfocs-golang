@@ -1,16 +1,186 @@
 package sendtables
 
+import "math"
+
+// fieldState holds the values of one level of an entity's fields: those of a serializer's fields or an array's elements.
+// It's indexed by the component of the field path at that level.
 type fieldState struct {
-	state []any
+	state []cell
+}
+
+// cell holds the value of a field. Numbers are held as bits, so updating them doesn't allocate.
+type cell struct {
+	// bits of a number.
+	bits uint64
+	// ref is the type of a number (one of numberTypes) or holds the value of another type. Nil if there's no value.
+	ref *valueRef
+}
+
+// valueKind is the type of a field's value.
+type valueKind uint8
+
+const (
+	kindBool valueKind = iota
+	kindInt32
+	kindUint32
+	kindUint64
+	kindFloat32
+	kindVector // valueRef.vector
+	kindOther  // valueRef.other: string, []byte, []float32
+	kindFields // valueRef.fields
+
+	// Only for updates, see fieldUpdate.
+
+	kindPoly   // *polyUpdate in fieldUpdates.others
+	kindUnread // no value yet
+	kindPath   // not a value: the next updates are those of fields next to that at a path in fieldUpdates.paths
+)
+
+// numberTypes are the refs of cells with numbers.
+var numberTypes = [...]*valueRef{
+	kindBool:    {kind: kindBool},
+	kindInt32:   {kind: kindInt32},
+	kindUint32:  {kind: kindUint32},
+	kindUint64:  {kind: kindUint64},
+	kindFloat32: {kind: kindFloat32},
+}
+
+// valueRef is the type of a cell's value, and the value if it isn't a number.
+type valueRef struct {
+	kind   valueKind
+	vector [3]float32
+	other  any
+	fields fieldState
+}
+
+// value returns the value as properties expose it, nil if there is none.
+// That of fields below (e.g. an array) is a []any with a copy of their values.
+func (c cell) value() any {
+	if c.ref == nil {
+		return nil
+	}
+
+	switch c.ref.kind { //nolint:exhaustive // the others are only for updates
+	case kindBool:
+		return c.bits != 0
+	case kindInt32:
+		return int32(c.bits)
+	case kindUint32:
+		return uint32(c.bits)
+	case kindUint64:
+		return c.bits
+	case kindFloat32:
+		return math.Float32frombits(uint32(c.bits))
+	case kindVector:
+		return c.ref.vector
+	case kindOther:
+		return c.ref.other
+	case kindFields:
+		return c.ref.fields.values()
+	}
+
+	return nil
+}
+
+// values returns the values of the fields in s, see cell.value().
+func (s *fieldState) values() []any {
+	values := make([]any, len(s.state))
+	for i, c := range s.state {
+		values[i] = c.value()
+	}
+
+	return values
+}
+
+// size returns the number of values that values() copies.
+func (s *fieldState) size() int {
+	n := len(s.state)
+
+	for i := range s.state {
+		if nested := s.state[i].fields(); nested != nil {
+			n += nested.size()
+		}
+	}
+
+	return n
+}
+
+// fields returns the state of the fields below the cell, nil if there are none.
+func (c *cell) fields() *fieldState {
+	if c.ref == nil || c.ref.kind != kindFields {
+		return nil
+	}
+
+	return &c.ref.fields
+}
+
+// setFields replaces the value by the state of the fields below the cell.
+func (c *cell) setFields(state []cell) *fieldState {
+	c.ref = &valueRef{kind: kindFields, fields: fieldState{state: state}}
+
+	return &c.ref.fields
+}
+
+func (c *cell) setNumber(kind valueKind, bits uint64) {
+	c.ref = numberTypes[kind]
+	c.bits = bits
+}
+
+func (c *cell) setVector(v [3]float32) {
+	if c.ref == nil || c.ref.kind != kindVector {
+		c.ref = &valueRef{kind: kindVector}
+	}
+
+	c.ref.vector = v
+}
+
+func (c *cell) setOther(v any) {
+	if c.ref == nil || c.ref.kind != kindOther {
+		c.ref = &valueRef{kind: kindOther}
+	}
+
+	c.ref.other = v
+}
+
+// set sets a value of any type, nil removes it. It doesn't replace the state of fields below the cell.
+func (c *cell) set(v any) {
+	if c.fields() != nil {
+		return
+	}
+
+	switch v := v.(type) {
+	case nil:
+		*c = cell{}
+	case bool:
+		c.setNumber(kindBool, boolBits(v))
+	case int32:
+		c.setNumber(kindInt32, uint64(uint32(v)))
+	case uint32:
+		c.setNumber(kindUint32, uint64(v))
+	case uint64:
+		c.setNumber(kindUint64, v)
+	case float32:
+		c.setNumber(kindFloat32, uint64(math.Float32bits(v)))
+	case [3]float32:
+		c.setVector(v)
+	default:
+		c.setOther(v)
+	}
+}
+
+func boolBits(b bool) uint64 {
+	if b {
+		return 1
+	}
+
+	return 0
 }
 
 // newFieldStateSlots is the number of slots newFieldState() allocates.
 const newFieldStateSlots = 16
 
 func newFieldState() *fieldState {
-	return &fieldState{
-		state: make([]any, 8, newFieldStateSlots),
-	}
+	return &fieldState{state: make([]cell, 8, newFieldStateSlots)}
 }
 
 // maxFieldIndex bounds decoded field-path components and variable-collection sizes,
@@ -22,108 +192,111 @@ const maxFieldIndex = 1 << 16
 
 func validateFieldIndex(z int, fp *fieldPath) {
 	if z < 0 || z > maxFieldIndex {
-		_panicf("field path component %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", z, maxFieldIndex, fp.path[:fp.last+1])
+		_panicf("field path component %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", z, maxFieldIndex, fp.components())
 	}
 }
 
+// cell returns the cell at fp, nil if there is none.
+func (s *fieldState) cell(fp *fieldPath) *cell {
+	for i := 0; ; i++ {
+		z := int(fp.path[i])
+		if z >= len(s.state) {
+			return nil
+		}
+
+		c := &s.state[z]
+		if i == int(fp.last) {
+			return c
+		}
+
+		s = c.fields()
+		if s == nil {
+			return nil
+		}
+	}
+}
+
+// get returns the value at fp, nil if there is none, see cell.value().
 func (s *fieldState) get(fp *fieldPath) any {
-	x := s
-	z := 0
-
-	for i := 0; i <= fp.last; i++ {
-		z = fp.path[i]
-		if len(x.state) < z+1 {
-			return nil
-		}
-
-		if i == fp.last {
-			return x.state[z]
-		}
-
-		if _, ok := x.state[z].(*fieldState); !ok {
-			return nil
-		}
-
-		x = x.state[z].(*fieldState)
+	c := s.cell(fp)
+	if c == nil {
+		return nil
 	}
 
-	return nil
+	return c.value()
 }
 
 // set sets the value at fp.
 // It returns the number of slots it allocated (incl. nested field states) and the number of slots
 // of the slices it replaced (which are freed), see entityBudget.
-// It never replaces nested field states: a value isn't stored where a *fieldState is already.
+// It never replaces nested field states: a value isn't stored where one is already.
 func (s *fieldState) set(fp *fieldPath, v any) (allocated, freed int) {
-	// Fast path for the common single-level case (fp.last == 0)
-	if fp.last == 0 { //nolint:nestif
-		z := fp.path[0]
-		validateFieldIndex(z, fp)
+	parent, allocated, freed := s.below(fp)
+	z := int(fp.path[fp.last])
 
-		if y := len(s.state); y <= z {
-			if z+2 > cap(s.state) {
-				newSlice := make([]any, z+1, grownCap(cap(s.state), z+2))
-				copy(newSlice, s.state)
-				allocated, freed = cap(newSlice), cap(s.state)
-				s.state = newSlice
-			} else {
-				s.state = s.state[:z+1]
-			}
-		}
-
-		if _, ok := s.state[z].(*fieldState); !ok {
-			s.state[z] = v
-		}
-
-		return allocated, freed
+	if z >= len(parent.state) {
+		a, f := parent.grow(z, fp)
+		allocated += a
+		freed += f
 	}
 
-	x := s
-	z := 0
+	parent.state[z].set(v)
 
-	for i := 0; i <= fp.last; i++ {
-		z = fp.path[i]
-		validateFieldIndex(z, fp)
+	return allocated, freed
+}
 
-		if y := len(x.state); y <= z {
-			if z+2 > cap(x.state) {
-				newSlice := make([]any, z+1, grownCap(cap(x.state), z+2))
-				copy(newSlice, x.state)
-				allocated += cap(newSlice)
-				freed += cap(x.state)
-				x.state = newSlice
-			} else {
-				// Re-slice to update the length without allocating new memory
-				x.state = x.state[:z+1]
-			}
+// below returns the state that holds the last component of fp, creating the ones on the way, which replaces values there.
+// See set() for allocated and freed.
+func (s *fieldState) below(fp *fieldPath) (parent *fieldState, allocated, freed int) {
+	for _, component := range fp.path[:fp.last] {
+		z := int(component)
+		if uint(z) >= uint(len(s.state)) {
+			a, f := s.grow(z, fp)
+			allocated += a
+			freed += f
 		}
 
-		if i == fp.last {
-			if _, ok := x.state[z].(*fieldState); !ok {
-				x.state[z] = v
-			}
+		c := &s.state[z]
 
-			return allocated, freed
-		}
-
-		// replaces a scalar value (it has no slots of its own)
-		if _, ok := x.state[z].(*fieldState); !ok {
-			x.state[z] = newFieldState()
+		s = c.fields()
+		if s == nil {
+			// a value has no slots of its own
+			s = c.setFields(newFieldState().state)
 			allocated += newFieldStateSlots
 		}
-
-		x = x.state[z].(*fieldState)
 	}
+
+	return s, allocated, freed
+}
+
+// grow makes z, a component of fp, a valid index of s. See set() for allocated and freed.
+func (s *fieldState) grow(z int, fp *fieldPath) (allocated, freed int) {
+	validateFieldIndex(z, fp)
+
+	if z+2 <= cap(s.state) {
+		// Re-slice to update the length without allocating new memory
+		s.state = s.state[:z+1]
+
+		return 0, 0
+	}
+
+	newSlice := make([]cell, z+1, grownCap(cap(s.state), z+2))
+	copy(newSlice, s.state)
+	allocated, freed = cap(newSlice), cap(s.state)
+	s.state = newSlice
 
 	return allocated, freed
 }
 
 // slots returns the number of slots of s, incl. its nested field states, see entityBudget.
 func (s *fieldState) slots() int {
-	n := cap(s.state)
+	return cap(s.state) + slotsOf(s.state)
+}
 
-	for _, v := range s.state {
-		if nested, ok := v.(*fieldState); ok {
+// slotsOf returns the number of slots of the field states in cells, see fieldState.slots().
+func slotsOf(cells []cell) (n int) {
+	for i := range cells {
+		if nested := cells[i].fields(); nested != nil {
 			n += nested.slots()
 		}
 	}
@@ -131,15 +304,31 @@ func (s *fieldState) slots() int {
 	return n
 }
 
-// slotsOf returns the number of slots of the field states in vs, see fieldState.slots().
-func slotsOf(vs []any) (n int) {
-	for _, v := range vs {
-		if nested, ok := v.(*fieldState); ok {
-			n += nested.slots()
-		}
+// Len, Uint64 and Bool implement stbridge.Array.
+
+func (s *fieldState) Len() int {
+	return len(s.state)
+}
+
+// Uint64 returns element i of an array of uint64, false if it has no value. It panics if it has another type.
+func (s *fieldState) Uint64(i int) (uint64, bool) {
+	c := &s.state[i]
+	if c.ref == nil {
+		return 0, false
 	}
 
-	return n
+	if c.ref != numberTypes[kindUint64] {
+		_panicf("array element %d isn't a uint64: %v", i, c.value())
+	}
+
+	return c.bits, true
+}
+
+// Bool reports whether element i is true, false if it has no value or another type.
+func (s *fieldState) Bool(i int) bool {
+	c := &s.state[i]
+
+	return c.ref == numberTypes[kindBool] && c.bits != 0
 }
 
 // maxStateCap bounds the capacity grownCap() doubles to: no index or collection size is larger than maxFieldIndex,
@@ -150,13 +339,5 @@ const maxStateCap = maxFieldIndex + 2
 // It doubles like append(), so slices that grow one slot at a time are reallocated O(log n) times,
 // but not beyond maxStateCap (unless need is larger).
 func grownCap(old, need int) int {
-	return max(need, min(2*old, maxStateCap))
-}
-
-func max(a, b int) int { //nolint:revive
-	if a > b {
-		return a
-	}
-
-	return b
+	return max(need, 8, min(2*old, maxStateCap))
 }

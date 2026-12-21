@@ -41,6 +41,8 @@ func TestParseToEnd_ReleasesFrameBuffers(t *testing.T) {
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.Nil(t, p.largeFrameBuf, "released once parsing is done")
 	assert.Nil(t, p.snappyScratch)
+	assert.Nil(t, p.queue, "with its recycled batches")
+	assert.Nil(t, p.batch)
 }
 
 func TestPreallocSize(t *testing.T) {

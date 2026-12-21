@@ -7,81 +7,11 @@ import (
 	"sync"
 )
 
-// f32CacheEntry caches a pre-boxed any for a given float32 bit pattern.
-type f32CacheEntry struct {
-	bits  uint32
-	boxed any
-}
-
 // reader performs read operations against a buffer
 type reader struct {
-	buf      []byte
-	size     uint32
-	pos      uint32
-	bitVal   uint64 // the next bitCount stream bits, LSB first; bits above bitCount are zero
-	bitCount uint32 // number of buffered bits in bitVal; the stream position is pos*8 - bitCount
-	strBuf   []byte // reusable buffer for readString
-	// f32Cache is a direct-mapped cache of pre-boxed float32 any values.
-	// Indexed by (bits & f32CacheMask); same bits == same float32 value so reuse is safe.
-	// Retained across pool reuse to maximise hit rate; no reset needed on newReader.
-	f32Cache [4096]f32CacheEntry
-	// v3Cache is a direct-mapped cache of pre-boxed [3]float32 any values,
-	// keyed by the three IEEE-754 bit patterns. Angles repeat heavily across
-	// ticks (stationary players), so a hit avoids the array boxing allocation.
-	v3Cache [1024]v3CacheEntry
-	// polyScratch is reused by polymorphic pointer base decoders to return
-	// *polyUpdate without allocating. Safe because readFields consumes the
-	// returned value synchronously before the next decode on the same reader.
-	polyScratch polyUpdate
-}
-
-const f32CacheMask = uint32(4096 - 1) // must match f32Cache array size
-const v3CacheMask = uint32(1024 - 1)  // must match v3Cache array size
-
-// v3CacheEntry caches a pre-boxed [3]float32 for a given bit-pattern triple.
-type v3CacheEntry struct {
-	bits  [3]uint32
-	boxed any
-}
-
-// cachedVec3 returns a pre-boxed any for the given [3]float32, allocating and
-// caching on miss. See f32Cache for the rationale of direct-mapped reuse.
-func (r *reader) cachedVec3(v [3]float32) any {
-	xb := math.Float32bits(v[0])
-	yb := math.Float32bits(v[1])
-	zb := math.Float32bits(v[2])
-
-	idx := (xb ^ (xb >> 16) ^ yb ^ (yb >> 16) ^ zb ^ (zb >> 16)) & v3CacheMask
-
-	e := &r.v3Cache[idx]
-	if e.boxed != nil && e.bits == [3]uint32{xb, yb, zb} {
-		return e.boxed
-	}
-
-	b := any(v)
-	e.bits = [3]uint32{xb, yb, zb}
-	e.boxed = b
-
-	return b
-}
-
-// cachedFloat32 returns a pre-boxed any for the given float32 bit pattern,
-// allocating and caching on miss. Zero is handled by the caller where possible.
-func (r *reader) cachedFloat32(bits uint32) any {
-	// Mix high bits (exponent+sign) into the index to reduce collisions for
-	// clusters of similar values (e.g., nearby positions, velocities).
-	idx := (bits ^ (bits >> 16)) & f32CacheMask
-
-	e := &r.f32Cache[idx]
-	if e.bits == bits && e.boxed != nil {
-		return e.boxed
-	}
-
-	v := any(math.Float32frombits(bits))
-	e.bits = bits
-	e.boxed = v
-
-	return v
+	buf    []byte
+	pos    uint   // position in the stream, in bits
+	strBuf []byte // reusable buffer for readString
 }
 
 var readerPool = sync.Pool{
@@ -92,10 +22,7 @@ var readerPool = sync.Pool{
 func newReader(buf []byte) *reader {
 	r := readerPool.Get().(*reader)
 	r.buf = buf
-	r.size = uint32(len(buf))
 	r.pos = 0
-	r.bitVal = 0
-	r.bitCount = 0
 	// strBuf is intentionally kept to reuse its backing array
 	return r
 }
@@ -106,90 +33,55 @@ func (r *reader) release() {
 	readerPool.Put(r)
 }
 
-// remBytes calculates the number of unread whole bytes, including those buffered in bitVal
+// remBytes calculates the number of unread whole bytes
 func (r *reader) remBytes() uint32 {
-	return r.size - r.pos + r.bitCount>>3
+	return uint32(uint(len(r.buf)) - (r.pos+7)>>3)
 }
 
-// nextByte reads the next byte from the buffer.
-// The panic is in a separate noinline function so this hot path can be inlined.
-func (r *reader) nextByte() byte {
-	if r.pos >= r.size {
-		r.nextBytePanic()
+// peekedBits is the number of bits peek returns at least.
+const peekedBits = 57
+
+// peek returns the next bits (at least peekedBits) without consuming them.
+// Bits beyond the end of the stream read as zero, skip() panics if they're consumed.
+func (r *reader) peek() uint64 {
+	if i := r.pos >> 3; i+8 <= uint(len(r.buf)) {
+		return binary.LittleEndian.Uint64(r.buf[i:]) >> (r.pos & 7)
 	}
 
-	x := r.buf[r.pos]
-	r.pos++
+	return r.peekTail()
+}
 
-	return x
+// peekTail is peek for the last bytes of buf.
+//
+//go:noinline
+func (r *reader) peekTail() uint64 {
+	var tail [8]byte
+
+	copy(tail[:], r.buf[r.pos>>3:])
+
+	return binary.LittleEndian.Uint64(tail[:]) >> (r.pos & 7)
+}
+
+// skip consumes n bits.
+func (r *reader) skip(n uint) {
+	if n > uint(len(r.buf))*8-r.pos {
+		r.overrun(n)
+	}
+
+	r.pos += n
 }
 
 //go:noinline
-func (r *reader) nextBytePanic() {
-	_panicf("nextByte: insufficient buffer (%d of %d)", r.pos, r.size)
+func (r *reader) overrun(n uint) {
+	_panicf("insufficient buffer (%d bits at %d of %d)", n, r.pos, uint(len(r.buf))*8)
 }
 
-// refillWord tops bitVal up to 56-63 bits with a single 64-bit load.
-// Preconditions: r.bitCount < 56 and at least 8 bytes remain in buf.
-func (r *reader) refillWord() {
-	r.bitVal |= binary.LittleEndian.Uint64(r.buf[r.pos:]) << r.bitCount
-	k := (63 - r.bitCount) >> 3
-	r.pos += k
-	r.bitCount += k << 3
-	r.bitVal &= 1<<r.bitCount - 1 // drop the partial byte that didn't fit
-}
-
-// readBits returns the uint32 value for the given number of sequential bits
+// readBits returns the uint32 value for the given number (at most 32) of sequential bits
 func (r *reader) readBits(n uint32) uint32 {
-	for n > r.bitCount {
-		r.refill()
-	}
-
-	x := (r.bitVal & ((1 << n) - 1))
-	r.bitVal >>= n
-	r.bitCount -= n
+	x := r.peek() & (1<<n - 1)
+	r.skip(uint(n))
 
 	return uint32(x)
-}
-
-// peekBits returns the next n bits (n <= 32) without consuming them.
-// Bits beyond the end of the stream read as zero; callers must treat the
-// peeked value as speculative until skipBits has consumed a valid prefix.
-// Unlike readBits this never panics, so peek + skip is safe for LUT-driven
-// decoding near the end of the stream.
-func (r *reader) peekBits(n uint32) uint32 {
-	if r.bitCount < n {
-		r.peekRefill(n)
-	}
-
-	return uint32(r.bitVal & ((1 << n) - 1))
-}
-
-// peekRefill buffers at least n bits, or all remaining ones, without panicking.
-// Kept out of peekBits so that stays inlinable.
-func (r *reader) peekRefill(n uint32) {
-	if r.size-r.pos >= 8 {
-		r.refillWord()
-
-		return
-	}
-
-	for r.bitCount < n && r.pos < r.size {
-		r.bitVal |= uint64(r.buf[r.pos]) << r.bitCount
-		r.pos++
-		r.bitCount += 8
-	}
-}
-
-// skipBits consumes n bits previously returned by peekBits.
-// Precondition: n bits are available in the stream.
-func (r *reader) skipBits(n uint32) {
-	if n > r.bitCount {
-		_panicf("skipBits: insufficient bits (%d > %d)", n, r.bitCount)
-	}
-
-	r.bitVal >>= n
-	r.bitCount -= n
 }
 
 // readByte reads a single byte
@@ -202,22 +94,21 @@ func (r *reader) readByte() byte {
 // bitstream and an unbounded make() could allocate GBs on a corrupt demo.
 func (r *reader) readBytes(n uint32) []byte {
 	if n > r.remBytes() {
-		_panicf("readBytes: insufficient buffer (%d of %d)", uint64(r.size-r.remBytes())+uint64(n), r.size)
+		_panicf("readBytes: insufficient buffer (%d of %d)", uint64((r.pos+7)>>3)+uint64(n), len(r.buf))
 	}
 
-	// Fast path if we're byte aligned: hand back buffered whole bytes to buf and slice it
-	if r.bitCount&7 == 0 {
-		r.pos -= r.bitCount >> 3
-		r.bitVal, r.bitCount = 0, 0
-		r.pos += n
+	// Fast path if we're byte aligned: slice buf
+	if r.pos&7 == 0 {
+		i := r.pos >> 3
+		r.pos += uint(n) << 3
 
-		return r.buf[r.pos-n : r.pos]
+		return r.buf[i : i+uint(n)]
 	}
 
 	buf := make([]byte, n)
 
-	for i := uint32(0); i < n; i++ {
-		buf[i] = byte(r.readBits(8))
+	for i := range buf {
+		buf[i] = r.readByte()
 	}
 
 	return buf
@@ -234,47 +125,29 @@ func (r *reader) readLeUint64() uint64 {
 }
 
 // readVarUint32 reads an unsigned 32-bit varint of at most 5 bytes.
-// With 40 bits buffered it decodes them branch-free: the first byte with
-// a clear high bit ends the varint, then the 7-bit groups are compacted.
 func (r *reader) readVarUint32() uint32 {
-	if r.bitCount < 40 && r.size-r.pos >= 8 {
-		r.refillWord()
-	}
-
-	if r.bitCount < 40 { // tail of the buffer: byte by byte
-		var x, s uint32
-
-		for {
-			b := uint32(r.readByte())
-			x |= (b & 0x7F) << s
-
-			s += 7
-			if ((b & 0x80) == 0) || (s == 35) {
-				return x
-			}
-		}
-	}
-
-	x := r.bitVal
-	n := uint32(min(bits.TrailingZeros64(^x&0x80_8080_8080)+1, 40)) // bits in the varint
-
-	r.bitVal >>= n
-	r.bitCount -= n
-	x &= 1<<n - 1
-
-	return uint32(x&0x7f | x>>1&0x3f80 | x>>2&0x1f_c000 | x>>3&0xfe0_0000 | x>>4&0x7_f000_0000)
-}
-
-// readVarInt64 reads a signed 32-bit varint
-func (r *reader) readVarInt32() int32 {
-	ux := r.readVarUint32()
-
-	x := int32(ux >> 1)
-	if ux&1 != 0 {
-		x = ^x
-	}
+	x, n := varUint32(r.peek())
+	r.skip(n)
 
 	return x
+}
+
+// varUint32 decodes the varint at the start of x branch-free, it returns its value and size in bits:
+// the first byte with a clear high bit ends the varint, then the 7-bit groups are compacted.
+func varUint32(x uint64) (v uint32, n uint) {
+	n = min(uint(bits.TrailingZeros64(^x&0x80_8080_8080))+1, 40)
+	x &= 1<<n - 1
+
+	return uint32(x&0x7f | x>>1&0x3f80 | x>>2&0x1f_c000 | x>>3&0xfe0_0000 | x>>4&0x7_f000_0000), n
+}
+
+// readVarInt32 reads a signed 32-bit varint
+func (r *reader) readVarInt32() int32 {
+	return unZigZag(r.readVarUint32())
+}
+
+func unZigZag(x uint32) int32 {
+	return int32(x>>1) ^ -int32(x&1)
 }
 
 // readVarUint64 reads an unsigned 64-bit varint
@@ -297,77 +170,54 @@ func (r *reader) readVarUint64() uint64 {
 }
 
 // readBoolean reads and interprets a single bit as true or false.
-// Implemented as a direct bit extraction rather than calling readBits(1)
-// so that this hot function can be inlined by the compiler.
-// The refill is extracted into a noinline helper to keep the budget low.
 func (r *reader) readBoolean() bool {
-	if r.bitCount == 0 {
-		r.refill()
-	}
-
-	b := r.bitVal&1 == 1
-	r.bitVal >>= 1
-	r.bitCount--
-
-	return b
+	return r.readBits(1) == 1
 }
 
-// refill buffers more bits: a 64-bit word while 8 bytes remain, else one byte
-// for the tail of the buffer. It panics when the buffer is exhausted.
-//
-//go:noinline
-func (r *reader) refill() {
-	if r.size-r.pos >= 8 {
-		r.refillWord()
-
-		return
-	}
-
-	r.bitVal |= uint64(r.nextByte()) << r.bitCount
-	r.bitCount += 8
-}
+// uBitVarBits has the number of bits that follow the 6 bit group of a ubitvar, one byte per value of the group's upper bits.
+const uBitVarBits = 28<<24 | 8<<16 | 4<<8
 
 // readUBitVar reads a variable length uint32 with encoding in last to bits of 6 bit group
 func (r *reader) readUBitVar() uint32 {
-	ret := r.readBits(6)
+	x, n := uBitVar(r.peek())
+	r.skip(n)
 
-	switch ret & 0x30 {
-	case 16:
-		ret = (ret & 15) | (r.readBits(4) << 4)
+	return x
+}
 
-	case 32:
-		ret = (ret & 15) | (r.readBits(8) << 4)
+// uBitVar decodes the value of readUBitVar at the start of x, it returns its value and size in bits.
+func uBitVar(x uint64) (v uint32, size uint) {
+	n := uint(uBitVarBits >> (x >> 4 & 3 * 8) & 0xff)
 
-	case 48:
-		ret = (ret & 15) | (r.readBits(28) << 4)
-	}
-
-	return ret
+	return uint32(x&15 | x>>6&(1<<n-1)<<4), 6 + n
 }
 
 // readUBitVarFP reads a variable length uint32 encoded using fieldpath encoding
 func (r *reader) readUBitVarFP() uint32 {
-	if r.readBoolean() {
-		return r.readBits(2)
-	}
+	x, n := uBitVarFP(r.peek())
+	r.skip(n)
 
-	if r.readBoolean() {
-		return r.readBits(4)
-	}
-
-	if r.readBoolean() {
-		return r.readBits(10)
-	}
-
-	if r.readBoolean() {
-		return r.readBits(17)
-	}
-
-	return r.readBits(31)
+	return x
 }
 
-func (r *reader) readUBitVarFieldPath() int {
-	return int(r.readUBitVarFP())
+// uBitVarFP decodes the value of readUBitVarFP at the start of x, it returns its value and size in bits.
+func uBitVarFP(x uint64) (v uint32, n uint) {
+	switch {
+	case x&1 != 0:
+		return uint32(x >> 1 & (1<<2 - 1)), 1 + 2
+	case x&2 != 0:
+		return uint32(x >> 2 & (1<<4 - 1)), 2 + 4
+	case x&4 != 0:
+		return uint32(x >> 3 & (1<<10 - 1)), 3 + 10
+	case x&8 != 0:
+		return uint32(x >> 4 & (1<<17 - 1)), 4 + 17
+	}
+
+	return uint32(x >> 4 & (1<<31 - 1)), 4 + 31
+}
+
+func (r *reader) readUBitVarFieldPath() int32 {
+	return int32(r.readUBitVarFP())
 }
 
 // readString reads a null terminated string
@@ -385,39 +235,32 @@ func (r *reader) readString() string {
 	return string(r.strBuf)
 }
 
-// readCoord reads a coord as a float32
-func (r *reader) readCoord() float32 {
-	value := float32(0.0)
-
-	intval := r.readBits(1)
-	fractval := r.readBits(1)
-	signbit := false
-
-	if intval != 0 || fractval != 0 {
-		signbit = r.readBoolean()
-
-		if intval != 0 {
-			intval = r.readBits(14) + 1
-		}
-
-		if fractval != 0 {
-			fractval = r.readBits(5)
-		}
-
-		value = float32(intval) + float32(float32(fractval)*(1.0/(1<<5)))
-
-		// Fixup the sign if negative.
-		if signbit {
-			value = -value
-		}
+// coord returns the coord at the start of x and its size in bits:
+// flags for the integer and fractional part, then the sign and the parts if there are any.
+func coord(x uint64) (v float32, size uint) {
+	hasInt, hasFract := x&1 != 0, x&2 != 0
+	if !hasInt && !hasFract {
+		return 0, 2
 	}
 
-	return value
-}
+	negative := x&4 != 0
+	size = 3
 
-// readAngle reads a bit angle of the given size
-func (r *reader) readAngle(n uint32) float32 {
-	return float32(r.readBits(n)) * float32(360.0) / float32(int(1<<n))
+	if hasInt {
+		v = float32(x>>size&(1<<14-1) + 1)
+		size += 14
+	}
+
+	if hasFract {
+		v += float32(float32(x>>size&(1<<5-1)) * (1.0 / (1 << 5)))
+		size += 5
+	}
+
+	if negative {
+		v = -v
+	}
+
+	return v, size
 }
 
 // readNormal reads a normalized float vector

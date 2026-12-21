@@ -101,10 +101,16 @@ func TestPolyBaseDecoderWire(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := newReader(c.buf)
 
-			val := polyField.baseDecoder(r)
+			var (
+				u  fieldUpdates
+				up fieldUpdate
+			)
 
-			pu, ok := val.(*polyUpdate)
-			require.True(t, ok, "expected *polyUpdate, got %T", val)
+			u.decodeOther(&up, polyField, r, make([]*serializer, 1))
+
+			require.Equal(t, kindPoly, up.kind)
+
+			pu := u.others[up.value].(*polyUpdate)
 			assert.Equal(t, 0, pu.id)
 			assert.Same(t, c.want, pu.ser)
 		})
@@ -186,7 +192,8 @@ func TestPolyTypeSwitchInvalidatesCaches(t *testing.T) {
 
 	// Dispatching an update on the shared numeric path must fire only the
 	// new type's handler.
-	e.dispatchUpdate(polySubPath(), int32(7))
+	e.state.set(polySubPath(), int32(7))
+	e.dispatchUpdate(polySubPath())
 
 	assert.False(t, aFired, "old-type handler must not fire after type switch")
 	assert.True(t, bFired, "new-type handler must fire after type switch")
@@ -246,7 +253,7 @@ func TestPolyHandlerOrderRegistrationStable(t *testing.T) {
 	cls, modeA, modeB := polyTestClass(t)
 
 	// Make a second name resolve to the same field path.
-	modeA.fieldIndexes["m_alias"] = modeA.fieldIndexes["m_aField"]
+	modeA.fieldIndexes()["m_alias"] = modeA.fieldIndexes()["m_aField"]
 
 	e := newEntity(1, 1, cls)
 	e.polySerializers[0] = modeA
@@ -261,22 +268,22 @@ func TestPolyHandlerOrderRegistrationStable(t *testing.T) {
 		fired = append(fired, "aField")
 	})
 
-	// Both handlers resolve to the same fp key.
-	key, ok := fpFlatKey(polySubPath())
-	require.True(t, ok)
-	assert.Len(t, e.handlersByFP[key], 2)
+	// Both handlers resolve to the same field path.
+	assert.Len(t, e.handlersOf(polySubPath()).at(int(polySubPath().path[1])).handlers, 2)
 
 	// Registration order is preserved before any rebuild has run.
-	e.dispatchUpdate(polySubPath(), int32(1))
+	e.state.set(polySubPath(), int32(1))
+	e.dispatchUpdate(polySubPath())
 	assert.Equal(t, []string{"alias", "aField"}, fired)
 
-	// After a type change the fp-keyed index is rebuilt; handlers must still
+	// After a type change the handlers by field path are rebuilt; handlers must still
 	// fire in registration order, not name-sorted or map-iteration order.
 	fired = nil
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeB})
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: modeA})
 
-	e.dispatchUpdate(polySubPath(), int32(1))
+	e.state.set(polySubPath(), int32(1))
+	e.dispatchUpdate(polySubPath())
 	assert.Equal(t, []string{"alias", "aField"}, fired)
 }
 
@@ -318,7 +325,7 @@ func propertyNames(t *testing.T, e *Entity) []string {
 	fps := e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers)
 	names := make([]string, 0, len(fps))
 	for _, fp := range fps {
-		names = append(names, e.class.getNameForFieldPath(fp, e.polySerializers))
+		names = append(names, e.class.getNameForFieldPath(&fp, e.polySerializers))
 	}
 
 	return names
@@ -581,8 +588,7 @@ func TestPolyStateSlotSemantics(t *testing.T) {
 
 	val = e.state.get(e.fieldPathFor("m_pMode"))
 	require.NotNil(t, val)
-	_, isFS := val.(*fieldState)
-	assert.True(t, isFS, "expected *fieldState, got %T", val)
+	assert.Equal(t, []any{int32(5), nil, nil, nil, nil, nil, nil, nil}, val)
 }
 
 // TestPolyPropertyNames asserts that PropertyNames enumerates the
@@ -594,6 +600,9 @@ func TestPolyPropertyNames(t *testing.T) {
 	cls, _, _ := polyTestClass(t)
 
 	assert.Equal(t, []string{"m_iHealth", "CModeA.m_aField", "CModeB.m_bField"}, cls.PropertyNames())
+	assert.True(t, cls.hasProperty("m_iHealth"))
+	assert.False(t, cls.hasProperty("m_pMode"))
+	assert.False(t, cls.hasProperty("m_aField"))
 }
 
 // On a re-entry, update handlers are passed values read by name (handlerValue, see fireReentry).

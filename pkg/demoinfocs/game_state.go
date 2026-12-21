@@ -50,7 +50,9 @@ type GameState struct {
 	thrownGrenades               map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment // Information about every player's thrown grenades (from the moment they are thrown to the moment their effect is ended)
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                    // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
 	lastKnownGrenadeWeapons      map[*cs.Player]map[cs.EquipmentType]*cs.Equipment   // Last-known grenade weapon per player & type, see updateLastKnownGrenadeWeapons
+	refundWatches                map[*st.Entity][]refundWatch                        // Maps player controllers to the weapons whose refund their money may reveal, see watchForRefund
 	inventoriesChanged           bool                                                // Whether lastKnownGrenadeWeapons may be outdated, see markInventoriesChanged
+	activeGrenadeMatters         bool                                                // Whether a player has several grenades of a type, see markActiveWeaponChanged
 	rules                        GameRules
 	demoInfo                     demoInfoProvider
 	lastRoundStartEvent          *events.RoundStart             // Used to dispatch this event after a possible MatchStartedChanged event
@@ -448,6 +450,8 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 	active := gs.activeWeapon(pl)
 
 	for _, pick := range picks {
+		gs.activeGrenadeMatters = gs.activeGrenadeMatters || pick.several
+
 		wepType := pick.lowest.Type()
 		perType[wepType] = pick.weapon(active, func(wep *cs.Equipment) bool { return wep.Type() == wepType })
 	}
@@ -455,9 +459,18 @@ func (gs *GameState) updateLastKnownGrenadeWeapons(pl *cs.Player) {
 
 // markInventoriesChanged makes the parser update lastKnownGrenadeWeapons at the end of the frame, for all players.
 // It has to be called when anything changes that updateLastKnownGrenadeWeapons() reads: the known players and
-// entities, the players' acting pawns, and the pawns' weapon slots, weapons and active weapon.
+// entities, the players' acting pawns, and the pawns' weapon slots and weapons.
+// For the pawns' active weapon, use markActiveWeaponChanged().
 func (gs *GameState) markInventoriesChanged() {
 	gs.inventoriesChanged = true
+}
+
+// markActiveWeaponChanged is markInventoriesChanged() for a pawn's active weapon. It's by far the most frequent
+// change, but it only decides between several grenades of a type, which players rarely have.
+func (gs *GameState) markActiveWeaponChanged() {
+	if gs.activeGrenadeMatters {
+		gs.markInventoriesChanged()
+	}
 }
 
 // activeWeapon returns the player's active weapon (see Player.ActiveWeapon()), nil if none.
@@ -490,6 +503,7 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		playersByUserID:          make(map[int]*cs.Player),
 		playersBySteamID32:       make(map[uint32]*cs.Player),
 		grenadeProjectiles:       make(map[int]*cs.GrenadeProjectile),
+		refundWatches:            make(map[*st.Entity][]refundWatch),
 		infernos:                 make(map[int]*cs.Inferno),
 		infernoFireStates:        make(map[int]*infernoFireState),
 		infernoProjectiles:       make(map[int]*cs.GrenadeProjectile),
@@ -646,12 +660,15 @@ func (ptcp Participants) All() []*cs.Player {
 }
 
 // sortPlayers sorts players by a stable key so that slice accessors are deterministic across runs
-// (they are built by ranging maps, whose iteration order Go randomises). SteamID64 is stable across
-// demos; UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
+// (they are built by ranging maps, whose iteration order Go randomises).
 func sortPlayers(players []*cs.Player) {
-	slices.SortFunc(players, func(a, b *cs.Player) int {
-		return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
-	})
+	slices.SortFunc(players, comparePlayers)
+}
+
+// comparePlayers orders players by SteamID64, which is stable across demos;
+// UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
+func comparePlayers(a, b *cs.Player) int {
+	return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
 }
 
 // valuesSortedByKey returns a snapshot of m's values in ascending key order,
@@ -720,21 +737,22 @@ func (ptcp Participants) TeamMembers(team cs.Team) []*cs.Player {
 //
 // Returns nil if not found.
 func (ptcp Participants) FindByPawnHandle(handle st.Handle) *cs.Player {
-	entityID := handle.EntityID()
+	return ptcp.byPawnEntityID(handle.EntityID())
+}
 
-	for _, player := range ptcp.All() {
-		pawnEntity := player.PlayerPawnEntity()
+// byPawnEntityID returns the player whose PlayerPawnEntity() has the given ID, the first one in the order of All()
+// if there are several, nil if there is none.
+func (ptcp Participants) byPawnEntityID(entityID int) *cs.Player {
+	var found *cs.Player
 
-		if pawnEntity == nil {
-			continue
-		}
-
-		if pawnEntity.ID() == entityID {
-			return player
+	for _, player := range ptcp.playersByUserID {
+		pawn := player.PlayerPawnEntity()
+		if pawn != nil && pawn.ID() == entityID && (found == nil || comparePlayers(player, found) < 0) {
+			found = player
 		}
 	}
 
-	return nil
+	return found
 }
 
 // FindByControllerHandle attempts to find a player by the entity-handle of its player controller (see FindByPawnHandle for pawns).

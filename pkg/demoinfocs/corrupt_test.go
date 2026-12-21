@@ -109,7 +109,7 @@ func (w *stringTableWriter) uBitInt(v uint64) {
 	}
 }
 
-// packetData encodes net-messages the way decodeDemoPacket() reads them.
+// packetData encodes net-messages the way netMsgReader reads them.
 func packetData(msgs ...nestedMessage) []byte {
 	w := new(stringTableWriter)
 
@@ -955,11 +955,16 @@ func TestCSTV_SpawnGroupsSkipped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			dispatched := 0
+			var (
+				dispatched, framesDone int
+				parser                 *Parser
+			)
 
 			err := parseCSTV(t,
 				func(p *Parser) {
+					parser = p
 					p.OnNetMessage(func(*msg.CDemoSpawnGroups) { dispatched++ })
+					p.On(func(events.FrameDone) { framesDone++ })
 				},
 				cstvFrame(msg.EDemoCommands_DEM_SpawnGroups, uint32(len(payload)), payload),
 				cstvFrame(msg.EDemoCommands_DEM_Stop, 0, nil),
@@ -967,6 +972,9 @@ func TestCSTV_SpawnGroupsSkipped(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Zero(t, dispatched)
+			// the skipped frame still counts
+			assert.Equal(t, 2, framesDone)
+			assert.Equal(t, 2, parser.CurrentFrame())
 		})
 	}
 }
@@ -980,15 +988,19 @@ func TestCSTV_Corrupt(t *testing.T) {
 		"oversize spawn groups": msg.EDemoCommands_DEM_SpawnGroups,
 	} {
 		t.Run(name, func(t *testing.T) {
-			var err error
+			var (
+				err    error
+				parser *Parser
+			)
 
 			allocated := fuzzcheck.AllocatedBytes(func() {
-				err = parseCSTV(t, nil, cstvFrame(cmd, maxFramePayload+1, make([]byte, 64)))
+				err = parseCSTV(t, func(p *Parser) { parser = p }, cstvFrame(cmd, maxFramePayload+1, make([]byte, 64)))
 			})
 
 			require.ErrorIs(t, err, ErrDecodeFailed)
 			assert.ErrorIs(t, err, errFrameTooLarge)
 			assert.Less(t, allocated, uint64(4<<20))
+			assert.Equal(t, 1, parser.GameState().IngameTick(), "the tick of the frame that's too large")
 		})
 	}
 

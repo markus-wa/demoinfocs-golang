@@ -710,7 +710,11 @@ type failingEntityParser struct {
 	update func()
 }
 
-func (p failingEntityParser) OnPacketEntities(*msg.CSVCMsg_PacketEntities) error {
+func (p failingEntityParser) DecodePacketEntities(any, *msg.CSVCMsg_PacketEntities) any {
+	return nil
+}
+
+func (p failingEntityParser) ApplyPacketEntities(any) error {
 	p.update()
 
 	return errors.New("decoding failed")
@@ -728,7 +732,7 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 		"array length": func(gt *thrownGrenadeTest, _ *st.Entity) { // A is in slot 4, beyond the new length
 			gt.setSlot(3, testFlashB)
 			gt.setSlot(4, testFlashA)
-			gt.p.handleFrameParsed(frameParsedToken)
+			gt.p.handleFrameParsed()
 			gt.setInventorySize(4)
 		},
 		"weapon destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
@@ -738,6 +742,7 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 		"decode error after the weapon was destroyed": func(gt *thrownGrenadeTest, _ *st.Entity) {
 			gt.p.ignorePacketEntitiesPanic = true
 			gt.p.stParser = failingEntityParser{gt.p.stParser, func() { stfake.Destroy(gt.weapons[testFlashA]) }}
+			gt.p.batch = new(frameBatch)
 			gt.p.handlePacketEntities(new(msg.CSVCMsg_PacketEntities))
 		},
 		"acting pawn": func(gt *thrownGrenadeTest, controller *st.Entity) {
@@ -748,7 +753,7 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 			pawn := newTestPawn(gt.p, otherPawnID)
 			gt.p.entityBinder.bindNewPlayerPawn(pawn)
 			stfake.Update(controller, stfake.P("m_hPawn", uint64(otherPawnID)))
-			gt.p.handleFrameParsed(frameParsedToken)
+			gt.p.handleFrameParsed()
 			stfake.Update(pawn, stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)))
 		},
 	} {
@@ -759,14 +764,46 @@ func TestLastKnownGrenadeWeapon_UpdatedAtEndOfFrame(t *testing.T) {
 			gt.p.entityBinder.bindNewPlayerPawn(gt.pawn)
 			gt.setSlot(3, testFlashA)
 			gt.setSlot(4, testFlashB)
-			gt.p.handleFrameParsed(frameParsedToken)
+			gt.p.handleFrameParsed()
 			require.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
 
 			update(gt, gt.pl.Entity())
-			gt.p.handleFrameParsed(frameParsedToken)
+			gt.p.handleFrameParsed()
 			assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
 		})
 	}
+}
+
+// The active weapon only decides between several grenades of a type (see weaponPick),
+// so its frequent updates don't refresh the cache as long as no player has several.
+func TestLastKnownGrenadeWeapon_ActiveWeaponMattersWithSeveralOfAType(t *testing.T) {
+	gt := newThrownGrenadeTest(t)
+	gt.p.entityBinder.bindNewPlayerPawn(gt.pawn)
+
+	setActive := func(wep int) {
+		stfake.Update(gt.pawn, stfake.P(constants.ActiveWeaponProp, uint64(wep)))
+	}
+
+	gt.setSlot(3, testFlashA)
+	gt.p.handleFrameParsed()
+
+	setActive(testFlashA)
+	assert.False(t, gt.p.gameState.inventoriesChanged, "one flashbang")
+
+	gt.setSlot(4, testFlashB)
+	setActive(testFlashB)
+	gt.p.handleFrameParsed()
+	assert.Same(t, gt.weapons[testFlashB], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+
+	setActive(testMolotov)
+	assert.True(t, gt.p.gameState.inventoriesChanged, "two flashbangs")
+	gt.p.handleFrameParsed()
+	assert.Same(t, gt.weapons[testFlashA], gt.p.gameState.lastKnownGrenadeWeapon(gt.pl, cs.EqFlash).Entity())
+
+	gt.setSlot(4, constants.InvalidEntityHandleSource2)
+	gt.p.handleFrameParsed()
+	setActive(testFlashA)
+	assert.False(t, gt.p.gameState.inventoriesChanged, "one flashbang again")
 }
 
 // updateLastKnownGrenadeWeapons runs often, for every player, so it mustn't allocate once the player's cache

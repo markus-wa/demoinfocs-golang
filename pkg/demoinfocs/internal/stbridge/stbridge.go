@@ -27,8 +27,17 @@ type Parser[SC, H any] interface {
 	SetInstanceBaseline(scID int, data []byte)
 	// ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.
 	ParsePacket(b []byte) error
-	// OnPacketEntities processes a PacketEntities message.
-	OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error
+	// DecodePacketEntities decodes a PacketEntities message and adds it to decoded, the result of the previous call or nil.
+	// It may run on another goroutine ahead of ApplyPacketEntities, as long as that doesn't call a method above
+	// other than ServerClasses and OnEntity meanwhile.
+	DecodePacketEntities(decoded any, m *msg.CSVCMsg_PacketEntities) any
+	// ApplyPacketEntities applies the next message of decoded and fires the handlers.
+	ApplyPacketEntities(decoded any) error
+	// ResetDecoder makes DecodePacketEntities go on from the entities as they were applied, after ApplyPacketEntities failed.
+	// The messages that were decoded and not applied must not be applied anymore.
+	ResetDecoder()
+	// ReleaseDecoded recycles decoded (which may be nil) once its messages were applied, or aren't needed.
+	ReleaseDecoded(decoded any)
 }
 
 // NewParser returns a new *sendtables.parser, see Parser. It learns the server-classes from the demo.
@@ -80,6 +89,15 @@ const (
 	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
 )
 
+// Array is the state of an array property.
+type Array interface {
+	Len() int
+	// Uint64 returns element i of an array of uint64, false if it has no value.
+	Uint64(i int) (uint64, bool)
+	// Bool reports whether element i is true, false if it has no value.
+	Bool(i int) bool
+}
+
 // Hooks for the parser's own entity callbacks and reads.
 // Unlike the public registration methods they don't tag the callbacks' panics as user-code panics (see internal/panics).
 var (
@@ -94,11 +112,14 @@ var (
 
 	// ArrayElements returns the elements of the array property prop of entity *Entity, nil if it has none.
 	// It's the entity's state, not a copy, and unlike Entity.PropertyValue() it doesn't allocate.
-	ArrayElements func(entity any, prop string) []any
+	ArrayElements func(entity any, prop string) Array
 
 	// ArrayLen returns the length of the array property prop of entity *Entity, without the copy Property.Value() makes.
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
 	ArrayLen func(entity any, prop string) (n int, found bool)
+
+	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
+	HasProperty func(class any, prop string) bool
 
 	// OnDestroy is Entity.OnDestroy(delegate) for entity *Entity.
 	OnDestroy func(entity any, delegate func())

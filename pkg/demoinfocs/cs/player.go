@@ -82,7 +82,7 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 	}
 
 	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
-	if !exists {
+	if !exists || pawn.Any == nil {
 		return nil
 	}
 
@@ -91,7 +91,7 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 	}
 
 	playerPawn, exists := p.state.Entity.PropertyValue("m_hPlayerPawn")
-	if !exists {
+	if !exists || playerPawn.Any == nil {
 		return nil
 	}
 

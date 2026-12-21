@@ -10,7 +10,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
 // Entity stores an entity in the game (e.g. players etc.) with its properties.
@@ -49,18 +48,14 @@ type Entity struct {
 	updateHandlers   map[string][]*PropertyUpdateHandler
 	// handlerLog preserves the global registration order of update handlers.
 	// updateHandlers remains the name-keyed index for lookup; this log is the
-	// single source of truth for dispatch ordering (handlersByFP rebuilds and
+	// single source of truth for dispatch ordering (rebuildHandlers() and
 	// the initial entity-creation dispatch). An unregistered handler's entry stays
 	// in it without the handler: reentry refers to the entries by position.
-	handlerLog   []handlerRegistration
-	handlersByFP map[uint64][]*PropertyUpdateHandler
-	// handlerRoots has rootBit(fp) set for every key in handlersByFP,
-	// so dispatchUpdate skips the map lookup for most updates, which have no handler.
-	// shortcut: filters on path[0] only, so updates of unhandled sub-fields under a handled root
-	// (e.g. m_pWeaponServices) still miss in the map, filter on more of the path if that shows in profiles.
-	handlerRoots uint64
-	hasHandlers  bool // cached: len(updateHandlers) > 0
-	propCache    map[string]*Property
+	handlerLog []handlerRegistration
+	// handlers has the update handlers by field path.
+	handlers    handlerNode
+	hasHandlers bool // cached: len(updateHandlers) > 0
+	propCache   map[string]*Property
 }
 
 // handlerRegistration records a single update-handler registration so that
@@ -68,6 +63,69 @@ type Entity struct {
 type handlerRegistration struct {
 	name    string
 	handler *PropertyUpdateHandler // nil once unregistered
+}
+
+// handlerNode has the update handlers of a field, and the nodes of the fields below it by their index.
+// Nodes of fields without handlers (also below them) are nil.
+type handlerNode struct {
+	handlers []*PropertyUpdateHandler
+	below    []*handlerNode
+}
+
+// at returns the node of the field at index z below n, nil if there is none.
+func (n *handlerNode) at(z int) *handlerNode {
+	if n == nil || z >= len(n.below) {
+		return nil
+	}
+
+	return n.below[z]
+}
+
+// add registers handler for the field at path, relative to n.
+func (n *handlerNode) add(path []int32, handler *PropertyUpdateHandler) {
+	for _, component := range path {
+		z := int(component)
+		if z >= len(n.below) {
+			n.below = append(n.below, make([]*handlerNode, z+1-len(n.below))...)
+		}
+
+		if n.below[z] == nil {
+			n.below[z] = &handlerNode{}
+		}
+
+		n = n.below[z]
+	}
+
+	n.handlers = append(n.handlers, handler)
+}
+
+// remove unregisters handler from all fields, see removeHandler() for noop.
+func (n *handlerNode) remove(handler *PropertyUpdateHandler, noop PropertyUpdateHandler) {
+	if n == nil {
+		return
+	}
+
+	n.handlers = removeHandler(n.handlers, handler, noop)
+
+	for _, below := range n.below {
+		below.remove(handler, noop)
+	}
+}
+
+// fire calls the handlers of n with the value of c. Each handler gets its own copy of an array.
+func (n *handlerNode) fire(c *cell) {
+	if len(n.handlers) == 0 {
+		return
+	}
+
+	v := PropertyValue{Any: c.value()}
+	for i, h := range n.handlers {
+		if i > 0 && c.fields() != nil {
+			v = PropertyValue{Any: c.value()}
+		}
+
+		(*h)(v)
+	}
 }
 
 // ServerClass returns the entity's server-class.
@@ -90,7 +148,7 @@ func (e *Entity) Properties() []*Property {
 	var out []*Property
 
 	for _, fp := range e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers) {
-		prop := e.Property(e.class.getNameForFieldPath(fp, e.polySerializers))
+		prop := e.Property(e.class.getNameForFieldPath(&fp, e.polySerializers))
 		if prop == nil {
 			continue // a generated name must always resolve; don't hand out nil properties if it doesn't
 		}
@@ -132,18 +190,6 @@ func (p *Property) Name() string {
 // Other slices (the []float32 of Vector2D, Vector4D, Quaternion and CTransform properties, the []byte of binary blobs)
 // are the parser's own and must not be modified. Updates replace them instead of changing them, so they may be kept.
 func (p *Property) Value() PropertyValue {
-	v := p.live()
-	if v == nil {
-		return PropertyValue{}
-	}
-
-	return PropertyValue{Any: unwrapFieldState(v)}
-}
-
-// live returns the state of the property as the parser holds it: an array or struct is the parser's own
-// *fieldState, which readers inside the parser use without copying. nil if the property has no value or no
-// field path.
-func (p *Property) live() any {
 	e := p.entity
 
 	// The field path of the name is kept, and resolved anew only after the active polymorphic types changed
@@ -154,21 +200,22 @@ func (p *Property) live() any {
 	}
 
 	if p.fp == nil {
-		return nil
+		return PropertyValue{}
 	}
 
-	return e.state.get(p.fp)
+	return PropertyValue{
+		Any: e.state.get(p.fp),
+	}
 }
 
 // arrayLen returns the length of the array property name without copying it, and whether the property exists.
 // The length is -1 if the property has no value or isn't an array.
 func (e *Entity) arrayLen(name string) (n int, found bool) {
-	prop := e.Property(name)
-	if prop == nil {
+	if e.Property(name) == nil {
 		return 0, false
 	}
 
-	if arr, ok := prop.live().(*fieldState); ok {
+	if arr := e.arrayElements(name); arr != nil {
 		return len(arr.state), true
 	}
 
@@ -205,31 +252,18 @@ func (p *Property) OnUpdate(handler PropertyUpdateHandler) (unregister func()) {
 func (p *Property) onUpdate(handler *PropertyUpdateHandler) {
 	p.entity.updateHandlers[p.name] = append(p.entity.updateHandlers[p.name], handler)
 	p.entity.handlerLog = append(p.entity.handlerLog, handlerRegistration{name: p.name, handler: handler})
-	p.entity.addHandlerByFP(p.name, handler)
+	p.entity.addHandler(p.name, handler)
 	p.entity.hasHandlers = true
 }
 
-// addHandlerByFP registers handler in the fast field-path-keyed lookup table.
-// Called alongside every updateHandlers insertion so the two maps stay in sync.
-func (e *Entity) addHandlerByFP(name string, handler *PropertyUpdateHandler) {
+// addHandler registers handler in e.handlers, unless name doesn't resolve under the active polymorphic types.
+// Called alongside every updateHandlers insertion so the two stay in sync.
+func (e *Entity) addHandler(name string, handler *PropertyUpdateHandler) {
 	fp := newFieldPath()
-	defer fp.release()
 
-	if !e.class.getFieldPathForName(fp, name, e.polySerializers) {
-		return
+	if e.class.getFieldPathForName(fp, name, e.polySerializers) {
+		e.handlers.add(fp.path[:fp.last+1], handler)
 	}
-
-	key, ok := fpFlatKey(fp)
-	if !ok {
-		return
-	}
-
-	if e.handlersByFP == nil {
-		e.handlersByFP = make(map[uint64][]*PropertyUpdateHandler)
-	}
-
-	e.handlersByFP[key] = append(e.handlersByFP[key], handler)
-	e.handlerRoots |= rootBit(fp)
 }
 
 // removeUpdateHandler unregisters handler from all properties it's registered on.
@@ -244,9 +278,7 @@ func (e *Entity) removeUpdateHandler(handler *PropertyUpdateHandler, logStart in
 		}
 	}
 
-	for key, handlers := range e.handlersByFP {
-		e.handlersByFP[key] = removeHandler(handlers, handler, noop)
-	}
+	e.handlers.remove(handler, noop)
 }
 
 // registerHandler adds handler to handlers, see removeHandler() for noop.
@@ -264,16 +296,11 @@ func removeHandler[F any](handlers []*F, handler *F, noop F) []*F {
 	return slices.DeleteFunc(slices.Clone(handlers), func(h *F) bool { return h == handler })
 }
 
-// rootBit is fp's bit in Entity.handlerRoots.
-func rootBit(fp *fieldPath) uint64 {
-	return 1 << (uint(fp.path[0]) % 64)
-}
-
 // applyPolyUpdate stores the newly selected serializer of a polymorphic pointer
 // and invalidates the per-entity caches whenever the active type changes.
 //
 // Note on entity state: the activation bool stored at the pointer field's slot
-// is replaced by a *fieldState once sub-field updates arrive (fieldState.set
+// is replaced by the state of the fields below it once sub-field updates arrive (fieldState.set
 // semantics, same as for regular fixed pointers), so the value is only readable
 // as a bool while the pointer has no sub-fields. The source of truth for the
 // active type is e.polySerializers, not the stored value.
@@ -290,7 +317,7 @@ func (e *Entity) applyPolyUpdate(pu *polyUpdate) {
 
 // invalidateNameCaches drops everything the entity resolved from property names under its previous
 // active polymorphic types: the field paths of names (fpCache and fpNoop, and the paths held by
-// Property values, through fpGen), the property lookups (propCache) and the fp-keyed update handlers,
+// Property values, through fpGen), the property lookups (propCache) and the update handlers by field path,
 // which are rebuilt from the name-keyed ones.
 func (e *Entity) invalidateNameCaches() {
 	clear(e.fpCache)
@@ -299,35 +326,27 @@ func (e *Entity) invalidateNameCaches() {
 
 	e.fpGen++
 
-	e.rebuildHandlersByFP()
+	e.rebuildHandlers()
 }
 
-// rebuildHandlersByFP re-resolves the field paths of all registered update
-// handlers after the active polymorphic type changed, so fp-keyed dispatch
+// rebuildHandlers re-resolves the field paths of all registered update
+// handlers after the active polymorphic type changed, so dispatch by field path
 // keeps matching the fields of the now-active serializer.
 //
 // Name-keyed handlers (e.updateHandlers) are preserved as-is: handlers bound to
 // sub-fields of a type that is no longer active simply stop firing until the
-// type switches back. The fp-keyed index is rebuilt because those keys are
-// numeric paths, which map to different fields under a different active type.
+// type switches back. e.handlers is rebuilt because its
+// numeric paths map to different fields under a different active type.
 //
-// The rebuild walks handlerLog in registration order, so handlers sharing an fp
-// key (e.g. via deprecated bare-name aliases resolving to the same field) keep
+// The rebuild walks handlerLog in registration order, so handlers sharing a field
+// path (e.g. via deprecated bare-name aliases resolving to the same field) keep
 // firing in their original registration order across rebuilds.
-func (e *Entity) rebuildHandlersByFP() {
-	e.handlerRoots = 0
-
-	if len(e.handlerLog) == 0 {
-		e.handlersByFP = nil
-
-		return
-	}
-
-	e.handlersByFP = make(map[uint64][]*PropertyUpdateHandler, len(e.updateHandlers))
+func (e *Entity) rebuildHandlers() {
+	e.handlers = handlerNode{}
 
 	for _, r := range e.handlerLog {
 		if r.handler != nil {
-			e.addHandlerByFP(r.name, r.handler)
+			e.addHandler(r.name, r.handler)
 		}
 	}
 }
@@ -412,8 +431,6 @@ func (e *Entity) Property(name string) *Property {
 
 		fp := newFieldPath()
 		ok = e.class.getFieldPathForName(fp, name, e.polySerializers)
-		fp.release()
-
 		if !ok {
 			e.fpNoop[name] = true
 
@@ -453,20 +470,19 @@ func (e *Entity) PropertyValue(name string) (PropertyValue, bool) {
 	return v, true
 }
 
-// arrayElements returns the elements of the array property name, nil if it has none.
-// They are the entity's state, not a copy.
-func (e *Entity) arrayElements(name string) []any {
+// arrayElements returns the state of the array property name, nil if it has none.
+func (e *Entity) arrayElements(name string) *fieldState {
 	fp := e.fieldPathFor(name)
 	if fp == nil {
 		return nil
 	}
 
-	arr, ok := e.state.get(fp).(*fieldState)
-	if !ok {
+	c := e.state.cell(fp)
+	if c == nil {
 		return nil
 	}
 
-	return arr.state
+	return c.fields()
 }
 
 // MustPropertyValue finds a property on the entity by name and returns its value.
@@ -710,56 +726,21 @@ type reentry struct {
 	values []any // per e.handlerLog entry
 }
 
-// handlerValue returns the value of the property name as update handlers get it, but not copied (nil if it has none):
-// callers pass it through unwrapFieldState() before a handler gets it.
+// handlerValue returns the value of the property name as it's passed to update handlers (nil if it has none).
 func (e *Entity) handlerValue(name string) any {
 	fp := e.fieldPathFor(name)
 	if fp == nil {
 		return nil
 	}
 
-	v := e.state.get(fp)
-	if fs, ok := v.(*fieldState); ok {
-		return fs.state
-	}
-
-	return v
+	return e.state.get(fp)
 }
 
-// unwrapFieldState returns a value of the entity state as properties expose it to consumers: a sub-tree's own
-// value (fieldState.state) instead of the sub-tree, as a deep copy. The parser's own []any of an array and
-// every *fieldState in it become new []any, so a consumer can't reach or change the parser's state.
-// Other values are returned as they are.
-func unwrapFieldState(v any) any {
-	switch v := v.(type) {
-	case *fieldState:
-		return copyState(v.state)
-	case []any:
-		return copyState(v)
-	}
-
-	return v
-}
-
-func copyState(state []any) []any {
-	out := make([]any, len(state))
-
-	for i, el := range state {
-		if fs, ok := el.(*fieldState); ok {
-			el = copyState(fs.state)
-		}
-
-		out[i] = el
-	}
-
-	return out
-}
-
-// reenter reads the state of e anew from the instance baseline and r, when e re-enters the PVS as a re-create
-// with the same serial (see OnEnterPVS). Update handlers don't fire while it's read: they'd see the baseline's values
+// reenter applies ent, with which e re-enters the PVS as a re-create with the same serial (see OnEnterPVS).
+// The state of e is set anew, like that of a new entity. Update handlers don't fire meanwhile: they'd see the baseline's values
 // before the sent ones. fireReentry() fires them for the changed values once the parser's entity handlers ran.
 // The caller refunded e's live budget before.
-func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget *entityBudget) *reentry {
+func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, create *decodedCreate, budget *entityBudget) *reentry {
 	re := &reentry{values: make([]any, len(e.handlerLog))}
 
 	for i, h := range e.handlerLog {
@@ -768,7 +749,7 @@ func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget
 		}
 	}
 
-	e.state = &fieldState{state: make([]any, 0, entityInitialStateSlots)}
+	e.state = newEntityState(e.class)
 
 	if e.class.polyCount > 0 {
 		// the active types are sent anew too, see applyPolyUpdate()
@@ -787,15 +768,8 @@ func (e *Entity) reenter(r *reader, baseline []byte, paths *[]*fieldPath, budget
 
 	defer func() { e.hasHandlers = hasHandlers }()
 
-	if baseline != nil {
-		budget.spendBaseline(len(baseline), e.class.classId)
-
-		br := newReader(baseline)
-		e.readFields(br, paths, budget)
-		br.release()
-	}
-
-	e.readFields(r, paths, budget)
+	e.applyBaseline(create.baseline, budget)
+	e.applyDecoded(d, ent, budget)
 
 	e.active = true
 	e.inPVS = true
@@ -817,7 +791,7 @@ func (e *Entity) fireReentry(re *reentry) {
 			continue
 		}
 
-		(*h.handler)(PropertyValue{Any: unwrapFieldState(v)})
+		(*h.handler)(PropertyValue{Any: v})
 	}
 
 	e.fireEnterPVS()
@@ -920,7 +894,7 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 		class:            class,
 		active:           true,
 		inPVS:            true,
-		state:            &fieldState{state: make([]any, 0, entityInitialStateSlots)},
+		state:            newEntityState(class),
 		fpCache:          make(map[string]*fieldPath),
 		fpNoop:           make(map[string]bool),
 		polySerializers:  polySerializers,
@@ -931,13 +905,24 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 	}
 }
 
+// newEntityState returns the state of a new entity, with room for all fields of the class:
+// creating an entity sets almost all of them.
+func newEntityState(class *ServerClass) *fieldState {
+	if class.serializer == nil {
+		return newFieldState() // see parser.OnDemoClassInfo()
+	}
+
+	// fieldState.grow() keeps one slot more than it needs
+	return &fieldState{state: make([]cell, 0, min(len(class.serializer.fields)+1, maxStateCap))}
+}
+
 // String returns a human identifiable string for the Entity
 func (e *Entity) String() string {
 	paths := e.class.getFieldPaths(newFieldPath(), e.state, e.polySerializers)
 	props := make([]string, 0, len(paths))
 
 	for _, fp := range paths {
-		props = append(props, fmt.Sprintf("%s: %v", e.class.getNameForFieldPath(fp, e.polySerializers), e.state.get(fp)))
+		props = append(props, fmt.Sprintf("%s: %v", e.class.getNameForFieldPath(&fp, e.polySerializers), e.state.get(&fp)))
 	}
 
 	return fmt.Sprintf("%d <%s>\n %s", e.index, e.class.name, strings.Join(props, "\n "))
@@ -959,8 +944,6 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	if !e.class.getFieldPathForName(fp, name, e.polySerializers) {
 		e.fpNoop[name] = true
 
-		fp.release()
-
 		return nil
 	}
 
@@ -969,96 +952,158 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	return fp
 }
 
-//nolint:gocognit,funlen
-func (e *Entity) readFields(r *reader, paths *[]*fieldPath, budget *entityBudget) {
+// applyBaseline applies b, the instance baseline of e's class if it has one, to the fields of e.
+func (e *Entity) applyBaseline(b *decodedBaseline, budget *entityBudget) {
+	if b != nil {
+		budget.spendBaseline(b.size, e.class.classId)
+		e.apply(b.updates, &b.fieldUpdates, budget)
+	}
+}
+
+// applyDecoded applies ent, the next entity of d, to the fields of e.
+// If ent couldn't be decoded completely, it panics afterwards.
+func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *entityBudget) {
+	updates := d.updates[d.appliedUpdates:ent.endUpdate]
+	d.appliedUpdates = int(ent.endUpdate)
+
+	e.apply(updates, &d.fieldUpdates, budget)
+
+	if ent.failed {
+		panic(d.packets[d.applied-1].failure)
+	}
+}
+
+// apply sets the fields of e to the values of updates, which are in u, and fires their update handlers.
+func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBudget) {
 	if len(e.polySerializers) < e.class.polyCount {
 		e.growPolySerializers(budget)
 	}
 
-	n := readFieldPaths(r, paths)
+	var (
+		fp       = &fieldPath{}
+		state    = e.state          // holds the values of the fields next to fp
+		handlers = e.handlersOf(fp) // the node above those of these fields
+	)
 
-	for _, fp := range (*paths)[:n] {
-		decoder, updateCollection := e.class.serializer.getDecoderAndCollection(fp, 0, e.polySerializers)
+	for i := range updates {
+		up := &updates[i]
 
-		if decoder == nil {
-			// A sub-field update under a polymorphic pointer that has no active
-			// serializer. Field paths are emitted in ascending order, so the
-			// pointer's own update (which selects the type) always precedes its
-			// sub-fields within an entity's stream — reaching this means the
-			// tracked per-entity type has desynced from the encoder's. Fail
-			// loudly instead of skipping the value bits and misreading the
-			// rest of the packet.
-			_panicf("no serializer for polymorphic pointer at field path %v: corrupt or desynced demo bitstream", fp.path[:fp.last+1])
+		if up.kind == kindPath {
+			fp = &u.paths[up.value]
+			state = e.stateOf(fp, budget)
+			handlers = e.handlersOf(fp)
+
+			continue
 		}
 
-		val := decoder(r)
-
-		// Intercept polymorphic pointer base updates: store the newly selected
-		// serializer per entity and convert to a bool for entity state storage.
-		if pu, ok := val.(*polyUpdate); ok {
-			e.applyPolyUpdate(pu)
-
-			val = pu.ser != nil
+		if uint(up.index) >= uint(len(state.state)) {
+			path := fp.sibling(int32(up.index))
+			if allocated, freed := state.grow(int(up.index), &path); allocated > 0 {
+				budget.spendState(e, allocated, freed, &path)
+			}
 		}
 
-		if updateCollection { //nolint:nestif
-			newLen := val.(uint64)
-			if newLen > maxFieldIndex {
-				_panicf("variable collection size %d out of range [0, %d] (path %v): corrupt or desynced demo bitstream", newLen, maxFieldIndex, fp.path[:fp.last+1])
+		c := &state.state[up.index]
+
+		if up.kind <= kindFloat32 && c.ref == numberTypes[up.kind] {
+			c.bits = up.value
+		} else {
+			if up.kind != kindFields && c.fields() != nil {
+				// Only in corrupt data: the fields below aren't replaced by a value, just the handlers get it.
+				c = &cell{}
 			}
 
-			// Retrieve the *fieldState pointer stored on the first update.
-			// We store a pointer so we can resize in place on subsequent updates
-			// without allocating a new fieldState each time.
-			fs, _ := e.state.get(fp).(*fieldState)
+			e.applyOther(c, up, u, fp, budget)
 
-			if fs == nil {
-				// First update: allocate once and store the pointer.
-				// Without headroom, growing reallocates with doubling capacity (see below).
-				initCap := max(int(newLen), 8)
-
-				budget.spendState(e, initCap, 0, fp)
-
-				fs = &fieldState{state: make([]any, newLen, initCap)}
-
-				// fs is stored: there's no *fieldState at fp yet
-				if allocated, freed := e.state.set(fp, fs); allocated > 0 {
-					budget.spendState(e, allocated, freed, fp)
-				}
-			} else {
-				// Subsequent updates: resize the existing slice in place.
-				curLen := uint64(len(fs.state))
-				if newLen < curLen {
-					// the nested field states of the removed elements are dropped
-					budget.release(e, slotsOf(fs.state[newLen:curLen]))
-
-					clear(fs.state[newLen:curLen])
-					fs.state = fs.state[:newLen]
-				} else if newLen > curLen {
-					if newLen <= uint64(cap(fs.state)) {
-						fs.state = fs.state[:newLen]
-					} else {
-						// Exponential growth to avoid repeated reallocations.
-						newCap := grownCap(cap(fs.state), int(newLen))
-
-						budget.spendState(e, newCap, cap(fs.state), fp)
-
-						newState := make([]any, newLen, newCap)
-						copy(newState, fs.state)
-						fs.state = newState
-					}
-				}
-			}
-
-			val = fs.state
-		} else if allocated, freed := e.state.set(fp, val); allocated > 0 {
-			budget.spendState(e, allocated, freed, fp)
+			handlers = e.handlersOf(fp) // a new polymorphic type changes them
 		}
 
-		if e.hasHandlers {
-			e.dispatchUpdate(fp, val)
+		if h := handlers.at(int(up.index)); h != nil {
+			if up.kind == kindFields && len(h.handlers) > 0 {
+				// The handlers get a copy of all elements, which isn't live: the entity doesn't hold it.
+				path, copied := fp.sibling(int32(up.index)), c.fields().size()
+				budget.spendState(e, copied, copied, &path)
+			}
+
+			h.fire(c)
+
+			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
+}
+
+// applyOther sets c, which is next to the field at fp, to the value of up, of any kind.
+func (e *Entity) applyOther(c *cell, up *fieldUpdate, u *fieldUpdates, fp *fieldPath, budget *entityBudget) {
+	switch up.kind { //nolint:exhaustive // the others are numbers
+	case kindVector:
+		c.setVector(u.vectors[up.value])
+	case kindOther:
+		c.setOther(u.others[up.value])
+	case kindFields:
+		path := fp.sibling(int32(up.index))
+		e.resize(c, int(up.value), &path, budget)
+	case kindPoly:
+		pu := u.others[up.value].(*polyUpdate)
+
+		e.applyPolyUpdate(pu)
+		c.setNumber(kindBool, boolBits(pu.ser != nil))
+	default:
+		c.setNumber(up.kind, up.value)
+	}
+}
+
+// stateOf returns the state that holds the value of the field at fp.
+func (e *Entity) stateOf(fp *fieldPath, budget *entityBudget) *fieldState {
+	state, allocated, freed := e.state.below(fp)
+	if allocated > 0 {
+		budget.spendState(e, allocated, freed, fp)
+	}
+
+	return state
+}
+
+// handlersOf returns the node above that of the field at fp, nil if there is none.
+func (e *Entity) handlersOf(fp *fieldPath) *handlerNode {
+	if !e.hasHandlers {
+		return nil
+	}
+
+	n := &e.handlers
+	for _, z := range fp.path[:fp.last] {
+		n = n.at(int(z))
+	}
+
+	return n
+}
+
+// resize sets the number of elements of the collection c, the field at fp.
+func (e *Entity) resize(c *cell, size int, fp *fieldPath, budget *entityBudget) {
+	s := c.fields()
+	if s == nil {
+		capacity := 0 // most collections stay empty
+		if size > 0 {
+			capacity = grownCap(0, size)
+		}
+
+		budget.spendState(e, capacity, 0, fp)
+		c.setFields(make([]cell, size, capacity))
+
+		return
+	}
+
+	switch {
+	case size < len(s.state):
+		// the nested field states of the removed elements are dropped
+		budget.release(e, slotsOf(s.state[size:]))
+		clear(s.state[size:])
+	case size > cap(s.state):
+		capacity := grownCap(cap(s.state), size)
+
+		budget.spendState(e, capacity, cap(s.state), fp)
+		s.state = append(make([]cell, 0, capacity), s.state...)
+	}
+
+	s.state = s.state[:size]
 }
 
 // growPolySerializers grows e.polySerializers to the polyCount of its class,
@@ -1076,27 +1121,10 @@ func (e *Entity) growPolySerializers(budget *entityBudget) {
 	e.polySerializers = ps
 }
 
-// dispatchUpdate fires any registered update handlers for the given field path.
-// Uses handlersByFP (uint64 key) when available, behind the handlerRoots filter,
-// falling back to the string map.
-func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
-	if e.handlersByFP != nil {
-		if key, ok := fpFlatKey(fp); ok {
-			if e.handlerRoots&rootBit(fp) == 0 {
-				return
-			}
-
-			for _, h := range e.handlersByFP[key] {
-				(*h)(PropertyValue{Any: unwrapFieldState(val)})
-			}
-
-			return
-		}
-	}
-	// Fallback: deep/large path — look up by name
-	name := e.class.getNameForFieldPath(fp, e.polySerializers)
-	for _, h := range e.updateHandlers[name] {
-		(*h)(PropertyValue{Any: unwrapFieldState(val)})
+// dispatchUpdate fires the update handlers of the field at fp.
+func (e *Entity) dispatchUpdate(fp *fieldPath) {
+	if h := e.handlersOf(fp).at(int(fp.path[fp.last])); h != nil {
+		h.fire(e.state.cell(fp))
 	}
 }
 
@@ -1112,8 +1140,13 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 //     It's refunded when an entity is dropped from parser.entities (a new entity is created at its index),
 //     so entity churn doesn't add up over long demos. Destroyed entities keep their state and stay in
 //     parser.entities until their index is reused, so they're still charged.
+//     The decoder's own budget (packetDecoder.budget) charges what it keeps (the decoded baselines it caches
+//     and the polySerializers of its entities) as live slots, with its own limit, as it runs ahead of the applier
+//     on another goroutine. So what both keep is bounded by twice the limit, besides the decoded messages
+//     that wait to be applied (see maxFieldUpdates).
 //   - work: what was decoded and allocated in total, never refunded - the instance baselines (in bytes)
-//     and the allocated slots (the capacity of every allocation charged to live). It bounds the CPU time:
+//     and the allocated slots (the capacity of every allocation charged to live,
+//     and the copies of collections that update handlers get for a new size). It bounds the CPU time:
 //     re-creating an entity at the same index costs a few bytes of entity data,
 //     but can decode a large baseline and allocate a lot of state each time.
 //
@@ -1134,6 +1167,9 @@ type entityBudget struct {
 //   - allocated: at most 10.1 slots per byte (2.4 after 256 KB), 15.2M slots in total (6381816.dem).
 //   - baselines: at most 6.3 bytes per byte (1.4 after 256 KB), 8.7 MB in total.
 //
+// The allocated slots don't include the copies for update handlers. With handlers of every collection,
+// 25 real demos stay at least 26x below the limit.
+//
 // With these constants, every demo stays at least 16.1x (live), 21.1x (allocated) and 33.5x (baselines)
 // below the limit at every point of the parse.
 const (
@@ -1144,12 +1180,8 @@ const (
 	entityBudgetBaseBaselineBytes     = 4 << 20
 	entityBudgetBaselineBytesPerByte  = 64
 
-	// entityFixedSlots is charged for each entity (the Entity, its initial state and maps), in state slots.
-	entityFixedSlots = 64
-
-	// entityInitialStateSlots is the capacity of a new entity's state, part of entityFixedSlots.
-	// It's credited back when the state grows (see fieldState.set()).
-	entityInitialStateSlots = 16
+	// entityFixedSlots is charged for each entity (the Entity and its maps, without its state), in state slots.
+	entityFixedSlots = 48
 )
 
 func newEntityBudget() entityBudget {
@@ -1172,13 +1204,14 @@ func (b *entityBudget) credit(n int) {
 func (b *entityBudget) spendState(e *Entity, allocated, freed int, fp *fieldPath) {
 	if exceeded := b.spendSlots(e, allocated, freed); exceeded != "" {
 		_panicf("entity state exceeds the budget of %s per byte of entity data (path %v): corrupt or desynced demo bitstream",
-			exceeded, fp.path[:fp.last+1])
+			exceeded, fp.components())
 	}
 }
 
-// spendEntity records the allocation of the entity e (see entityFixedSlots), incl. its polySerializers of the given length.
+// spendEntity records the allocation of the entity e (see entityFixedSlots), incl. its new state
+// and its polySerializers of the given length.
 func (b *entityBudget) spendEntity(e *Entity, polySerializers int) {
-	if exceeded := b.spendSlots(e, entityFixedSlots+polySerializersSlots(polySerializers), 0); exceeded != "" {
+	if exceeded := b.spendSlots(e, entityFixedSlots+cap(e.state.state)+polySerializersSlots(polySerializers), 0); exceeded != "" {
 		_panicf("entities exceed the budget of %s per byte of entity data (class %d): corrupt demo", exceeded, e.class.classId)
 	}
 }
@@ -1228,7 +1261,19 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 	}
 }
 
-// OnPacketEntities parses a CSVCMsg_PacketEntities message, applying its entity updates.
+// spendDecoded records that the decoder keeps n more live slots of what (of the class), see packetDecoder.budget:
+// the decoded baselines it caches, one per class, so crafted baselines of many classes are bounded
+// like the entities' state (#908), and the polySerializers of its entities.
+// Across 92 real demos (2023-2026) the cache holds at most 33,907 slots (530 KiB), 118x below the limit at every point.
+func (b *entityBudget) spendDecoded(n int64, what string, classID int32) {
+	if b.liveSlots+n > b.maxLiveSlots {
+		_panicf("%s exceed the budget of live slots per byte of entity data (class %d): corrupt demo", what, classID)
+	}
+
+	b.liveSlots += n
+}
+
+// ApplyPacketEntities applies the next message of decoded (see DecodePacketEntities()) to the entities.
 //
 // It returns an error if the message couldn't be decoded (e.g. corrupt data or a missing property,
 // see PropertyNotFoundError). Panics of user callbacks (e.g. OnEntityCreated handlers) propagate,
@@ -1236,138 +1281,107 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 // The entities may be partially updated in both cases.
 //
 //nolint:gocognit,funlen
-func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
+func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 	defer panics.RecoverDecode(&err)
 
-	r := newReader(m.GetEntityData())
-	defer r.release()
+	d := decoded.(*decodedPackets) //nolint:forcetypeassert
 
-	var (
-		index   = int32(-1)
-		updates = int(m.GetUpdatedEntries())
-		cmd     uint32
-		classID int32
-		serial  int32
-	)
-
-	if !m.GetLegacyIsDelta() {
-		if p.entityFullPackets > 0 {
-			return nil
-		}
-
-		p.entityFullPackets++
+	packet, entities := d.next()
+	if packet.ignored {
+		return nil
 	}
 
-	// After the early return above, so data that's ignored doesn't add to the budget.
-	p.entityBudget.credit(len(m.GetEntityData()))
+	if packet.full {
+		p.appliedFullPackets++
+	}
+
+	p.entityBudget.credit(packet.size)
 
 	p.tuplesCache = p.tuplesCache[:0]
 
-	for ; updates > 0; updates-- {
+	for i := range entities {
 		var (
-			e  *Entity
-			op stbridge.EntityOp
-			re *reentry
+			ent = &entities[i]
+			e   = p.entities.at(ent.index)
+			op  stbridge.EntityOp
+			re  *reentry
 		)
 
-		next := index + int32(r.readUBitVar()) + 1
-		index = next
+		// The decoder knows all entities. One can only be missing here (or be the one before) if applying an earlier message
+		// failed and parsing went on, see demoinfocs.WithIgnorePacketEntitiesPanic().
+		if ent.cmd != entityCreate && (e == nil || e.class.classId != ent.classID) {
+			_panicf("unable to find existing entity %d", ent.index)
+		}
 
-		cmd = r.readBits(2)
+		switch ent.cmd {
+		case entityCreate:
+			// The server may reuse the index of an entity for a new one (new serial) without sending
+			// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
+			// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
+			// (e.g. a weapon's unique id, #601).
+			old, create := e, d.nextCreate()
+			if old != nil {
+				if old.active && old.serial != create.serial {
+					old.replaced = true
+					old.destroy()
 
-		if cmd&0x01 == 0 { //nolint:nestif
-			if cmd&0x02 != 0 {
-				classID = int32(r.readBits(p.classIdSize))
-				serial = int32(r.readBits(17))
-				r.readVarUint32()
-
-				class := p.classesById[classID]
-				if class == nil {
-					_panicf("unable to find new class %d", classID)
+					p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
 				}
 
-				// The server may reuse the index of an entity for a new one (new serial) without sending
-				// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
-				// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
-				// (e.g. a weapon's unique id, #601).
-				old := p.entities[index]
-				if old != nil {
-					if old.active && old.serial != serial {
-						old.replaced = true
-						old.destroy()
+				p.entityBudget.refund(old)
+			}
 
-						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
-					}
-
-					p.entityBudget.refund(old)
-				}
-
-				baseline := p.classBaselines[classID]
-
-				// The same serial means the same entity re-enters the PVS, also if no leave op was sent for it
-				// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
-				if old != nil && old.active && old.serial == serial && old.class == class {
-					e = old
-					re = e.reenter(r, baseline, &p.pathCache, &p.entityBudget)
-					op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
-				} else {
-					e = p.createEntity(r, index, serial, class, baseline)
-					op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
-				}
+			// The same serial means the same entity re-enters the PVS, also if no leave op was sent for it
+			// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
+			if old != nil && old.active && old.serial == create.serial && old.class == create.class {
+				re = old.reenter(d, ent, create, &p.entityBudget)
+				op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 			} else {
-				if m.GetHasPvsVisBitsDeprecated() > 0 && r.readBits(2)&0x01 != 0 {
-					continue
-				}
-
-				e = p.entities[index]
-				if e == nil {
-					_panicf("unable to find existing entity %d", index)
-				}
-
-				op = stbridge.EntityOpUpdated
-
-				// The entity left the PVS or was destroyed (destroy() clears inPVS too).
-				if !e.inPVS {
-					e.active = true
-					e.inPVS = true
-					op |= stbridge.EntityOpEntered
-				}
-
-				e.readFields(r, &p.pathCache, &p.entityBudget)
-
-				if op&stbridge.EntityOpEntered != 0 {
-					e.fireEnterPVS()
-				}
-
-				e.fireUpdateFinished()
+				e = p.createEntity(d, ent, create)
+				op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
 			}
-		} else {
-			e = p.entities[index]
-			if e == nil {
-				_panicf("unable to find existing entity %d", index)
+		case entityUpdate:
+			op = stbridge.EntityOpUpdated
+
+			// The entity left the PVS or was destroyed (destroy() clears inPVS too).
+			if !e.inPVS {
+				e.active = true
+				e.inPVS = true
+				op |= stbridge.EntityOpEntered
 			}
 
+			e.applyDecoded(d, ent, &p.entityBudget)
+
+			if op&stbridge.EntityOpEntered != 0 {
+				e.fireEnterPVS()
+			}
+
+			e.fireUpdateFinished()
+		case entityDelete:
 			if !e.active {
 				continue // entity has already been destroyed
 			}
 
+			// also if the entity already left the PVS, the delete still destroys it
+			op = stbridge.EntityOpLeft | stbridge.EntityOpDeleted
+
+			e.destroy()
+		case entityLeave:
+			if !e.active || !e.inPVS {
+				continue // entity has already been destroyed or left the PVS
+			}
+
 			op = stbridge.EntityOpLeft
 
-			switch {
-			case cmd&0x02 != 0:
-				// also if the entity already left the PVS, the delete still destroys it
-				op |= stbridge.EntityOpDeleted
-
-				e.destroy()
-			case !e.inPVS:
-				continue // entity has already left the PVS
-			default:
-				// the entity isn't destroyed, it may re-enter the PVS (see OnLeavePVS)
-				e.leavePVS()
-			}
+			// the entity isn't destroyed, it may re-enter the PVS (see OnLeavePVS)
+			e.leavePVS()
 		}
 
 		p.tuplesCache = append(p.tuplesCache, tuple{ent: e, op: op, reentry: re})
+	}
+
+	if packet.failure != nil {
+		panic(packet.failure)
 	}
 
 	for _, t := range p.tuplesCache {
@@ -1391,27 +1405,19 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 	return nil
 }
 
-// createEntity creates the entity at index from the instance baseline and r, and fires the class's created-handlers
+// createEntity creates the entity of ent, which is in d, and fires the class's created-handlers
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
-func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
-	e := newEntity(index, serial, class)
-	p.entities[index] = e
+func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *decodedCreate) *Entity {
+	e := newEntity(ent.index, create.serial, create.class)
+	p.entities.set(ent.index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 
-	if baseline != nil {
-		// POV demos are missing some baselines?
-		p.entityBudget.spendBaseline(len(baseline), class.classId)
-
-		br := newReader(baseline)
-		e.readFields(br, &p.pathCache, &p.entityBudget)
-		br.release()
-	}
-
-	e.readFields(r, &p.pathCache, &p.entityBudget)
+	e.applyBaseline(create.baseline, &p.entityBudget)
+	e.applyDecoded(d, ent, &p.entityBudget)
 
 	// Fire created-handlers so update-handlers can be registered
-	for _, h := range class.createdHandlers {
+	for _, h := range create.class.createdHandlers {
 		(*h)(e)
 	}
 

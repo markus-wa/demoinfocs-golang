@@ -1,6 +1,7 @@
 package sendtables
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"math"
@@ -64,16 +65,15 @@ type tuple struct {
 //
 // A parser must be created with newParser; the zero value is not usable.
 type parser struct {
-	serializers       map[string]*serializer
-	classIdSize       uint32 //nolint:revive
-	classBaselines    map[int32][]byte
-	classesById       map[int32]*ServerClass //nolint:revive
-	classesByName     map[string]*ServerClass
-	entityFullPackets int
-	entities          map[int32]*Entity
-	entityHandlers    []func(*Entity, stbridge.EntityOp) error
-	pathCache         []*fieldPath
-	tuplesCache       []tuple
+	serializers    map[string]*serializer
+	classIdSize    uint32 //nolint:revive
+	classBaselines map[int32][]byte
+	classesById    map[int32]*ServerClass //nolint:revive
+	classesByName  map[string]*ServerClass
+	decoder        packetDecoder
+	entities       entityTable[Entity]
+	entityHandlers []func(*Entity, stbridge.EntityOp) error
+	tuplesCache    []tuple
 	// nextPolyID is a global counter for assigning unique polySerializerIDs to
 	// polymorphic fixed-table fields as they are encountered during ParsePacket.
 	// It isn't reset for later schemas: their fields can reference serializers of earlier ones
@@ -87,6 +87,8 @@ type parser struct {
 	polyMaxCache map[*serializer]int
 	// entityBudget bounds the work of decoding entities, see entityBudget.
 	entityBudget entityBudget
+	// appliedFullPackets is the number of PacketEntities messages with all entities that were applied, see ResetDecoder().
+	appliedFullPackets int
 }
 
 // Bounds for the polymorphic pointer fields (see parser.nextPolyID), and thereby the size of an entity's polySerializers slice
@@ -160,7 +162,7 @@ func newParser() *parser {
 		classBaselines: make(map[int32][]byte),
 		classesById:    make(map[int32]*ServerClass),
 		classesByName:  make(map[string]*ServerClass),
-		entities:       make(map[int32]*Entity),
+		decoder:        newPacketDecoder(),
 		polyMaxCache:   make(map[*serializer]int),
 		entityBudget:   newEntityBudget(),
 	}
@@ -212,7 +214,13 @@ func (p *parser) SetInstanceBaseline(scID int, data []byte) {
 		panic(fmt.Sprintf("scID %d is out of bounds", scID))
 	}
 
-	p.classBaselines[int32(scID)] = data
+	classID := int32(scID)
+
+	if !bytes.Equal(p.classBaselines[classID], data) {
+		p.decoder.dropBaseline(classID)
+	}
+
+	p.classBaselines[classID] = data
 }
 
 // ParsePacket parses a FlattenedSerializer packet, building the serializer/field model.
@@ -233,12 +241,12 @@ func (p *parser) ParsePacket(b []byte) error {
 
 	firstPolyID := p.nextPolyID
 
-	fields := map[int32]*field{}
+	fields := make([]*field, len(msg.GetFields()))
 	fieldTypes := map[string]*fieldType{}
 
 	// all serializer instances of this message, including ones later shadowed
 	// in p.serializers by another version of the same name; they stay reachable
-	// through field.serializer/polyTypes and must be re-keyed on renames too
+	// through field.serializer/polyTypes, so names have to be unique in them too
 	serializers := make([]*serializer, 0, len(msg.GetSerializers()))
 
 	for _, s := range msg.GetSerializers() {
@@ -246,10 +254,11 @@ func (p *parser) ParsePacket(b []byte) error {
 			msg.GetSymbols()[s.GetSerializerNameSym()],
 			s.GetSerializerVersion(),
 		)
+		serializer.fields = make([]*field, 0, len(s.GetFieldsIndex()))
 		serializers = append(serializers, serializer)
 
 		for _, i := range s.GetFieldsIndex() {
-			if _, ok := fields[i]; !ok { //nolint:nestif
+			if fields[i] == nil { //nolint:nestif
 				// create a new field
 				field := newField(p.serializers, msg, msg.GetFields()[i])
 

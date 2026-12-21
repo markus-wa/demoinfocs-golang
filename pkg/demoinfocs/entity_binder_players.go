@@ -454,7 +454,11 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 	// not in bindPlayerWeapons(): a player may also act through a pawn that has no controller (yet)
 	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponSlotProps[:]...)
-	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponsProp, constants.ActiveWeaponProp)
+	b.markInventoriesChangedOnUpdate(pawnEntity, constants.PlayerWeaponsProp)
+
+	if activeWeaponProp := pawnEntity.Property(constants.ActiveWeaponProp); activeWeaponProp != nil {
+		stOnUpdate(activeWeaponProp, func(st.PropertyValue) { b.gameState.markActiveWeaponChanged() })
+	}
 
 	stOnUpdate(pawnEntity.Property("m_flFlashDuration"), func(val st.PropertyValue) {
 		pl := getPlayerFromPawnEntity(pawnEntity)
@@ -507,10 +511,12 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 			state := val.Uint64()
 			csPlayer(pl).ButtonsPressedState = state
 
-			b.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
-				Player:       pl,
-				ButtonsState: cs.ButtonBitMask(state),
-			})
+			if b.eventDispatcher.HasHandlers[events.PlayerButtonsStateUpdate]() {
+				b.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
+					Player:       pl,
+					ButtonsState: cs.ButtonBitMask(state),
+				})
+			}
 		})
 	}
 }
