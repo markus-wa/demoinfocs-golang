@@ -15,6 +15,8 @@ type fieldUpdates struct {
 	others  []any
 
 	first int // index of the first update of the entity that was decoded last
+	// The updates before it don't count towards maxFieldUpdates: those of the packets decoded before.
+	countFrom int
 }
 
 // fieldUpdate is the update of a field, without pointers to keep it cheap.
@@ -32,6 +34,7 @@ func (u *fieldUpdates) reset() {
 	clear(u.others) // don't keep the values alive
 
 	u.updates, u.paths, u.vectors, u.others = u.updates[:0], u.paths[:0], u.vectors[:0], u.others[:0]
+	u.countFrom = 0
 }
 
 // grow returns s with room for n more elements. It at least doubles the capacity if there isn't enough,
@@ -44,10 +47,12 @@ func grow[E any](s []E, n int) []E {
 	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
 }
 
-// maxFieldUpdates bounds the updates of a fieldUpdates (16 MiB), which are all read before they're applied:
-// those of the packets decoded ahead (see maxDecodedAhead in package demoinfocs) or of an instance baseline.
-// So crafted field paths with indices in range can't allocate GBs (#907).
-// The most across 92 real demos (2023-2026) is 47,394, the most of one entity update 3,498.
+// maxFieldUpdates bounds the field updates of one PacketEntities message or one instance baseline (16 MiB),
+// which are all read before they're applied, so crafted field paths with indices in range can't allocate GBs (#907).
+// It bounds those of one entity update too, so that needs no limit of its own.
+// Packets that are decoded ahead together are bounded by maxDecodedAhead (package demoinfocs) of entity data.
+// The most of one message across 92 real demos (2023-2026) is 47,394,
+// the most of one entity update 3,498 (incl. the updates that set the parent of a path).
 const maxFieldUpdates = 1 << 20
 
 // readPaths reads the field paths of an entity update and adds an update of kindUnread for each.
@@ -55,7 +60,8 @@ const maxFieldUpdates = 1 << 20
 //nolint:funlen
 func (u *fieldUpdates) readPaths(r *reader) {
 	var (
-		updates  = u.updates[:min(cap(u.updates), maxFieldUpdates)]
+		limit    = u.countFrom + maxFieldUpdates
+		updates  = u.updates[:min(cap(u.updates), limit)]
 		n        = len(u.updates)
 		buf, pos = r.buf, r.pos
 		fp       fieldPath
@@ -87,14 +93,14 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		}
 
 		// room for 3 Plus operations, and the op with its new parent
-		// len(updates) is at most maxFieldUpdates, so this checks the limit without a branch of its own
+		// len(updates) is at most limit, so the limit is only checked when the buffer is full, not per path
 		if n+5 > len(updates) {
-			if n+5 > maxFieldUpdates {
+			if n+5 > limit {
 				_panicf("entity data reaches the limit of %d field updates: corrupt or desynced demo bitstream", maxFieldUpdates)
 			}
 
 			updates = grow(updates[:n], 5)
-			updates = updates[:min(cap(updates), maxFieldUpdates)]
+			updates = updates[:min(cap(updates), limit)]
 		}
 
 		// all 3, as that's faster than branching on the count

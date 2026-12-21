@@ -1,6 +1,7 @@
 package sendtables
 
 import (
+	"fmt"
 	"runtime"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
 		contains string
 	}{
 		{"zeros", func(*testing.T) []byte { return make([]byte, corruptBaselineSize) }, "out of range [0, 65536]"},
-		{"indices in range", inRangePathsBaseline, "limit of 1048576 field updates"},
+		{"indices in range", inRangePathsBaseline, fmt.Sprintf("limit of %d field updates", maxFieldUpdates)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := budgetTestParser(t)

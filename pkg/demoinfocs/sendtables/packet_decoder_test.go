@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -20,67 +19,58 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error {
 	return p.ApplyPacketEntities(decoded)
 }
 
-// The updates of packets that are decoded ahead accumulate until they're applied,
+// The updates of a packet are all decoded before they're applied,
 // they mustn't allocate GBs before the parse fails, also if each entity update is small (#907).
 //
 //nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
-func TestDecodePacketEntities_DecodedAheadUpdatesAreBounded(t *testing.T) {
+func TestDecodePacketEntities_PacketUpdatesAreBounded(t *testing.T) {
+	const entities = 100
+
 	p := budgetTestParser(t)
-	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})))
 
-	m := arrayElementsMsg(t, 5, 60_000)
-
-	var (
-		before, after runtime.MemStats
-		decoded       any
-		failure       any
-	)
-
-	runtime.ReadMemStats(&before)
-
-	for range 100 { // 6M updates without the limit
-		decoded = p.DecodePacketEntities(decoded, m)
-
-		d := decoded.(*decodedPackets) //nolint:forcetypeassert
-		if failure = d.packets[len(d.packets)-1].failure; failure != nil {
-			break
-		}
+	ops := make([]entityOp, entities)
+	for i := range int32(entities) {
+		ops[i] = entityOp{index: i, serial: 1, noArr: true}
 	}
 
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 1<<10, ops...)))
+
+	for i := range int32(entities) {
+		ops[i] = entityOp{index: i, update: true, elems: true, arrSize: 60_000} // 6M updates without the limit
+	}
+
+	m := entitiesMsg(t, 8<<20, ops...)
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+	err := p.OnPacketEntities(m)
 	runtime.ReadMemStats(&after)
 
-	assert.Contains(t, fmt.Sprint(failure), "limit of 1048576 field updates")
+	assertBudgetExceeded(t, err, fmt.Sprintf("limit of %d field updates", maxFieldUpdates))
 	assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(100), "MB allocated")
 }
 
-// arrayElementsMsg returns a delta PacketEntities message with an update of the entity at index,
-// which sets m_arr (see budgetTestParser()) to n elements of 0.
-func arrayElementsMsg(t *testing.T, index int32, n int) *msg.CSVCMsg_PacketEntities {
-	t.Helper()
+// Packets that are decoded ahead may have more updates together than one may have,
+// they're bounded by the entity data per batch (#907).
+func TestDecodePacketEntities_DecodedAheadUpdatesArentLimited(t *testing.T) {
+	t.Parallel()
 
-	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+	p := budgetTestParser(t)
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})))
 
-	w := &bitWriter{}
-	w.uBitVar(uint32(index)) // the index after -1
-	w.bits(0, 2)             // update
-	w.bits(plusOne, plusOneBits)
-	w.fieldPathOp(t, "PushOneLeftDeltaZeroRightZero") // [0 0]
+	m := entitiesMsg(t, 1<<20, entityOp{index: 5, update: true, elems: true, arrSize: 60_000})
 
-	for range n - 1 {
-		w.bits(plusOne, plusOneBits)
+	const packets = 20 // more than maxFieldUpdates together
+
+	var decoded any
+
+	for range packets {
+		decoded = p.DecodePacketEntities(decoded, m)
 	}
 
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-	w.varUint(uint64(n))
-
-	for range n {
-		w.varUint(0)
-	}
-
-	return &msg.CSVCMsg_PacketEntities{
-		UpdatedEntries: proto.Int32(1),
-		LegacyIsDelta:  proto.Bool(true),
-		EntityData:     append(w.buf, make([]byte, 8)...), // padded, the reader reads ahead
+	for range packets {
+		require.NoError(t, p.ApplyPacketEntities(decoded))
 	}
 }
 
