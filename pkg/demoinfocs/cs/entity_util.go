@@ -2,6 +2,7 @@ package cs
 
 import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -30,6 +31,25 @@ func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as fun
 	}
 
 	return as(value)
+}
+
+// getArrayLen returns the length of the array property propName, -1 if the entity lacks it or it has no value.
+// Unlike get() with PropertyValue.Array it doesn't copy the array.
+func getArrayLen(dip demoInfoProvider, entity *st.Entity, propName string) int {
+	if entity == nil {
+		return -1
+	}
+
+	n, found := stbridge.ArrayLen(entity, propName)
+	if !found {
+		if dip != nil {
+			dip.PropertyMissing(entity, propName)
+		}
+
+		return -1
+	}
+
+	return n
 }
 
 func getInt(dip demoInfoProvider, entity *st.Entity, propName string) int {

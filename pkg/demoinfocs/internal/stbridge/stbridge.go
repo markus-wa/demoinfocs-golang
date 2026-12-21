@@ -103,6 +103,11 @@ var (
 	OnUpdateFinished func(entity any, delegate func())
 )
 
+// ArrayLen is the length of the array property prop of entity *Entity, for the parser's own readers:
+// it's read without the copy Property.Value() makes.
+// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
+var ArrayLen func(entity any, prop string) (n int, found bool)
+
 // Hooks for internal/stfake.
 var (
 	// NewSyntheticParser returns a new *sendtables.parser that knows synthetic server-classes with the given names.

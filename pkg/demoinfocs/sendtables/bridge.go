@@ -27,4 +27,7 @@ func init() {
 	stbridge.OnUpdateFinished = func(entity any, delegate func()) {
 		entity.(*Entity).addOnUpdateFinished(delegate)
 	}
+	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
+		return entity.(*Entity).arrayLen(prop)
+	}
 }

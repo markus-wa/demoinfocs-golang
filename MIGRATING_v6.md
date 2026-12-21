@@ -119,6 +119,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `github.com/pkg/errors` wrapping: `errors.Cause(err) == ErrX` → `errors.Is(err, ErrX)`; `%+v` no longer prints a stack trace.
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
+- `PropertyValue.Array()`, `Value().Any` of an array or struct property, and the value an update handler gets (v5: the parser's own slice, with `*fieldState` elements you couldn't name) → a copy: structs and nested arrays are `[]any`, and writing to it doesn't change the parser. Re-read it to see later updates.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
 - Your `PacketEntities` / `ServerInfo` net-message handlers: ran before the parser applied the message if registered before parsing, after it if registered later (e.g. in `DataTablesParsed`) → always after, so `GameState().Entities()` includes the message's changes; changing the message in a handler no longer affects the parser.

@@ -126,7 +126,22 @@ func (p *Property) Name() string {
 //
 // Like the rest of the parser's state, a Property isn't safe to read from several goroutines at once,
 // also after the parse.
+//
+// An array's value (also a struct's, which is an array of its fields) is a copy the caller may keep and modify;
+// its structs and nested arrays are []any as well.
 func (p *Property) Value() PropertyValue {
+	v := p.live()
+	if v == nil {
+		return PropertyValue{}
+	}
+
+	return PropertyValue{Any: unwrapFieldState(v)}
+}
+
+// live returns the state of the property as the parser holds it: an array or struct is the parser's own
+// *fieldState, which readers inside the parser use without copying. nil if the property has no value or no
+// field path.
+func (p *Property) live() any {
 	e := p.entity
 
 	// The field path of the name is kept, and resolved anew only after the active polymorphic types changed
@@ -137,15 +152,32 @@ func (p *Property) Value() PropertyValue {
 	}
 
 	if p.fp == nil {
-		return PropertyValue{}
+		return nil
 	}
 
-	return PropertyValue{
-		Any: unwrapFieldState(e.state.get(p.fp)),
+	return e.state.get(p.fp)
+}
+
+// arrayLen returns the length of the array property name without copying it, and whether the property exists.
+// The length is -1 if the property has no value or isn't an array.
+func (e *Entity) arrayLen(name string) (n int, found bool) {
+	prop := e.Property(name)
+	if prop == nil {
+		return 0, false
 	}
+
+	switch v := prop.live().(type) {
+	case *fieldState:
+		return len(v.state), true
+	case []any: // synthetic entities
+		return len(v), true
+	}
+
+	return -1, true
 }
 
 // OnUpdate registers a handler for updates of the property's value.
+// An array's value is the handler's own copy, as with Value().
 //
 // Handlers registered before the entity is fully created (e.g. in a ServerClass.OnEntityCreated() handler)
 // are called once with the initial value after the creation; handlers registered later are only
@@ -668,24 +700,49 @@ type reentry struct {
 	values []any // per e.handlerLog entry
 }
 
-// handlerValue returns the value of the property name as it's passed to update handlers (nil if it has none).
+// handlerValue returns the value of the property name as update handlers get it, but not copied (nil if it has none):
+// callers pass it through unwrapFieldState() before a handler gets it.
 func (e *Entity) handlerValue(name string) any {
 	fp := e.fieldPathFor(name)
 	if fp == nil {
 		return nil
 	}
 
-	return unwrapFieldState(e.state.get(fp))
-}
-
-// unwrapFieldState returns a value of the entity state as properties expose it: a sub-tree's own value
-// (fieldState.state) instead of the sub-tree.
-func unwrapFieldState(v any) any {
+	v := e.state.get(fp)
 	if fs, ok := v.(*fieldState); ok {
 		return fs.state
 	}
 
 	return v
+}
+
+// unwrapFieldState returns a value of the entity state as properties expose it to consumers: a sub-tree's own
+// value (fieldState.state) instead of the sub-tree, as a deep copy. The parser's own []any of an array and
+// every *fieldState in it become new []any, so a consumer can't reach or change the parser's state.
+// Other values are returned as they are.
+func unwrapFieldState(v any) any {
+	switch v := v.(type) {
+	case *fieldState:
+		return copyState(v.state)
+	case []any:
+		return copyState(v)
+	}
+
+	return v
+}
+
+func copyState(state []any) []any {
+	out := make([]any, len(state))
+
+	for i, el := range state {
+		if fs, ok := el.(*fieldState); ok {
+			el = copyState(fs.state)
+		}
+
+		out[i] = el
+	}
+
+	return out
 }
 
 // reenter reads the state of e anew from the instance baseline and r, when e re-enters the PVS as a re-create
@@ -750,7 +807,7 @@ func (e *Entity) fireReentry(re *reentry) {
 			continue
 		}
 
-		(*h.handler)(PropertyValue{Any: v})
+		(*h.handler)(PropertyValue{Any: unwrapFieldState(v)})
 	}
 
 	e.fireEnterPVS()
@@ -1020,7 +1077,7 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 			}
 
 			for _, h := range e.handlersByFP[key] {
-				(*h)(PropertyValue{Any: val})
+				(*h)(PropertyValue{Any: unwrapFieldState(val)})
 			}
 
 			return
@@ -1029,7 +1086,7 @@ func (e *Entity) dispatchUpdate(fp *fieldPath, val any) {
 	// Fallback: deep/large path — look up by name
 	name := e.class.getNameForFieldPath(fp, e.polySerializers)
 	for _, h := range e.updateHandlers[name] {
-		(*h)(PropertyValue{Any: val})
+		(*h)(PropertyValue{Any: unwrapFieldState(val)})
 	}
 }
 

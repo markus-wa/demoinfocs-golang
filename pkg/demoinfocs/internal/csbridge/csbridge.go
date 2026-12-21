@@ -16,6 +16,7 @@ import (
 	"github.com/golang/geo/r3"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -111,15 +112,14 @@ func PawnWeaponIDs(pawn *st.Entity) iter.Seq[int] {
 			return
 		}
 
-		slots, _ := pawn.PropertyValue(constants.PlayerWeaponsProp)
-		arr, _ := slots.Any.([]any)
+		slots, _ := stbridge.ArrayLen(pawn, constants.PlayerWeaponsProp)
 
 		var (
 			seen  [len(constants.PlayerWeaponSlotProps)]int
 			nSeen int
 		)
 
-		for _, slot := range constants.PlayerWeaponSlotProps[:min(len(arr), len(constants.PlayerWeaponSlotProps))] {
+		for _, slot := range constants.PlayerWeaponSlotProps[:min(max(slots, 0), len(constants.PlayerWeaponSlotProps))] {
 			handle, ok := pawn.PropertyValue(slot)
 			if !ok || handle.Any == nil {
 				continue

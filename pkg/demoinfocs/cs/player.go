@@ -1074,14 +1074,14 @@ var purchaseProps = func() (names [64]struct{ itemDefIndex, count string }) {
 func (p *Player) Purchases() map[EquipmentType]int {
 	pawn := p.PlayerPawnEntity()
 
-	arr := get(p.demoInfoProvider, pawn, purchasesProp, st.PropertyValue.Array)
-	if arr == nil {
+	n := getArrayLen(p.demoInfoProvider, pawn, purchasesProp)
+	if n < 0 {
 		return nil
 	}
 
-	res := make(map[EquipmentType]int, len(arr))
+	res := make(map[EquipmentType]int, n)
 
-	for _, el := range purchaseProps[:min(len(arr), len(purchaseProps))] {
+	for _, el := range purchaseProps[:min(n, len(purchaseProps))] {
 		count := getUint64(p.demoInfoProvider, pawn, el.count)
 		if count == 0 {
 			continue
