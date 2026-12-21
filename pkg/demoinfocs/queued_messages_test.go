@@ -3,6 +3,7 @@ package demoinfocs
 import (
 	"bytes"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -285,6 +286,39 @@ func TestConsumeField(t *testing.T) {
 
 		if n > 0 {
 			require.Equal(t, protowire.ConsumeFieldValue(num, typ, b[n:]), consumeFieldValue(num, typ, b[n:]), "%x", b)
+		}
+	}
+}
+
+// consumeFieldValue() ends values where protowire does, also those its fast paths take (varints of up to 8 bytes,
+// lengths of 2 bytes) and those it cuts short, with and without bytes after them.
+func TestConsumeFieldValue_Boundaries(t *testing.T) {
+	t.Parallel()
+
+	values := map[protowire.Type][][]byte{}
+
+	for _, v := range []uint64{0, 1, 127, 128, 300, 16383, 16384, 1<<49 - 1, 1 << 49, 1<<56 - 1, 1 << 56, 1<<64 - 1} {
+		values[protowire.VarintType] = append(values[protowire.VarintType], protowire.AppendVarint(nil, v))
+		values[protowire.Fixed32Type] = append(values[protowire.Fixed32Type], protowire.AppendFixed32(nil, uint32(v)))
+		values[protowire.Fixed64Type] = append(values[protowire.Fixed64Type], protowire.AppendFixed64(nil, v))
+	}
+
+	for _, n := range []int{0, 1, 127, 128, 129, 300, 16383, 16384} {
+		values[protowire.BytesType] = append(values[protowire.BytesType], protowire.AppendBytes(nil, make([]byte, n)))
+	}
+
+	for typ, encoded := range values {
+		for _, b := range encoded {
+			for _, cut := range []int{0, 1, 2, 3, len(b) - 2, len(b) - 1, len(b)} {
+				if cut < 0 || cut > len(b) {
+					continue
+				}
+
+				for _, after := range [][]byte{nil, {0xff}, bytes.Repeat([]byte{0xff}, 8), make([]byte, 8)} {
+					in := slices.Concat(b[:cut], after)
+					require.Equal(t, protowire.ConsumeFieldValue(1, typ, in), consumeFieldValue(1, typ, in), "type %d: %x", typ, in)
+				}
+			}
 		}
 	}
 }
