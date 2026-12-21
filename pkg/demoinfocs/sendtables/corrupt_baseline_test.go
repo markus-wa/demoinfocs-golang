@@ -7,17 +7,17 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+const corruptBaselineSize = 4 << 20
+
 // A corrupt or crafted baseline can have one field path per bit, they mustn't all be read before the parse fails (#873, #903).
 //
 //nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
 func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
-	const size = 4 << 20
-
 	for _, tc := range []struct {
 		name     string
 		baseline func(t *testing.T) []byte
 	}{
-		{"zeros", func(*testing.T) []byte { return make([]byte, size) }},
+		{"zeros", func(*testing.T) []byte { return make([]byte, corruptBaselineSize) }},
 		{"indices in range", inRangePathsBaseline},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,47 +38,27 @@ func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
 	}
 }
 
-// inRangePathsBaseline returns a 4 MB baseline of field paths that keep their index in [0, maxFieldIndex]:
-// PlusOne up to maxFieldIndex, then back to 0 with NonTopoComplex, repeated.
+// inRangePathsBaseline returns a 4 MB baseline of field paths that keep their index in [0, 1000]:
+// PlusOne up to 1000, then back to 0 with NonTopoComplex, repeated.
 func inRangePathsBaseline(t *testing.T) []byte {
 	t.Helper()
 
-	const size = 4 << 20
+	const top = 1000
 
-	plusOne, nonTopoComplex := opCode(t, "PlusOne"), opCode(t, "NonTopoComplex")
+	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
 
 	w := &bitWriter{}
-	w.bits(plusOne.v, plusOne.n) // the index starts at -1
+	w.bits(plusOne, plusOneBits) // the index starts at -1
 
-	for len(w.buf) < size-16 {
-		for range maxFieldIndex {
-			w.bits(plusOne.v, plusOne.n)
+	for len(w.buf) < corruptBaselineSize {
+		for range top {
+			w.bits(plusOne, plusOneBits)
 		}
 
-		w.bits(nonTopoComplex.v, nonTopoComplex.n)
-		w.bits(1, 1)                   // the index changes
-		w.varUint(2*maxFieldIndex - 1) // zigzag of -maxFieldIndex
+		w.fieldPathOp(t, "NonTopoComplex")
+		w.bits(1, 1)         // the index changes
+		w.varUint(2*top - 1) // zigzag of -top
 	}
 
-	return w.buf[:size]
-}
-
-type code struct {
-	v uint64
-	n int
-}
-
-// opCode returns the huffman code of the field path op with the given name, see bitWriter.fieldPathOp().
-func opCode(t *testing.T, name string) code {
-	t.Helper()
-
-	w := &bitWriter{}
-	w.fieldPathOp(t, name)
-
-	var v uint64
-	for i, b := range w.buf {
-		v |= uint64(b) << (8 * i)
-	}
-
-	return code{v, w.n}
+	return w.buf[:corruptBaselineSize]
 }

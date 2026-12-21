@@ -176,38 +176,40 @@ func (w *bitWriter) uBitVar(v uint32) {
 func (w *bitWriter) fieldPathOp(t *testing.T, name string) {
 	t.Helper()
 
+	w.bits(fieldPathOpCode(t, name))
+}
+
+// fieldPathOpCode returns the huffman code of the field path op with the given name and its length in bits,
+// in the order bitWriter.bits() writes them.
+func fieldPathOpCode(t *testing.T, name string) (code uint64, n int) {
+	t.Helper()
+
 	op := slices.IndexFunc(fieldPathTable, func(o fieldPathOp) bool { return o.name == name })
 	require.GreaterOrEqual(t, op, 0, name)
 
-	var find func(node int16, code []bool) []bool
+	var find func(node int16, code uint64, n int) (uint64, int)
 
-	find = func(node int16, code []bool) []bool {
-		n := fpHuffNodes[node]
-		if n.left < 0 {
-			if int(n.value) == op {
-				return code
+	find = func(node int16, code uint64, n int) (uint64, int) {
+		nd := fpHuffNodes[node]
+		if nd.left < 0 {
+			if int(nd.value) == op {
+				return code, n
 			}
 
-			return nil
+			return 0, -1
 		}
 
-		if c := find(n.left, append(slices.Clone(code), false)); c != nil {
-			return c
+		if c, cn := find(nd.left, code, n+1); cn >= 0 {
+			return c, cn
 		}
 
-		return find(n.right, append(slices.Clone(code), true))
+		return find(nd.right, code|1<<n, n+1)
 	}
 
-	code := find(0, nil)
-	require.NotNil(t, code, name)
+	code, n = find(0, 0, 0)
+	require.GreaterOrEqual(t, n, 0, name)
 
-	for _, bit := range code {
-		if bit {
-			w.bits(1, 1)
-		} else {
-			w.bits(0, 1)
-		}
-	}
+	return code, n
 }
 
 // arrayFieldUpdate writes the field paths and value of an update of m_arr (see budgetTestParser()) to length n.
