@@ -26,6 +26,8 @@ func TestMapEquipment(t *testing.T) {
 	assert.Equal(t, EqM4A1, MapEquipment("weapon_m4a1_silencer"), "'weapon_m4a1_silencer' should be mapped to EqM4A1")
 	assert.Equal(t, EqKevlar, MapEquipment("weapon_vest"), "'weapon_vest' should be mapped to EqKevlar")
 	assert.Equal(t, EqHelmet, MapEquipment("weapon_vesthelm"), "'weapon_vesthelm' should be mapped to EqHelmet")
+	assert.Equal(t, EqHealthShot, MapEquipment("healthshot"), "'healthshot' should be mapped to EqHealthShot")
+	assert.Equal(t, EqHealthShot, MapEquipment("weapon_healthshot"), "'weapon_healthshot' should be mapped to EqHealthShot")
 	assert.Equal(t, EqUnknown, MapEquipment("asdf"), "'asdf' should be mapped to EqUnknown")
 }
 
