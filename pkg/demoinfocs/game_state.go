@@ -692,37 +692,31 @@ func valuesSortedByKey[K cmp.Ordered, V any](m map[K]V) []V {
 // Connected returns all currently connected players & spectators.
 // The returned slice is a snapshot and is not updated on changes.
 func (ptcp Participants) Connected() []*cs.Player {
-	res, original := ptcp.initializeSliceFromByUserID()
-	for _, p := range original {
-		res = append(res, p)
-	}
-
-	sortPlayers(res)
-
-	return res
+	return ptcp.connected(func(*cs.Player) bool { return true })
 }
 
 // Playing returns all players that aren't spectating or unassigned.
 // The returned slice is a snapshot and is not updated on changes.
 func (ptcp Participants) Playing() []*cs.Player {
-	res, original := ptcp.initializeSliceFromByUserID()
-	for _, p := range original {
-		if p.Team() != cs.TeamSpectators && p.Team() != cs.TeamUnassigned {
-			res = append(res, p)
-		}
-	}
+	return ptcp.connected(func(p *cs.Player) bool {
+		team := p.Team()
 
-	sortPlayers(res)
-
-	return res
+		return team != cs.TeamSpectators && team != cs.TeamUnassigned
+	})
 }
 
 // TeamMembers returns all players belonging to the requested team at this time.
 // The returned slice is a snapshot and is not updated on changes.
 func (ptcp Participants) TeamMembers(team cs.Team) []*cs.Player {
-	res, original := ptcp.initializeSliceFromByUserID()
-	for _, p := range original {
-		if p.Team() == team {
+	return ptcp.connected(func(p *cs.Player) bool { return p.Team() == team })
+}
+
+// connected returns the players of ByUserID() for which keep returns true, sorted like All().
+func (ptcp Participants) connected(keep func(*cs.Player) bool) []*cs.Player {
+	res := make([]*cs.Player, 0, len(ptcp.playersByUserID))
+
+	for _, p := range ptcp.playersByUserID {
+		if p.IsConnected() && keep(p) {
 			res = append(res, p)
 		}
 	}
@@ -761,11 +755,6 @@ func (ptcp Participants) byPawnEntityID(entityID int) *cs.Player {
 // Returns nil if not found or if the handle refers to no entity (handle.EntityID() == -1).
 func (ptcp Participants) FindByControllerHandle(handle st.Handle) *cs.Player {
 	return ptcp.playersByEntityID[handle.EntityID()]
-}
-
-func (ptcp Participants) initializeSliceFromByUserID() ([]*cs.Player, map[int]*cs.Player) {
-	byUserID := ptcp.ByUserID()
-	return make([]*cs.Player, 0, len(byUserID)), byUserID
 }
 
 // SpottersOf returns a list of all players who have spotted the passed player, sorted like All().
