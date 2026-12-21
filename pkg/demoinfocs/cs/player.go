@@ -30,6 +30,12 @@ type Player struct {
 	// recordedTick is the SnapshotTick() recordFramePosition() last ran in full for, reset to -1 when tracking
 	// starts so the next snapshot is recorded.
 	recordedTick int
+
+	// props keeps the properties the getters read most often, see propRef.
+	props struct {
+		pawn, playerPawn, connected, team propRef // of the controller
+		health, armor, lifeState          propRef // of the pawn
+	}
 }
 
 // positionSample is a pawn position recorded at the end of a frame.
@@ -81,21 +87,17 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
-	if !exists || pawn.Any == nil {
+	pawn, ok := p.props.pawn.handle(p.state.Entity, "m_hPawn")
+	if !ok || pawn == constants.InvalidEntityHandleSource2 {
 		return nil
 	}
 
-	if pawn.Handle() == constants.InvalidEntityHandleSource2 {
+	playerPawn, ok := p.props.playerPawn.handle(p.state.Entity, "m_hPlayerPawn")
+	if !ok {
 		return nil
 	}
 
-	playerPawn, exists := p.state.Entity.PropertyValue("m_hPlayerPawn")
-	if !exists || playerPawn.Any == nil {
-		return nil
-	}
-
-	return p.pawnByHandle(playerPawn.Handle())
+	return p.pawnByHandle(playerPawn)
 }
 
 // actingPawn returns the pawn the player acts through: the pawn the player controls (m_hPawn) if it's a player
@@ -108,8 +110,8 @@ func (p *Player) actingPawn() *st.Entity {
 		return nil
 	}
 
-	if pawn, exists := p.state.Entity.PropertyValue("m_hPawn"); exists && pawn.Any != nil {
-		if pawnEntity := p.pawnByHandle(pawn.Handle()); pawnEntity != nil {
+	if pawn, ok := p.props.pawn.handle(p.state.Entity, "m_hPawn"); ok {
+		if pawnEntity := p.pawnByHandle(pawn); pawnEntity != nil {
 			return pawnEntity
 		}
 	}
@@ -182,7 +184,7 @@ func (p *Player) IsConnected() bool {
 		return false
 	}
 
-	v, ok := ctl.PropertyValue("m_iConnected")
+	v, ok := p.props.connected.value(ctl, "m_iConnected")
 	connected, _ := v.Any.(uint32)
 
 	return ok && v.Any != nil && connected == 0
@@ -192,7 +194,7 @@ func (p *Player) IsConnected() bool {
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getUint64(p.demoInfoProvider, p.state.Entity, "m_iTeamNum"))
+	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", st.PropertyValue.Uint64))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -276,7 +278,7 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return getUint64(p.demoInfoProvider, pawnEntity, "m_lifeState") == 0
+		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", st.PropertyValue.Uint64) == 0
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
@@ -548,12 +550,12 @@ func (p *Player) ControlledBot() *Player {
 
 // Health returns the player's health points, normally 0-100.
 func (p *Player) Health() int {
-	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_iHealth")
+	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", st.PropertyValue.Int)
 }
 
 // Armor returns the player's armor points, normally 0-100.
 func (p *Player) Armor() int {
-	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_ArmorValue")
+	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", st.PropertyValue.Int)
 }
 
 // RankType returns the current rank type that the player is playing for.

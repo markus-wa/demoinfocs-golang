@@ -118,6 +118,9 @@ var (
 	// found is false if the property doesn't exist, n is -1 if it has no value or isn't an array.
 	ArrayLen func(entity any, prop string) (n int, found bool)
 
+	// Uint64 is Property.Value().Uint64() for prop *Property without boxing the value, ok is false if there is none.
+	Uint64 func(prop any) (v uint64, ok bool)
+
 	// HasProperty reports whether class *ServerClass has the property prop, which can't be one of a nested serializer.
 	HasProperty func(class any, prop string) bool
 

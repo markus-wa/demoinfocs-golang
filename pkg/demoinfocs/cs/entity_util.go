@@ -11,13 +11,20 @@ import (
 // game update or be newer than the demo.
 // Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
 func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+	var ref propRef
+
+	return getKept(dip, &ref, entity, propName, as)
+}
+
+// getKept is get() reading the property through ref.
+func getKept[T any](dip demoInfoProvider, ref *propRef, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
 	var zero T
 
 	if entity == nil {
 		return zero
 	}
 
-	value, ok := entity.PropertyValue(propName)
+	value, ok := ref.value(entity, propName)
 	if !ok {
 		if dip != nil { // nil e.g. for a hostage built without a provider in tests
 			dip.PropertyMissing(entity, propName)
@@ -31,6 +38,54 @@ func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as fun
 	}
 
 	return as(value)
+}
+
+// propRef keeps the property of an entity that was last read through it, so reading the property again doesn't look
+// its name up. The zero value is ready to use. Like the entity reads, it isn't safe for concurrent use.
+type propRef struct {
+	entity *st.Entity
+	prop   *st.Property
+}
+
+// property is entity.Property(name), name must be the same as on the previous call for the same entity.
+func (r *propRef) property(entity *st.Entity, name string) *st.Property {
+	if r.entity != entity || r.prop == nil {
+		r.entity, r.prop = entity, entity.Property(name)
+	}
+
+	return r.prop
+}
+
+// value is entity.PropertyValue(name), see property().
+func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool) {
+	prop := r.property(entity, name)
+	if prop == nil {
+		return st.PropertyValue{}, false
+	}
+
+	// A kept property reads no value once its name doesn't resolve anymore under the entity's active polymorphic
+	// types, see Property.Value().
+	v := prop.Value()
+	if v.Any == nil && entity.Property(name) == nil {
+		r.prop = nil
+
+		return v, false
+	}
+
+	return v, true
+}
+
+// handle returns the value of the entity's handle property name, false if the entity lacks it or it has no value.
+// See property(). Unlike value() it doesn't box the value.
+func (r *propRef) handle(entity *st.Entity, name string) (st.Handle, bool) {
+	prop := r.property(entity, name)
+	if prop == nil {
+		return 0, false
+	}
+
+	h, ok := stbridge.Uint64(prop)
+
+	return st.Handle(h), ok
 }
 
 // getArrayLen returns the length of the array property propName, -1 if the entity lacks it or it has no value.

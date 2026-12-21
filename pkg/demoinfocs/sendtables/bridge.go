@@ -28,6 +28,9 @@ func init() {
 	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
 		return entity.(*Entity).arrayLen(prop)
 	}
+	stbridge.Uint64 = func(prop any) (uint64, bool) {
+		return prop.(*Property).cell().uint64Value()
+	}
 	stbridge.HasProperty = func(class any, prop string) bool {
 		return class.(*ServerClass).hasProperty(prop)
 	}
