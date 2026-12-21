@@ -340,18 +340,20 @@ func (p *parser) processStringTable(tab *msg.CSVCMsg_CreateStringTable) {
 		}
 	}
 
+	data := tab.StringData
+
 	if tab.GetDataCompressed() {
 		tmp := make([]byte, tab.GetUncompressedSize())
 
-		b, err := snappy.Decode(tmp, tab.StringData)
+		b, err := snappy.Decode(tmp, data)
 		if err != nil {
 			panic(err)
 		}
 
-		tab.StringData = b
+		data = b
 	}
 
-	items := p.parseStringTable(tab.StringData, tab.GetNumEntries(), tab.GetName(), tab.GetUserDataFixedSize(), tab.GetUserDataSize(), tab.GetFlags(), tab.GetUsingVarintBitcounts())
+	items := p.parseStringTable(data, tab.GetNumEntries(), tab.GetName(), tab.GetUserDataFixedSize(), tab.GetUserDataSize(), tab.GetFlags(), tab.GetUsingVarintBitcounts())
 
 	for _, item := range items {
 		switch tab.GetName() {
