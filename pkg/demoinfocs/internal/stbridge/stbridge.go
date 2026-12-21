@@ -86,7 +86,6 @@ const (
 	ValTypeFloat64 // Like ValTypeFloat32 but with additional cast to float64
 	ValTypeString
 	ValTypeVector
-	ValTypeArray
 	ValTypeBoolInt // Int that is treated as bool (1 -> true, != 1 -> false)
 )
 

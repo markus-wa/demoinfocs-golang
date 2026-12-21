@@ -74,6 +74,10 @@ func refFieldPaths(r *reader) (paths []fieldPath) {
 			_ = fp.path[fp.last] // panics if all components were popped
 		}
 
+		if z := fp.path[fp.last]; z > maxFieldIndex {
+			validateFieldIndex(int(z), fp)
+		}
+
 		paths = append(paths, *fp)
 	}
 }
