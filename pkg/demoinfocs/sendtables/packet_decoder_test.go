@@ -181,6 +181,7 @@ func TestResetDecoder(t *testing.T) {
 	t.Parallel()
 
 	p := budgetTestParser(t)
+	p.classesById[0].polyCount, p.classesById[1].polyCount = 2, 2
 
 	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 20, serial: 1, arrSize: 2})))
 
@@ -199,6 +200,10 @@ func TestResetDecoder(t *testing.T) {
 	assert.Equal(t, "CArr", p.entities.at(20).class.name)
 	assert.Len(t, p.entities.at(20).MustPropertyValue("m_arr").Array(), 4)
 	assert.Equal(t, p.entityBudget.maxBaselineBytes, p.decoder.budget.maxBaselineBytes)
+	assert.Equal(t, p.entityBudget.maxLiveSlots, p.decoder.budget.maxLiveSlots)
+	// the polySerializers of the applied entities are charged, one slot each, those decoded after them aren't anymore
+	assert.EqualValues(t, len(p.entities.all()), p.decoder.polySlots)
+	assert.Equal(t, p.decoder.polySlots, p.decoder.budget.liveSlots)
 }
 
 // If applying a message fails although it could be decoded, the entities after the failure are missing or the previous ones.
@@ -247,11 +252,13 @@ func TestSetInstanceBaseline_Changed(t *testing.T) {
 
 		p.SetInstanceBaseline(0, w.buf)
 		assert.EqualValues(t, n, create(uint64(i)))
+		assert.Equal(t, p.decoder.baselines[0].slots, p.decoder.budget.liveSlots, "only the cached baseline is charged")
 	}
 
 	p.classesById[0].serializer = newSerializer("CArr", 1)
 
 	require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 4, noArr: true})))
+	assert.Zero(t, p.decoder.budget.liveSlots, "the replaced baseline is released, the one that failed isn't cached")
 }
 
 // A baseline that exceeds the budget isn't decoded: its updates need much more memory than the baseline.
@@ -292,4 +299,31 @@ func TestPacketEntities_NoSerializer(t *testing.T) {
 
 	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, classID: 1, noArr: true})))
 	assert.NotNil(t, p.entities.at(5))
+}
+
+// The decoder runs ahead of applying: the polymorphic types of its entities count towards its own budget,
+// so crafted schemas with many polymorphic fields mustn't allocate much more than the entity data allows.
+//
+//nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
+func TestDecodePacketEntities_PolySerializersAreCharged(t *testing.T) {
+	const entities = 5000 // 32 KB of polymorphic types each, 160 MB
+
+	p := budgetTestParser(t)
+	p.classesById[0].polyCount = 4096
+
+	ops := make([]entityOp, entities)
+	for i := range ops {
+		ops[i] = entityOp{index: int32(i), serial: 1, noArr: true}
+	}
+
+	m := entitiesMsg(t, 32<<10, ops...) // the budget allows 48 MiB
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+	decoded, _ := p.DecodePacketEntities(nil, m).(*decodedPackets)
+	runtime.ReadMemStats(&after)
+
+	assert.Contains(t, decoded.packets[0].failure, "decoded entities exceed the budget of live slots")
+	assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(64), "MB allocated")
 }
