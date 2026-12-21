@@ -2,8 +2,10 @@ package demoinfocs
 
 import (
 	"crypto/rand"
+	"fmt"
 	"testing"
 
+	"github.com/golang/geo/r3"
 	"github.com/stretchr/testify/assert"
 	"google.golang.org/protobuf/proto"
 
@@ -100,6 +102,47 @@ func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	assert.Len(t, got, 1)
 	assert.Same(t, proj, got[0].Projectile)
 	assert.Same(t, he, got[0].Grenade)
+}
+
+// FlashExplode comes from the projectile's destruction when Source 1 events are mimicked, so
+// flashbang_detonate must only dispatch it when they aren't - otherwise each flashbang explodes twice (#914).
+func TestFlashBangDetonate_DispatchesOnlyWithoutMimicking(t *testing.T) {
+	for _, disableMimic := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disableMimic=%v", disableMimic), func(t *testing.T) {
+			p := NewParser(rand.Reader)
+			p.disableMimicSource1GameEvents = disableMimic
+
+			pl := namedPlayer("thrower")
+			flash := cstest.Equipment(cs.EqFlash)
+			proj := newTestProjectile(10, pl, flash)
+			p.gameState.grenadeProjectiles[42] = proj
+
+			var got []events.FlashExplode
+			p.On(func(e events.FlashExplode) {
+				got = append(got, e)
+			})
+
+			p.gameEventHandler.flashBangDetonate(grenadeEventData(42))
+
+			// kept for player_blind either way
+			assert.Same(t, pl, p.gameState.lastFlash.player)
+
+			if !disableMimic {
+				assert.Empty(t, got, "FlashExplode is dispatched when the projectile is destroyed")
+
+				return
+			}
+
+			assert.Equal(t, []events.FlashExplode{{GrenadeEventBase: events.GrenadeEventBase{
+				GrenadeType:     cs.EqFlash,
+				Grenade:         flash,
+				Projectile:      proj,
+				Position:        r3.Vector{X: 1, Y: 2, Z: 3},
+				Thrower:         pl,
+				GrenadeEntityID: 42,
+			}}}, got)
+		})
+	}
 }
 
 func TestLinkInfernoProjectile(t *testing.T) {
