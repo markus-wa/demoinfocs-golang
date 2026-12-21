@@ -1,10 +1,13 @@
 package sendtables
 
 import (
+	"fmt"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -15,6 +18,70 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error {
 	defer p.ReleaseDecoded(decoded)
 
 	return p.ApplyPacketEntities(decoded)
+}
+
+// The updates of packets that are decoded ahead accumulate until they're applied,
+// they mustn't allocate GBs before the parse fails, also if each entity update is small (#907).
+//
+//nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
+func TestDecodePacketEntities_DecodedAheadUpdatesAreBounded(t *testing.T) {
+	p := budgetTestParser(t)
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})))
+
+	m := arrayElementsMsg(t, 5, 60_000)
+
+	var (
+		before, after runtime.MemStats
+		decoded       any
+		failure       any
+	)
+
+	runtime.ReadMemStats(&before)
+
+	for range 100 { // 6M updates without the limit
+		decoded = p.DecodePacketEntities(decoded, m)
+
+		d := decoded.(*decodedPackets) //nolint:forcetypeassert
+		if failure = d.packets[len(d.packets)-1].failure; failure != nil {
+			break
+		}
+	}
+
+	runtime.ReadMemStats(&after)
+
+	assert.Contains(t, fmt.Sprint(failure), "limit of 1048576 field updates")
+	assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(100), "MB allocated")
+}
+
+// arrayElementsMsg returns a delta PacketEntities message with an update of the entity at index,
+// which sets m_arr (see budgetTestParser()) to n elements of 0.
+func arrayElementsMsg(t *testing.T, index int32, n int) *msg.CSVCMsg_PacketEntities {
+	t.Helper()
+
+	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+
+	w := &bitWriter{}
+	w.uBitVar(uint32(index)) // the index after -1
+	w.bits(0, 2)             // update
+	w.bits(plusOne, plusOneBits)
+	w.fieldPathOp(t, "PushOneLeftDeltaZeroRightZero") // [0 0]
+
+	for range n - 1 {
+		w.bits(plusOne, plusOneBits)
+	}
+
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+	w.varUint(uint64(n))
+
+	for range n {
+		w.varUint(0)
+	}
+
+	return &msg.CSVCMsg_PacketEntities{
+		UpdatedEntries: proto.Int32(1),
+		LegacyIsDelta:  proto.Bool(true),
+		EntityData:     append(w.buf, make([]byte, 8)...), // padded, the reader reads ahead
+	}
 }
 
 // readFields decodes an update of e from r and applies it, updates is a buffer to reuse.

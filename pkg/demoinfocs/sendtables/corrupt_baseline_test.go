@@ -9,16 +9,17 @@ import (
 
 const corruptBaselineSize = 4 << 20
 
-// A corrupt or crafted baseline can have one field path per bit, they mustn't all be read before the parse fails (#873, #903).
+// A corrupt or crafted baseline can have one field path per bit, they mustn't all be read before the parse fails (#873, #903, #907).
 //
 //nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
 func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		baseline func(t *testing.T) []byte
+		contains string
 	}{
-		{"zeros", func(*testing.T) []byte { return make([]byte, corruptBaselineSize) }},
-		{"indices in range", inRangePathsBaseline},
+		{"zeros", func(*testing.T) []byte { return make([]byte, corruptBaselineSize) }, "out of range [0, 65536]"},
+		{"indices in range", inRangePathsBaseline, "limit of 1048576 field updates"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := budgetTestParser(t)
@@ -32,7 +33,7 @@ func TestCorruptBaseline_FailsWithoutReadingAllPaths(t *testing.T) {
 			err := p.OnPacketEntities(m)
 			runtime.ReadMemStats(&after)
 
-			assertBudgetExceeded(t, err, "more than 65536 field paths")
+			assertBudgetExceeded(t, err, tc.contains)
 			assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(100), "MB allocated")
 		})
 	}

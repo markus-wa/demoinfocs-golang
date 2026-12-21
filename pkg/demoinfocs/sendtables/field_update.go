@@ -44,12 +44,18 @@ func grow[E any](s []E, n int) []E {
 	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
 }
 
+// maxFieldUpdates bounds the updates of a fieldUpdates (16 MiB), which are all read before they're applied:
+// those of the packets decoded ahead (see maxDecodedAhead in package demoinfocs) or of an instance baseline.
+// So crafted field paths with indices in range can't allocate GBs (#907).
+// The most across 92 real demos (2023-2026) is 47,394, the most of one entity update 3,498.
+const maxFieldUpdates = 1 << 20
+
 // readPaths reads the field paths of an entity update and adds an update of kindUnread for each.
 //
 //nolint:funlen
 func (u *fieldUpdates) readPaths(r *reader) {
 	var (
-		updates  = u.updates[:cap(u.updates)]
+		updates  = u.updates[:min(cap(u.updates), maxFieldUpdates)]
 		n        = len(u.updates)
 		buf, pos = r.buf, r.pos
 		fp       fieldPath
@@ -81,9 +87,14 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		}
 
 		// room for 3 Plus operations, and the op with its new parent
+		// len(updates) is at most maxFieldUpdates, so this checks the limit without a branch of its own
 		if n+5 > len(updates) {
+			if n+5 > maxFieldUpdates {
+				_panicf("entity data reaches the limit of %d field updates: corrupt or desynced demo bitstream", maxFieldUpdates)
+			}
+
 			updates = grow(updates[:n], 5)
-			updates = updates[:cap(updates)]
+			updates = updates[:min(cap(updates), maxFieldUpdates)]
 		}
 
 		// all 3, as that's faster than branching on the count
