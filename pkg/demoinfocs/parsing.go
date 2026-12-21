@@ -351,7 +351,8 @@ func (p *Parser) ParseNextFrame() (moreFrames bool, err error) {
 		}
 	}
 
-	p.startMsgQueue()
+	p.dispatchInline = true
+	defer func() { p.dispatchInline = false }()
 
 	return p.parseFrame()
 }
@@ -529,7 +530,7 @@ func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 // queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
 // (see handleFrameParsed()), but on the parsing goroutine.
 func (p *Parser) queueFrameParsed() {
-	p.msgQueue <- frameParsedToken
+	p.queueMsg(frameParsedToken)
 
 	p.readerFrame++
 }
@@ -557,7 +558,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		p.bitReader.Skip(8)
 
 		if cmd == msg.EDemoCommands_DEM_Stop {
-			p.msgQueue <- ingameTickNumber(int32(tick))
+			p.queueMsg(ingameTickNumber(int32(tick)))
 
 			p.queueFrameParsed()
 
@@ -574,7 +575,7 @@ func (p *Parser) parseFrame() (bool, error) {
 		}
 
 		if msgType == msg.EDemoCommands_DEM_Stop {
-			p.msgQueue <- ingameTickNumber(int32(tick))
+			p.queueMsg(ingameTickNumber(int32(tick)))
 
 			p.queueFrameParsed()
 
@@ -584,14 +585,14 @@ func (p *Parser) parseFrame() (bool, error) {
 		size = p.bitReader.ReadVarInt32()
 	}
 
-	p.msgQueue <- ingameTickNumber(int32(tick))
+	p.queueMsg(ingameTickNumber(int32(tick)))
 
 	msgCreator := demoCommandMsgsCreators[msgType]
 	if msgCreator == nil {
-		p.msgQueue <- queuedParserWarn{
+		p.queueMsg(queuedParserWarn{
 			Message: fmt.Sprintf("skipping unknown demo commands message type with value %d", msgType),
 			Type:    events.WarnTypeUnknownDemoCommandMessageType,
-		}
+		})
 
 		p.skipPayload(size)
 
@@ -611,11 +612,11 @@ func (p *Parser) parseFrame() (bool, error) {
 
 		de := newDecodeError(err, p.readerFrame)
 
-		p.msgQueue <- queuedParserWarn{
+		p.queueMsg(queuedParserWarn{
 			Message: fmt.Sprintf("skipped broken DEM_FullPacket: %v", de.Cause),
 			Type:    events.WarnTypeBrokenFullPacket,
 			Err:     de,
-		}
+		})
 
 		p.queueFrameParsed()
 
@@ -680,7 +681,7 @@ func (p *Parser) decodeFrame(
 		return p.decodeDemoPacket(m, m.GetPacket(), true)
 	}
 
-	p.msgQueue <- m
+	p.queueMsg(m)
 
 	return nil
 }

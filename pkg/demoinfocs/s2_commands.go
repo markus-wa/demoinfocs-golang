@@ -485,14 +485,14 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 // queueFrame queues the frame message m (a DEM_Packet or DEM_FullPacket), followed by the string tables of full packets
 // and the net-messages (and warnings) decoded from its packet (p.pendingMsgs).
 func (p *Parser) queueFrame(m proto.Message) {
-	p.msgQueue <- m
+	p.queueMsg(m)
 
 	if m, ok := m.(*msg.CDemoFullPacket); ok {
-		p.msgQueue <- m.StringTable
+		p.queueMsg(m.StringTable)
 	}
 
 	for _, nm := range p.pendingMsgs {
-		p.msgQueue <- nm
+		p.queueMsg(nm)
 	}
 }
 

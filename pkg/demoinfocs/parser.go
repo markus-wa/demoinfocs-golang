@@ -79,7 +79,8 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	msgQueue                        chan any       // Queue of net-messages
+	msgQueue                        chan any       // Queue of net-messages, see queueMsg()
+	dispatchInline                  bool           // Set during ParseNextFrame(): messages are handled on the calling goroutine, see queueMsg()
 	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
 	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
@@ -520,10 +521,28 @@ func (p *Parser) initMsgQueue(buf int) {
 	p.msgQueue = make(chan any, buf)
 }
 
-// startMsgQueue starts the message-handling goroutine for one ParseToEnd() / ParseNextFrame() call,
-// finishParsing() stops it.
+// startMsgQueue starts the message-handling goroutine for one ParseToEnd() call, finishParsing() stops it.
 func (p *Parser) startMsgQueue() {
 	p.msgDispatcher.AddQueues(p.msgQueue)
+}
+
+// queueMsg hands m to the message handlers: via the queue during ParseToEnd(), so they run while the next frame
+// is read, directly during ParseNextFrame(), which waits for its frame's handlers anyway.
+// Like on the message-handling goroutine, a panic of a handler goes to handlePanic().
+func (p *Parser) queueMsg(m any) {
+	if !p.dispatchInline {
+		p.msgQueue <- m
+
+		return
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			p.handlePanic(r)
+		}
+	}()
+
+	p.msgDispatcher.Dispatch(m)
 }
 
 type demoInfoProvider struct {
