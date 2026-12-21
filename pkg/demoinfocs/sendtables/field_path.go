@@ -309,6 +309,11 @@ func (fp *fieldPath) release() {
 	fpPool.Put(fp)
 }
 
+// maxFieldPaths bounds the field paths of one entity update, which are all read before their values,
+// so crafted paths with indices in range can't allocate GBs (#903).
+// The most across 92 real demos (2023-2026) is 3,482, in the first entity message.
+const maxFieldPaths = 1 << 16
+
 // readFieldPaths reads a new slice of fieldPath values from the given reader.
 //
 // Decoding uses a peek table over the huffman tree: the next fpHuffBits bits
@@ -355,8 +360,8 @@ func readFieldPaths(r *reader, paths *[]*fieldPath) int {
 		fieldPathTable[op].fn(r, fp)
 
 		if !fp.done {
-			if z := fp.path[fp.last]; z > maxFieldIndex { // negative ones fail when applied
-				validateFieldIndex(z, fp)
+			if i == maxFieldPaths {
+				_panicf("more than %d field paths in an entity update: corrupt or desynced demo bitstream", maxFieldPaths)
 			}
 
 			if len(*paths) <= i {
