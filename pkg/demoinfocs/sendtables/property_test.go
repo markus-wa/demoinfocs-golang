@@ -269,3 +269,15 @@ func TestProperty_OnUpdateArrayIsEachHandlersOwn(t *testing.T) {
 
 	assert.Equal(t, [][]any{{uint64(3), uint64(4)}, {uint64(3), uint64(4)}}, got)
 }
+
+// Position() reads position values of another type than the usual ones as their boxed values: no position while any
+// value is missing, otherwise the type assertion panics, as PropertyValue.Uint64() does.
+func TestPosition_ValueOfAnotherType(t *testing.T) {
+	t.Parallel()
+
+	e := newSyntheticEntity(nil, "CEnt", 1, 1, positionProps[:3], []any{uint32(1), uint64(1), uint64(1)})
+	assert.Equal(t, r3.Vector{}, e.Position())
+
+	syntheticSet(e, nil, positionProps[3:], []any{float32(1), float32(1), float32(1)}, false, false)
+	assert.Panics(t, func() { e.Position() })
+}
