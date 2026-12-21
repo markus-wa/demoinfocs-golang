@@ -759,6 +759,10 @@ const (
 	// WarnTypeRankUpdateUnknownPlayer occurs when a rank update is for a player (by SteamID32) the parser doesn't know.
 	// The RankUpdate event is still dispatched, with a nil Player.
 	WarnTypeRankUpdateUnknownPlayer
+
+	// WarnTypeBrokenGameEvent occurs when a game-event doesn't match the game-event descriptors:
+	// its ID has no descriptor, or it has fewer keys than its descriptor. The event is skipped, no GenericGameEvent is dispatched.
+	WarnTypeBrokenGameEvent
 )
 
 // ParserWarn signals that a non-fatal problem occurred during parsing.

@@ -53,6 +53,15 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 	}
 
 	desc := p.gameEventDescs[ge.GetEventid()]
+	if desc == nil || len(ge.GetKeys()) < len(desc.GetKeys()) {
+		p.eventDispatcher.Dispatch(events.ParserWarn{
+			Type: events.WarnTypeBrokenGameEvent,
+			Message: fmt.Sprintf("skipped game-event %d (%q) with %d keys, its descriptor has %d",
+				ge.GetEventid(), desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys())),
+		})
+
+		return
+	}
 
 	debugGameEvent(desc, ge)
 
