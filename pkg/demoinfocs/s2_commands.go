@@ -618,10 +618,6 @@ func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
 	p.hasUserCmdMessages = true
 
 	for _, cmd := range m.Commands {
-		if p.aborted() {
-			return
-		}
-
 		if cmd == nil || cmd.CmdNumber == nil {
 			continue
 		}
