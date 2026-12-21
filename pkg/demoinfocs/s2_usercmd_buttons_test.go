@@ -95,6 +95,10 @@ func TestUserCmdButtons_CancelStopsRemainingEvents(t *testing.T) {
 				err := p.ParseToEnd(ctx)
 				require.ErrorIs(t, err, context.Canceled)
 				assert.Equal(t, 1, updates)
+
+				if caseName == "two messages" { // the rest of one message is still decoded after a cancel
+					assert.EqualValues(t, 1, csPlayer(pl).ButtonsPressedState, "the second message must not be decoded")
+				}
 			})
 		}
 	}

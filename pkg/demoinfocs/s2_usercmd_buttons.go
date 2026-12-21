@@ -155,6 +155,10 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 	raw := queued.raw
 
 	for _, cmd := range queued.buttons {
+		if p.aborted() {
+			break
+		}
+
 		buf, n := protowire.ConsumeBytes(raw)
 		raw = raw[n:]
 
