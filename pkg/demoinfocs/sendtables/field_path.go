@@ -355,6 +355,8 @@ func readFieldPaths(r *reader, paths *[]*fieldPath) int {
 		fieldPathTable[op].fn(r, fp)
 
 		if !fp.done {
+			validateFieldIndex(fp.path[fp.last], fp)
+
 			if len(*paths) <= i {
 				*paths = append(*paths, fp.copy())
 			} else {
