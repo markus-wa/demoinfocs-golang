@@ -567,29 +567,32 @@ func coordFromCell(cell uint64, offset float32) float64 {
 	return cellCoord + float64(offset)
 }
 
-// positionProperties returns the entity's positionProps, ok is false if it lacks any of them.
-func (e *Entity) positionProperties() (props [len(positionProps)]*Property, ok bool) {
+// positionProperties returns the entity's positionProps, nil if it lacks any of them.
+// They're kept, so they must not be modified.
+func (e *Entity) positionProperties() *[len(positionProps)]*Property {
 	if e.posProps != nil {
-		return *e.posProps, true
+		return e.posProps
 	}
+
+	props := new([len(positionProps)]*Property)
 
 	for i, name := range positionProps {
 		props[i] = e.Property(name)
 		if props[i] == nil {
-			return props, false
+			return nil
 		}
 	}
 
-	e.posProps = &props
+	e.posProps = props
 
-	return props, true
+	return props
 }
 
 // Position returns the entity's position in world coordinates.
 // It returns the zero vector for entities without a position, such as controllers.
 func (e *Entity) Position() r3.Vector {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return r3.Vector{}
 	}
 
@@ -601,6 +604,7 @@ func (e *Entity) Position() r3.Vector {
 			kind = kindFloat32 // the offsets
 		}
 
+		var ok bool
 		if bits[i], ok = prop.cell().numberBits(kind); !ok {
 			return positionFromValues(props)
 		}
@@ -615,7 +619,7 @@ func (e *Entity) Position() r3.Vector {
 
 // positionFromValues is Position() from the values of the position properties props, for the values that aren't
 // numbers of the usual types: none at all on CS2 POV demos.
-func positionFromValues(props [len(positionProps)]*Property) r3.Vector {
+func positionFromValues(props *[len(positionProps)]*Property) r3.Vector {
 	cellXVal := props[0].Value()
 	cellYVal := props[1].Value()
 	cellZVal := props[2].Value()
@@ -650,8 +654,8 @@ func positionFromValues(props [len(positionProps)]*Property) r3.Vector {
 //
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return func() {}
 	}
 

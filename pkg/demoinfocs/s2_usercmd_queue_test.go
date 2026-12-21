@@ -179,8 +179,8 @@ func FuzzReadUserCmdButtons(f *testing.F) {
 
 		err := proto.Unmarshal(data, &m)
 
-		cmd, ok := readUserCmdButtons(data)
-		if !ok {
+		var cmd userCmdButtons
+		if !readUserCmdButtons(data, &cmd) {
 			require.False(t, err == nil && len(m.Commands) == 1 && len(m.ProtoReflect().GetUnknown()) == 0, "rejected a valid message")
 
 			return
