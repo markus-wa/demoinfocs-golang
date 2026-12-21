@@ -320,6 +320,10 @@ func TestPrecedence_DecodeErrorOverLaterCancel(t *testing.T) {
 // that neither B (registered later, so it's called for the same message / event) nor any later call
 // of A or B is allowed.
 func TestCancel_NoUserHandlerRunsAfterCancelObserved(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping test due to -short flag")
+	}
+
 	if _, err := os.Stat(s2DemPathInternal); err != nil {
 		t.Skip("demo not available")
 	}
