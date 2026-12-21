@@ -305,6 +305,7 @@ func (p *Parser) readerFailure(r any) error {
 func (p *Parser) markDone(err error) {
 	p.queue.close()
 
+	p.queue, p.batch, p.pendingMessagesCache = nil, nil, nil
 	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
@@ -390,7 +391,7 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 // Outside of CSTV broadcasts, buf is only valid until the next frame is read,
 // so it must not be retained, e.g. by unmarshaling with aliasing.
 //
-// size must be within the limit for msgType, see checkFramePayloadSize().
+// size must be within the limit for the frame's command, see checkFramePayloadSize().
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
 func (p *Parser) readFramePayload(size uint32, isCSTVBroadcast bool) (buf []byte, bp *[]byte) {
 	n := int(size)
@@ -669,6 +670,8 @@ func (p *Parser) parseFrame() (more bool, err error) {
 	// so the rest of the demo can't be read either, not even when it's a DEM_FullPacket (see below).
 	err = checkFramePayloadSize(msgType, size)
 	if err != nil {
+		p.queueFrame(ingameTick, false) // its tick is still the current one
+
 		return false, newDecodeError(err, p.readerFrame)
 	}
 
@@ -733,6 +736,7 @@ func (p *Parser) decodeFrame(
 	// shortcut(#887): the broadcast layout of DEM_SpawnGroups is unknown, so it's skipped and no *msg.CDemoSpawnGroups is dispatched
 	if isCSTVBroadcast && msgType == msg.EDemoCommands_DEM_SpawnGroups {
 		p.skipPayload(size)
+		p.queueFrame(tick, true)
 
 		return nil
 	}

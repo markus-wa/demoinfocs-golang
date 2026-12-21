@@ -56,7 +56,7 @@ func grow[E any](s []E, n int) []E {
 	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
 }
 
-// maxFieldUpdates bounds the field updates of one PacketEntities message or one instance baseline (16 MiB),
+// maxFieldUpdates bounds the field updates of one PacketEntities message or one instance baseline (16 MiB of fieldUpdate),
 // which are all read before they're applied, so crafted field paths with indices in range can't allocate GBs (#907).
 // It bounds those of one entity update too, so that needs no limit of its own.
 // Packets that are decoded ahead together are bounded by maxDecodedAhead (package demoinfocs) of entity data.
