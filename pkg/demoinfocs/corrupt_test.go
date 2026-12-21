@@ -955,11 +955,16 @@ func TestCSTV_SpawnGroupsSkipped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			dispatched := 0
+			var (
+				dispatched, framesDone int
+				parser                 *Parser
+			)
 
 			err := parseCSTV(t,
 				func(p *Parser) {
+					parser = p
 					p.OnNetMessage(func(*msg.CDemoSpawnGroups) { dispatched++ })
+					p.On(func(events.FrameDone) { framesDone++ })
 				},
 				cstvFrame(msg.EDemoCommands_DEM_SpawnGroups, uint32(len(payload)), payload),
 				cstvFrame(msg.EDemoCommands_DEM_Stop, 0, nil),
@@ -967,6 +972,9 @@ func TestCSTV_SpawnGroupsSkipped(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Zero(t, dispatched)
+			// the skipped frame still counts
+			assert.Equal(t, 2, framesDone)
+			assert.Equal(t, 2, parser.CurrentFrame())
 		})
 	}
 }

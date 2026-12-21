@@ -736,6 +736,7 @@ func (p *Parser) decodeFrame(
 	// shortcut(#887): the broadcast layout of DEM_SpawnGroups is unknown, so it's skipped and no *msg.CDemoSpawnGroups is dispatched
 	if isCSTVBroadcast && msgType == msg.EDemoCommands_DEM_SpawnGroups {
 		p.skipPayload(size)
+		p.queueFrame(tick, true)
 
 		return nil
 	}
