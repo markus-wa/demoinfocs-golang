@@ -426,7 +426,7 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 			err = p.OnPacketEntities(entitiesMsg(t, 7, entityOp{index: 5, serial: uint64(i % 2)}))
 		}
 
-		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget")
+		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget of 64 bytes")
 	})
 
 	t.Run("large state", func(t *testing.T) {
