@@ -164,7 +164,9 @@ func (r *propRef) handle(entity *st.Entity, name string) (st.Handle, bool) {
 
 	prop := r.property(entity, name)
 	if prop == nil {
-		return 0, false // not kept: the name may resolve once the class's serializer is replaced
+		r.handleVersion = 0 // not kept: the name may resolve once the class's serializer is replaced
+
+		return 0, false
 	}
 
 	h, ok := readHandle.unboxed(prop)

@@ -133,6 +133,22 @@ func TestPropRef_Handle(t *testing.T) {
 	assert.Panics(t, func() { ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", int32(1))), "m_hPawn") })
 }
 
+// propRef.handle() keeps nothing of an entity it read before for one that lacks the property, also when both
+// entities have the same stbridge.Version.
+func TestPropRef_HandleOfEntityWithoutIt(t *testing.T) {
+	var ref propRef
+
+	_, ok := ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", uint64(1))), "m_hPawn")
+	assert.True(t, ok)
+
+	without := stfake.NewEntity(2, stfake.P("m_iOther", int32(0)))
+
+	for range 2 {
+		_, ok = ref.handle(without, "m_hPawn")
+		assert.False(t, ok)
+	}
+}
+
 // propRef.handle() reads the value anew after each change of the entity, also when an update handler reads it in the
 // middle of an update: before the update reaches the property, and after.
 func TestPropRef_HandleAfterChanges(t *testing.T) {
