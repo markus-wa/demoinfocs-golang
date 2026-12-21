@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -88,4 +89,46 @@ func TestGet_NilValue(t *testing.T) {
 	assert.Zero(t, getInt(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"))
 	assert.Empty(t, getString(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"), "not fmt's <nil>")
 	assert.Empty(t, missing)
+}
+
+// A propRef reads the property of the entity it's given: the kept one's current value, another entity's after a switch.
+func TestPropRef(t *testing.T) {
+	var (
+		missing []string
+		ref     propRef
+	)
+
+	dip := demoInfoProviderMock{missingProps: &missing}
+	a := stfake.NewEntity(1, stfake.P("m_iHealth", int32(100)))
+	b := stfake.NewEntity(2, stfake.P("m_iHealth", int32(50)))
+
+	assert.Equal(t, 100, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+
+	stfake.Set(a, stfake.P("m_iHealth", int32(90)))
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+
+	assert.Equal(t, 50, getKept(dip, &ref, b, "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+
+	assert.Zero(t, getKept(dip, &ref, nil, "m_iHealth", st.PropertyValue.Int))
+	assert.Zero(t, getKept(dip, &ref, entityWithoutProperty("m_iHealth"), "m_iHealth", st.PropertyValue.Int))
+	assert.Equal(t, []string{"m_iHealth"}, missing)
+	assert.Equal(t, 90, getKept(dip, &ref, a, "m_iHealth", st.PropertyValue.Int))
+}
+
+// propRef.handle() reads like PropertyValue.Handle(), false without a value or the property.
+func TestPropRef_Handle(t *testing.T) {
+	var ref propRef
+
+	h, ok := ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", uint64(1234567))), "m_hPawn")
+	assert.True(t, ok)
+	assert.Equal(t, st.Handle(1234567), h)
+
+	_, ok = ref.handle(entityWithProperty("m_hPawn", st.PropertyValue{Any: nil}), "m_hPawn")
+	assert.False(t, ok)
+
+	_, ok = ref.handle(entityWithoutProperty("m_hPawn"), "m_hPawn")
+	assert.False(t, ok)
+
+	assert.Panics(t, func() { ref.handle(stfake.NewEntity(1, stfake.P("m_hPawn", int32(1))), "m_hPawn") })
 }

@@ -83,7 +83,6 @@ type Parser struct {
 	stParser                        sendTablesParser
 	queue                           *frameQueue          // Frames read from the demo, nil until parseHeader()
 	batch                           *frameBatch          // The frames that are being handled
-	canDecodeAhead                  bool                 // Whether entities can be decoded before the messages are handled, see parseHeader()
 	decodeAheadMu                   sync.Mutex           // Held while entities are decoded ahead, see resetDecoder()
 	decodeAheadStopped              bool                 // Whether applying entities failed, see resetDecoder(). Written with decodeAheadMu held
 	msgDispatcher                   *dispatch.Dispatcher // Net-message dispatcher
@@ -578,7 +577,7 @@ func (p demoInfoProvider) FindEntityByHandle(handle st.Handle) *st.Entity {
 }
 
 func (p demoInfoProvider) FindEntityByID(id int) *st.Entity {
-	return p.parser.gameState.entities[id]
+	return p.parser.gameState.entity(id)
 }
 
 func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *cs.Equipment {

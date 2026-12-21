@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/bits"
 	"reflect"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -355,10 +356,17 @@ func (r *netMsgReader) read(dst []byte) {
 		return
 	}
 
+	src = src[:len(dst)+1] // the last bits are in the byte after
 	i := 0
 
-	for ; i+8 <= len(dst); i += 8 {
-		binary.LittleEndian.PutUint64(dst[i:], binary.LittleEndian.Uint64(src[i:])>>shift|uint64(src[i+8])<<(64-shift))
+	if len(src) >= 16 {
+		w := binary.LittleEndian.Uint64(src)
+
+		for ; i+16 <= len(src); i += 8 {
+			next := binary.LittleEndian.Uint64(src[i+8 : i+16])
+			binary.LittleEndian.PutUint64(dst[i:i+8], w>>shift|next<<(64-shift))
+			w = next
+		}
 	}
 
 	for ; i < len(dst); i++ {
@@ -379,14 +387,34 @@ func consumeTag(b []byte) (protowire.Number, protowire.Type, int) {
 	return protowire.ConsumeTag(b)
 }
 
-// consumeFieldValue is protowire.ConsumeFieldValue(), but faster for varints and lengths of one byte.
+// consumeFieldValue is protowire.ConsumeFieldValue(), but without a call for varints of up to 8 bytes,
+// fixed-size values and lengths of up to 2 bytes.
 func consumeFieldValue(num protowire.Number, typ protowire.Type, b []byte) int {
-	if len(b) > 0 && b[0] < 1<<7 {
-		switch typ { //nolint:exhaustive // the others aren't faster
-		case protowire.VarintType:
+	switch typ { //nolint:exhaustive // groups aren't faster
+	case protowire.VarintType:
+		if len(b) >= 8 {
+			// the first byte without the continuation bit ends the varint
+			if end := ^binary.LittleEndian.Uint64(b) & 0x8080808080808080; end != 0 {
+				return bits.TrailingZeros64(end)>>3 + 1
+			}
+		} else if len(b) > 0 && b[0] < 1<<7 {
 			return 1
-		case protowire.BytesType:
+		}
+	case protowire.Fixed32Type:
+		if len(b) >= 4 {
+			return 4
+		}
+	case protowire.Fixed64Type:
+		if len(b) >= 8 {
+			return 8
+		}
+	case protowire.BytesType:
+		if len(b) > 0 && b[0] < 1<<7 {
 			if n := 1 + int(b[0]); n <= len(b) {
+				return n
+			}
+		} else if len(b) > 1 && b[1] < 1<<7 {
+			if n := 2 + (int(b[0]&(1<<7-1)) | int(b[1])<<7); n <= len(b) {
 				return n
 			}
 		}

@@ -72,7 +72,7 @@ func newTestPawn(p *Parser, id int) *st.Entity {
 		stfake.P("m_hController", uint64(constants.InvalidEntityHandleSource2)),
 		stfake.P("m_flFlashDuration", float32(0)),
 	)...)
-	p.gameState.entities[id] = pawn
+	p.gameState.setEntity(id, pawn)
 
 	return pawn
 }
@@ -685,7 +685,7 @@ func TestGetPlayerWeapon_SeveralWithoutActiveWeaponProperty(t *testing.T) {
 		stfake.P(constants.PlayerWeaponSlotProps[0], uint64(testFlashB)),
 		stfake.P(constants.PlayerWeaponSlotProps[1], uint64(testFlashA)),
 	)
-	p.gameState.entities[testThrowerPawnID] = pawn
+	p.gameState.setEntity(testThrowerPawnID, pawn)
 
 	pl := csNewPlayer(p.demoInfoProvider)
 	csPlayer(pl).Entity = stfake.NewEntity(testThrowerControllerID,

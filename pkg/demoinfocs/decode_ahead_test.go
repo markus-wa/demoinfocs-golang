@@ -86,17 +86,13 @@ func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 				p := NewParser(bytes.NewReader(demo[:len(demo)/10]))
 
 				parse(t, p)
-
-				if name != "not parsed to the end" {
-					assert.True(t, p.canDecodeAhead)
-				}
 			})
 		})
 	}
 }
 
 // Entities are only decoded on another goroutine by ParseToEnd(), with a queue,
-// and if no user handler can change the messages before. The result is the same.
+// also with user handlers of the messages, which run after the parser's own (#900). The result is the same.
 func TestDecodeAhead_SameResult(t *testing.T) {
 	t.Parallel()
 
@@ -172,12 +168,12 @@ func TestDecodeAhead_SameResult(t *testing.T) {
 			})
 		},
 		"handler of the message": func(t *testing.T) result {
-			return parse(t, false, nil, func(p *Parser) {
+			return parse(t, true, nil, func(p *Parser) {
 				p.OnNetMessage(func(*msg.CSVCMsg_PacketEntities) {})
 			}, parseToEnd)
 		},
 		"handler of all messages": func(t *testing.T) result {
-			return parse(t, false, nil, func(p *Parser) {
+			return parse(t, true, nil, func(p *Parser) {
 				p.OnNetMessage(func(proto.Message) {})
 			}, parseToEnd)
 		},

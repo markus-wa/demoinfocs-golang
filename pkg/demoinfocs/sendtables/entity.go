@@ -3,6 +3,7 @@ package sendtables
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -56,6 +57,9 @@ type Entity struct {
 	handlers    handlerNode
 	hasHandlers bool // cached: len(updateHandlers) > 0
 	propCache   map[string]*Property
+	// posProps are the positionProps once all were found, nil before, see positionProperties().
+	// Cleared with propCache.
+	posProps *[len(positionProps)]*Property
 }
 
 // handlerRegistration records a single update-handler registration so that
@@ -190,6 +194,18 @@ func (p *Property) Name() string {
 // Other slices (the []float32 of Vector2D, Vector4D, Quaternion and CTransform properties, the []byte of binary blobs)
 // are the parser's own and must not be modified. Updates replace them instead of changing them, so they may be kept.
 func (p *Property) Value() PropertyValue {
+	c := p.cell()
+	if c == nil {
+		return PropertyValue{}
+	}
+
+	return PropertyValue{
+		Any: c.value(),
+	}
+}
+
+// cell returns the cell of the property's value, nil if there is none, see Value().
+func (p *Property) cell() *cell {
 	e := p.entity
 
 	// The field path of the name is kept, and resolved anew only after the active polymorphic types changed
@@ -200,12 +216,10 @@ func (p *Property) Value() PropertyValue {
 	}
 
 	if p.fp == nil {
-		return PropertyValue{}
+		return nil
 	}
 
-	return PropertyValue{
-		Any: e.state.get(p.fp),
-	}
+	return e.state.cell(p.fp)
 }
 
 // arrayLen returns the length of the array property name without copying it, and whether the property exists.
@@ -324,6 +338,7 @@ func (e *Entity) invalidateNameCaches() {
 	clear(e.fpNoop)
 	clear(e.propCache)
 
+	e.posProps = nil
 	e.fpGen++
 
 	e.rebuildHandlers()
@@ -552,26 +567,59 @@ func coordFromCell(cell uint64, offset float32) float64 {
 	return cellCoord + float64(offset)
 }
 
-// positionProperties returns the entity's positionProps, ok is false if it lacks any of them.
-func (e *Entity) positionProperties() (props [len(positionProps)]*Property, ok bool) {
+// positionProperties returns the entity's positionProps, nil if it lacks any of them.
+// They're kept, so they must not be modified.
+func (e *Entity) positionProperties() *[len(positionProps)]*Property {
+	if e.posProps != nil {
+		return e.posProps
+	}
+
+	props := new([len(positionProps)]*Property)
+
 	for i, name := range positionProps {
 		props[i] = e.Property(name)
 		if props[i] == nil {
-			return props, false
+			return nil
 		}
 	}
 
-	return props, true
+	e.posProps = props
+
+	return props
 }
 
 // Position returns the entity's position in world coordinates.
 // It returns the zero vector for entities without a position, such as controllers.
 func (e *Entity) Position() r3.Vector {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return r3.Vector{}
 	}
 
+	var bits [len(positionProps)]uint64
+
+	for i, prop := range props {
+		kind := kindUint64 // the cells
+		if i >= 3 {
+			kind = kindFloat32 // the offsets
+		}
+
+		var ok bool
+		if bits[i], ok = prop.cell().numberBits(kind); !ok {
+			return positionFromValues(props)
+		}
+	}
+
+	return r3.Vector{
+		X: coordFromCell(bits[0], math.Float32frombits(uint32(bits[3]))),
+		Y: coordFromCell(bits[1], math.Float32frombits(uint32(bits[4]))),
+		Z: coordFromCell(bits[2], math.Float32frombits(uint32(bits[5]))),
+	}
+}
+
+// positionFromValues is Position() from the values of the position properties props, for the values that aren't
+// numbers of the usual types: none at all on CS2 POV demos.
+func positionFromValues(props *[len(positionProps)]*Property) r3.Vector {
 	cellXVal := props[0].Value()
 	cellYVal := props[1].Value()
 	cellZVal := props[2].Value()
@@ -606,8 +654,8 @@ func (e *Entity) Position() r3.Vector {
 //
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return func() {}
 	}
 

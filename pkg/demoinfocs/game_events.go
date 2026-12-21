@@ -1050,7 +1050,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 	killer := geh.playerByUserID32(data["attacker"].GetValShort())
 	otherType := data["othertype"].GetValString()
 	otherID := data["otherid"].GetValShort()
-	other := geh.gameState().entities[int(otherID)]
+	other := geh.gameState().entity(int(otherID))
 
 	var otherPosition r3.Vector
 
@@ -1084,7 +1084,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	killedID := int(data["entindex_killed"].GetValLong())
 
-	killed := geh.gameState().entities[killedID]
+	killed := geh.gameState().entity(killedID)
 	if killed == nil {
 		return
 	}
@@ -1095,7 +1095,7 @@ func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyG
 	}
 
 	var inflictorType string
-	if inflictor := geh.gameState().entities[int(data["entindex_inflictor"].GetValLong())]; inflictor != nil {
+	if inflictor := geh.gameState().entity(int(data["entindex_inflictor"].GetValLong())); inflictor != nil {
 		inflictorType = inflictor.ServerClass().Name()
 	}
 

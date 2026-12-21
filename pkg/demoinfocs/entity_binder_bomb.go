@@ -45,7 +45,7 @@ func (b *entityBinder) bindBomb() {
 				// the owner's pawn may not be known yet (e.g. the C4 comes before it in the first packet), try again at the end of the frame
 				b.delay(func() {
 					// the C4 may have been destroyed or re-created (same index, new entity) in the meantime
-					if b.gameState.entities[bombEntity.ID()] != bombEntity ||
+					if b.gameState.entity(bombEntity.ID()) != bombEntity ||
 						bombEntity.MustPropertyValue("m_hOwnerEntity").Handle() != handle {
 						return
 					}
@@ -72,14 +72,14 @@ func (b *entityBinder) bindBomb() {
 			if val.Bool() { //nolint:nestif
 				planterHandle := bombEntity.MustPropertyValue("m_hOwnerEntity").Handle()
 
-				pawnEntity := b.gameState.entities[planterHandle.EntityID()]
+				pawnEntity := b.gameState.entity(planterHandle.EntityID())
 				if pawnEntity == nil {
 					return
 				}
 
 				ctlHandle := pawnEntity.MustPropertyValue("m_hController").Handle()
 
-				ctlEntity := b.gameState.entities[ctlHandle.EntityID()]
+				ctlEntity := b.gameState.entity(ctlHandle.EntityID())
 				if ctlEntity == nil {
 					return
 				}

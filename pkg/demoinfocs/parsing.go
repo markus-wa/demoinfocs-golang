@@ -82,9 +82,6 @@ func (p *Parser) parseHeader() error {
 			p.bitReader.Skip(8 << 3) // skip 8 bytes
 		}
 
-		// Not with user handlers of the message that were registered before parsing.
-		p.canDecodeAhead = !p.msgDispatcher.HasUserHandlersOf(packetEntitiesType)
-
 	default:
 		return ErrInvalidFileType
 	}
@@ -179,7 +176,7 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 
 	p.queue.start()
 
-	if p.canDecodeAhead && p.queue.limit > 0 {
+	if p.queue.limit > 0 {
 		p.queue.startPreparing(p.decodeAhead)
 	}
 

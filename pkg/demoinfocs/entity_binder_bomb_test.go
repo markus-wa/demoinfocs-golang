@@ -40,7 +40,7 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 		// Add pawn entity but not controller entity
 		ctlHandle := uint64(0x12345678) // Some handle value
 		pawnEntity := stfake.NewEntity(10, stfake.P("m_hController", ctlHandle))
-		p.gameState.entities[10] = pawnEntity
+		p.gameState.setEntity(10, pawnEntity)
 
 		// Controller entity lookup should return nil
 		ctlEntityID := 99 // Not in map
@@ -56,10 +56,10 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 		// Add pawn entity and controller entity but not player
 		ctlHandle := uint64(0x00000014) // Handle that maps to entity ID 20
 		pawnEntity := stfake.NewEntity(10, stfake.P("m_hController", ctlHandle))
-		p.gameState.entities[10] = pawnEntity
+		p.gameState.setEntity(10, pawnEntity)
 
 		ctlEntity := stfake.NewEntity(20)
-		p.gameState.entities[20] = ctlEntity
+		p.gameState.setEntity(20, ctlEntity)
 
 		// Player lookup should return nil
 		planter := p.gameState.playersByEntityID[20]
@@ -183,10 +183,10 @@ func createFakeC4(stParser stfake.Parser, owner uint64) (func(owner uint64), *st
 
 // addFakeBombCarrier registers a player whose pawn has the handle testBombPawnHandle.
 func addFakeBombCarrier(gs *GameState) *cs.Player {
-	gs.entities[testBombPawnID] = stfake.NewPawn(testBombPawnID,
+	gs.setEntity(testBombPawnID, stfake.NewPawn(testBombPawnID,
 		stfake.P("m_hController", uint64(testBombControllerID)),
 		stfake.P("m_nWhichBombZone", int32(1)),
-	)
+	))
 
 	pl := csNewPlayer(gs.demoInfo)
 	state := csPlayer(pl)
@@ -194,7 +194,7 @@ func addFakeBombCarrier(gs *GameState) *cs.Player {
 		stfake.P("m_hPawn", testBombPawnHandle),
 		stfake.P("m_hPlayerPawn", testBombPawnHandle),
 	)
-	gs.entities[testBombControllerID] = state.Entity
+	gs.setEntity(testBombControllerID, state.Entity)
 	state.EntityID = testBombControllerID
 	state.UserID = 1
 	gs.playersByUserID[pl.UserID()] = pl
@@ -374,7 +374,7 @@ func TestBindBomb_BombDropped(t *testing.T) {
 		assert.Nil(t, p.gameState.bomb.Carrier())
 
 		// the new owner resolves (pawn index testBombPawnID+1) and drops the bomb
-		p.gameState.entities[testBombPawnID+1] = stfake.NewPawn(testBombPawnID + 1)
+		p.gameState.setEntity(testBombPawnID+1, stfake.NewPawn(testBombPawnID+1))
 		csPlayer(pl).Entity = stfake.NewEntity(testBombControllerID,
 			stfake.P("m_hPawn", testBombPawnHandle+1),
 			stfake.P("m_hPlayerPawn", testBombPawnHandle+1),
