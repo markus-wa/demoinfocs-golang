@@ -4,7 +4,7 @@
 
 To register a handler for net-messages `Parser.OnNetMessage()` can be used. Net-messages are delivered by pointer.
 
-Net-message and event handlers run one after another on the goroutine that calls `Parser.ParseToEnd()` or `Parser.ParseNextFrame()`.
+Net-message and event handlers run one after another: on a goroutine of `Parser.ParseToEnd()`, or on the goroutine that calls `Parser.ParseNextFrame()`.
 
 Example:
 

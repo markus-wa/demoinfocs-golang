@@ -42,7 +42,6 @@ func main() {
 
 	// NewParser detects the *broadcast.Reader and parses the broadcast format
 	p := demoinfocs.NewParser(r)
-	defer p.Close()
 
 	registerHandlers(p)
 

@@ -157,7 +157,6 @@ func parse(t testing.TB, demo []byte) (frames int, err error) {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(demo))
-	defer p.Close()
 
 	p.On(func(events.FrameDone) { frames++ })
 
@@ -170,7 +169,6 @@ func TestMinimalDemo(t *testing.T) {
 	t.Parallel()
 
 	p := NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t), stopFrame())))
-	defer p.Close()
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.Equal(t, "de_test", p.header.MapName)
@@ -183,7 +181,6 @@ func TestReadError_Handmade(t *testing.T) {
 	errBoom := errors.New("boom")
 
 	p := NewParser(io.MultiReader(bytes.NewReader(handmadeDemo(fileHeaderFrame(t))), iotest.ErrReader(errBoom)))
-	defer p.Close()
 
 	err := p.ParseToEnd(t.Context())
 	require.ErrorIs(t, err, errBoom)
@@ -461,7 +458,6 @@ func parseRecorded(t *testing.T, demo []byte) parseRecord {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(demo))
-	defer p.Close()
 
 	var (
 		rec parseRecord
@@ -627,7 +623,6 @@ func TestProgress_PolledWhileParsing(t *testing.T) {
 	}), stopFrame())
 
 	p := NewParser(bytes.NewReader(handmadeDemo(demo...)))
-	defer p.Close()
 
 	stop := make(chan struct{})
 	polled := make(chan struct{})
@@ -668,7 +663,6 @@ func TestBrokenFullPacket_Race(t *testing.T) {
 	}
 
 	p := NewParser(bytes.NewReader(handmadeDemo(frames, stopFrame())), WithMsgQueueBufferSize(1000))
-	defer p.Close()
 
 	var shared []string
 
@@ -859,7 +853,6 @@ func checkParse(t *testing.T, data []byte) {
 		// A buffer size of 0 runs the message-handling goroutine in lockstep with the parsing goroutine:
 		// still two goroutines, but frames don't pile up in the queue.
 		p := NewParser(bytes.NewReader(data), WithMsgQueueBufferSize(0))
-		defer p.Close()
 
 		registerFuzzHandlers(p)
 
@@ -946,7 +939,6 @@ func parseCSTV(t *testing.T, setup func(*Parser), frames ...[]byte) error {
 	cfg.Format = demoFormatCSTVBroadcast
 
 	p := newParserFromConfig(bytes.NewReader(bytes.Join(frames, nil)), cfg)
-	defer p.Close()
 
 	if setup != nil {
 		setup(p)

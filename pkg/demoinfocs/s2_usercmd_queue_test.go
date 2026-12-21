@@ -19,7 +19,6 @@ func newUserCmdTestParser(t testing.TB, frames ...[]byte) *Parser {
 
 	demo := handmadeDemo(append(append([][]byte{fileHeaderFrame(t)}, frames...), stopFrame())...)
 	p := NewParser(bytes.NewReader(demo))
-	t.Cleanup(func() { assert.NoError(t, p.Close()) })
 
 	pl := csNewPlayer(p.demoInfoProvider)
 	csPlayer(pl).EntityID = userCmdTestSlot + 1
@@ -117,8 +116,6 @@ func TestUserCmdButtons_MalformedMessage(t *testing.T) {
 			parse := func(opts ...Option) *DecodeError {
 				demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1), nestedMessage{t: int32(msg.SVC_Messages_svc_UserCmds), data: data}), stopFrame())
 				p := NewParser(bytes.NewReader(demo), opts...)
-
-				defer p.Close()
 
 				var decodeErr *DecodeError
 

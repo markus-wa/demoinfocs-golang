@@ -14,7 +14,6 @@ package demoinfocs
 //		demoinfocs.WithUserCmdParsing(demoinfocs.UserCmdParsingFull),
 //		demoinfocs.WithNetMessageDecryptionKey(key),
 //	)
-//	defer p.Close()
 //
 //	err := p.ParseToEnd(ctx)
 type Option func(*config)

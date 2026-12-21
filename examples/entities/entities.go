@@ -20,7 +20,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	p.On(func(events.DataTablesParsed) {
 		p.ServerClasses().FindByName("CWeaponAWP").OnEntityCreated(func(ent *st.Entity) {

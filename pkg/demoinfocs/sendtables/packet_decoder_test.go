@@ -1,6 +1,8 @@
 package sendtables
 
 import (
+	"fmt"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +17,61 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) error {
 	defer p.ReleaseDecoded(decoded)
 
 	return p.ApplyPacketEntities(decoded)
+}
+
+// The updates of a packet are all decoded before they're applied,
+// they mustn't allocate GBs before the parse fails, also if each entity update is small (#907).
+//
+//nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
+func TestDecodePacketEntities_PacketUpdatesAreBounded(t *testing.T) {
+	const entities = 100
+
+	p := budgetTestParser(t)
+
+	ops := make([]entityOp, entities)
+	for i := range int32(entities) {
+		ops[i] = entityOp{index: i, serial: 1, noArr: true}
+	}
+
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 1<<10, ops...)))
+
+	for i := range int32(entities) {
+		ops[i] = entityOp{index: i, update: true, elems: true, arrSize: 60_000} // 6M updates without the limit
+	}
+
+	m := entitiesMsg(t, 8<<20, ops...)
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+	err := p.OnPacketEntities(m)
+	runtime.ReadMemStats(&after)
+
+	assertBudgetExceeded(t, err, fmt.Sprintf("limit of %d field updates", maxFieldUpdates))
+	assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(100), "MB allocated")
+}
+
+// Packets that are decoded ahead may have more updates together than one may have,
+// they're bounded by the entity data per batch (#907).
+func TestDecodePacketEntities_DecodedAheadUpdatesArentLimited(t *testing.T) {
+	t.Parallel()
+
+	p := budgetTestParser(t)
+	require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, noArr: true})))
+
+	m := entitiesMsg(t, 1<<20, entityOp{index: 5, update: true, elems: true, arrSize: 60_000})
+
+	const packets = 20 // more than maxFieldUpdates together
+
+	var decoded any
+
+	for range packets {
+		decoded = p.DecodePacketEntities(decoded, m)
+	}
+
+	for range packets {
+		require.NoError(t, p.ApplyPacketEntities(decoded))
+	}
 }
 
 // readFields decodes an update of e from r and applies it, updates is a buffer to reuse.
@@ -92,7 +149,7 @@ func TestDecodePacketEntities_FailureAhead(t *testing.T) {
 
 	for _, m := range []*msg.CSVCMsg_PacketEntities{
 		entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: 2}),
-		entitiesMsg(t, 16,
+		entitiesMsg(t, 24,
 			entityOp{index: 5, update: true, arrSize: 3},
 			entityOp{index: 6, serial: 1, arrSize: maxFieldIndex + 1},
 			entityOp{index: 7, serial: 1, arrSize: 1}),

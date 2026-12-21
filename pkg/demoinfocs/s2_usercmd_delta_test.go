@@ -219,7 +219,6 @@ func TestUserCmdDispatchedCommandsAreNotModified(t *testing.T) {
 	demo := handmadeDemo(fileHeaderFrame(t), packetFrame(t, 1, netTick(t, 1), commands), stopFrame())
 
 	p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(UserCmdParsingFull))
-	defer p.Close()
 
 	var dispatched, snapshots []*msg.CSGOUserCmdPB
 
