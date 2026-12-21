@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -300,5 +301,52 @@ func TestFullPacketUserCmd_Undecodable(t *testing.T) {
 				assert.Empty(t, res.buttonUpdates)
 			})
 		}
+	}
+}
+
+// A full packet's user commands only seed the decoder: OnNetMessage handlers for proto.Message
+// get only pointers to types of package msg, and only the live CSVCMsg_UserCommands.
+func TestFullPacketUserCmd_NotANetMessage(t *testing.T) {
+	msgPkg := reflect.TypeFor[msg.CSVCMsg_UserCommands]().PkgPath()
+
+	for name, tc := range map[string]struct {
+		mode            UserCmdParsingMode
+		wantUserCmdMsgs int
+	}{
+		"buttons only":      {UserCmdParsingButtonsOnly, 1},
+		"full":              {UserCmdParsingFull, 1},
+		"net-messages only": {UserCmdParsingNetMessagesOnly, 1},
+		"disabled":          {UserCmdParsingDisabled, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			demo := handmadeDemo(
+				fileHeaderFrame(t),
+				fullPacketFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
+				packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, buttonsDelta(8)))),
+				stopFrame(),
+			)
+
+			p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(tc.mode))
+			t.Cleanup(func() { assert.NoError(t, p.Close()) })
+
+			var types []reflect.Type
+
+			p.OnNetMessage(func(m proto.Message) { types = append(types, reflect.TypeOf(m)) })
+
+			require.NoError(t, p.ParseToEnd(t.Context()))
+
+			var userCmdMsgs int
+
+			for _, typ := range types {
+				require.Equal(t, reflect.Pointer, typ.Kind(), typ.String())
+				assert.Equal(t, msgPkg, typ.Elem().PkgPath(), typ.String())
+
+				if typ == reflect.TypeFor[*msg.CSVCMsg_UserCommands]() {
+					userCmdMsgs++
+				}
+			}
+
+			assert.Equal(t, tc.wantUserCmdMsgs, userCmdMsgs)
+		})
 	}
 }
