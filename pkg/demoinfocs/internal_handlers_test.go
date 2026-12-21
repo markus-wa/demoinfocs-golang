@@ -20,7 +20,6 @@ func newInternalHandlerTestParser(t *testing.T) *Parser {
 	t.Helper()
 
 	p := NewParser(bytes.NewReader(make([]byte, 1024)))
-	t.Cleanup(func() { _ = p.Close() })
 
 	p.queue = newFrameQueue(1, p.handleFrames)
 

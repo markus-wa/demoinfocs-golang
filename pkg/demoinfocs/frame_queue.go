@@ -110,7 +110,8 @@ func (b *frameBatch) reset() {
 // it bounds the memory for what prepare adds to them.
 const maxReadyBatches = 2
 
-// frameQueue hands frames from the parsing goroutine to the message-handling goroutine.
+// frameQueue hands frames from the parsing goroutine to the message-handling goroutine, once start() started it.
+// Until then, publish() handles each batch on the parsing goroutine.
 //
 // The message-handling goroutine takes everything that's queued at once, so the goroutines rarely wait for each other
 // and a frame that's queued while it has nothing to do is handled right away. Handled batches are reused.
@@ -131,6 +132,7 @@ type frameQueue struct {
 	current  *frameBatch   // written by the parsing goroutine between begin() and publish()
 	free     []*frameBatch
 	handling bool
+	started  bool // whether the message-handling goroutine exists, see start()
 	closed   bool
 
 	prepares  bool // whether the preparing goroutine exists
@@ -138,7 +140,7 @@ type frameQueue struct {
 	stopped   bool // whether the last call of prepare returned false
 }
 
-// newFrameQueue starts the message-handling goroutine, which calls handle for each batch until close() is called.
+// newFrameQueue returns a queue that calls handle for each batch.
 func newFrameQueue(bufferSize int, handle func(*frameBatch)) *frameQueue {
 	q := &frameQueue{
 		limit:  bufferSize / 2,
@@ -147,9 +149,17 @@ func newFrameQueue(bufferSize int, handle func(*frameBatch)) *frameQueue {
 	}
 	q.wakeParsing.L, q.wakePreparing.L, q.wakeHandling.L = &q.mu, &q.mu, &q.mu
 
-	go q.run()
-
 	return q
+}
+
+// start starts the message-handling goroutine, which handles the published batches until close() is called.
+func (q *frameQueue) start() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	q.started = true
+
+	go q.run()
 }
 
 // begin returns the batch to add frames to, they're queued by publish().
@@ -182,8 +192,20 @@ func (q *frameQueue) begin() *frameBatch {
 	return q.current
 }
 
-// publish queues the frames added to the batch returned by begin().
+// publish queues the frames added to the batch returned by begin(), or handles them before start().
 func (q *frameQueue) publish() {
+	if !q.started {
+		b := q.current
+		q.current = nil
+
+		q.handle(b)
+		b.reset()
+
+		q.free = append(q.free, b)
+
+		return
+	}
+
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -348,10 +370,13 @@ func (q *frameQueue) close() {
 
 	q.mu.Lock()
 	q.closed = true
+	started := q.started
 	q.wakeParsing.Signal()
 	q.wakePreparing.Signal()
 	q.wakeHandling.Signal()
 	q.mu.Unlock()
 
-	<-q.done
+	if started {
+		<-q.done
+	}
 }

@@ -215,7 +215,6 @@ func (c *Reader) Read(p []byte) (n int, err error) {
 //	}
 //
 //	p := demoinfocs.NewParser(r)
-//	defer p.Close()
 //
 //	err = p.ParseToEnd(ctx)
 func NewReader(ctx context.Context, baseURL string, opts ...Option) (*Reader, error) {

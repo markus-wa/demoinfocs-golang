@@ -17,6 +17,38 @@ func queueTestFrame(q *frameQueue, tick int) {
 	q.publish()
 }
 
+func startedFrameQueue(bufferSize int, handle func(*frameBatch)) *frameQueue {
+	q := newFrameQueue(bufferSize, handle)
+	q.start()
+
+	return q
+}
+
+// Before start(), each published frame is handled right away, on the publishing goroutine, and its batch is reused.
+func TestFrameQueue_NotStarted(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var ticks []int
+
+		q := newFrameQueue(1000, func(b *frameBatch) {
+			for _, f := range b.frames {
+				ticks = append(ticks, int(f.tick))
+			}
+		})
+
+		for tick := range 3 {
+			queueTestFrame(q, tick)
+			assert.Equal(t, tick+1, len(ticks), "handled before publish() returns")
+		}
+
+		assert.Len(t, q.free, 1, "one batch, reused")
+
+		q.sync()
+		q.close()
+	})
+}
+
 // The frames are handled in order, none are lost, and batches are reused.
 func TestFrameQueue_Order(t *testing.T) {
 	t.Parallel()
@@ -31,7 +63,7 @@ func TestFrameQueue_Order(t *testing.T) {
 
 		batches := map[*frameBatch]struct{}{}
 
-		q := newFrameQueue(tc.bufferSize, func(b *frameBatch) {
+		q := startedFrameQueue(tc.bufferSize, func(b *frameBatch) {
 			batches[b] = struct{}{}
 
 			for _, f := range b.frames {
@@ -92,7 +124,7 @@ func TestFrameQueue_Bounded(t *testing.T) {
 			blocked := make(chan struct{})
 			queued := 0
 
-			q := newFrameQueue(tc.bufferSize, func(*frameBatch) { <-blocked })
+			q := startedFrameQueue(tc.bufferSize, func(*frameBatch) { <-blocked })
 
 			go func() {
 				for tick := range 1000 {
@@ -120,7 +152,7 @@ func TestFrameQueue_HandledRightAway(t *testing.T) {
 
 	handled := make(chan int)
 
-	q := newFrameQueue(1000, func(b *frameBatch) { handled <- len(b.frames) })
+	q := startedFrameQueue(1000, func(b *frameBatch) { handled <- len(b.frames) })
 	defer q.close()
 
 	for tick := range 10 {
@@ -139,7 +171,7 @@ func TestFrameQueue_BoundedBytes(t *testing.T) {
 		blocked := make(chan struct{})
 		queued, handled := 0, 0
 
-		q := newFrameQueue(1000, func(b *frameBatch) {
+		q := startedFrameQueue(1000, func(b *frameBatch) {
 			<-blocked
 
 			for _, m := range b.msgs {
@@ -216,7 +248,7 @@ func TestFrameQueue_PrepareBounded(t *testing.T) {
 				prepared, handled, frames atomic.Int64
 			)
 
-			q := newFrameQueue(1<<20, func(b *frameBatch) {
+			q := startedFrameQueue(1<<20, func(b *frameBatch) {
 				<-blocked
 				handled.Add(1)
 				frames.Add(int64(len(b.frames)))

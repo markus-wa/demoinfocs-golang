@@ -23,6 +23,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `cstv.NewReader(url, timeout)` → `broadcast.NewReader(ctx, url, broadcast.WithTimeout(timeout), broadcast.WithHTTPClient(c))`.
 - `p.ParseToEnd()` → `p.ParseToEnd(ctx)`.
 - `p.Cancel()` + `err == ErrCancelled` → cancel `ctx` + `errors.Is(err, context.Canceled)`.
+- `p.Close()` → removed, delete the call: the Parser holds no goroutine between `ParseToEnd()` / `ParseNextFrame()` calls. It no longer closes the demo stream either: close the file you opened (`ParseFile` closes its own). To stop parsing from another goroutine, cancel `ctx`.
 - `demoinfocs.Parser`, `GameState`, `GameRules`, `Participants` (interfaces) → `*Parser`, `*GameState`, `*GameRules`, `Participants` (struct).
 - `ParserCallback` `func(Parser) error` → `func(*Parser) error`.
 - `sendtables.Entity`, `Property`, `ServerClass`, `ServerClasses` (interfaces) and `sendtablescs2.X` → `*sendtables.Entity`, `*sendtables.Property`, `*sendtables.ServerClass`, `sendtables.ServerClasses` and `sendtables.X`.
@@ -102,6 +103,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 
 ## Results change
 
+- Handlers during `ParseNextFrame()`: on a goroutine of the parser → on the calling goroutine (`ParseToEnd()` unchanged).
 - `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).
 - A panic in a handler: returned as an error string → re-panicked on the caller's goroutine as `*PanicError` by `ParseToEnd`/`ParseNextFrame`; later calls return `ErrParserStopped`.

@@ -192,15 +192,12 @@ func TestNewParser_EmptyStream(t *testing.T) {
 		p = NewParser(bytes.NewReader(nil))
 	})
 
-	defer p.Close()
-
 	err := p.ParseToEnd(t.Context())
 	assert.ErrorIs(t, err, ErrUnexpectedEndOfDemo)
 }
 
 func TestNewParser_EmptyStream_ParseNextFrame(t *testing.T) {
 	p := NewParser(bytes.NewReader(nil))
-	defer p.Close()
 
 	more, err := p.ParseNextFrame()
 	assert.False(t, more)
@@ -208,13 +205,11 @@ func TestNewParser_EmptyStream_ParseNextFrame(t *testing.T) {
 }
 
 func TestNewParser_DoesntReadTheStream(t *testing.T) {
-	p := NewParser(panickingReader{})
-	assert.NoError(t, p.Close())
+	assert.NotPanics(t, func() { NewParser(panickingReader{}) })
 }
 
 func TestParseToEnd_ReadError(t *testing.T) {
 	p := NewParser(iotest.ErrReader(io.ErrClosedPipe))
-	defer p.Close()
 
 	err := p.ParseToEnd(t.Context())
 	assert.ErrorIs(t, err, io.ErrClosedPipe)
@@ -225,7 +220,6 @@ func TestParseToEnd_ReadError(t *testing.T) {
 // A panic of the demo stream is a user-code panic.
 func TestParseToEnd_StreamPanic(t *testing.T) {
 	p := NewParser(panickingReader{})
-	defer p.Close()
 
 	defer func() {
 		pe, ok := recover().(*PanicError)
@@ -237,44 +231,10 @@ func TestParseToEnd_StreamPanic(t *testing.T) {
 	_ = p.ParseToEnd(t.Context())
 }
 
-func TestParser_Close_ClosesDemoStream(t *testing.T) {
-	t.Run("before parsing", func(t *testing.T) {
-		stream := &closeCountingReader{Reader: bytes.NewReader(nil)}
+func TestParseToEnd_DoesntCloseDemoStream(t *testing.T) {
+	stream := &closeCountingReader{Reader: bytes.NewReader(make([]byte, 1024))}
 
-		p := NewParser(stream)
-		require.NoError(t, p.Close())
-
-		assert.Equal(t, 1, stream.closed)
-	})
-
-	t.Run("after parsing", func(t *testing.T) {
-		stream := &closeCountingReader{Reader: bytes.NewReader(make([]byte, 1024))}
-
-		p := NewParser(stream)
-
-		err := p.ParseToEnd(t.Context())
-		require.ErrorIs(t, err, ErrInvalidFileType)
-		assert.Zero(t, stream.closed, "parsing must not close the stream")
-
-		require.NoError(t, p.Close())
-		assert.Equal(t, 1, stream.closed, "the stream must be closed exactly once")
-	})
-
-	t.Run("close fails", func(t *testing.T) {
-		stream := &closeFailingReader{Reader: bytes.NewReader(nil)}
-
-		p := NewParser(stream)
-
-		err := p.Close()
-		assert.ErrorIs(t, err, io.ErrClosedPipe)
-		assert.EqualError(t, err, "failed to close demo stream: "+io.ErrClosedPipe.Error())
-	})
-}
-
-type closeFailingReader struct {
-	io.Reader
-}
-
-func (closeFailingReader) Close() error {
-	return io.ErrClosedPipe
+	err := NewParser(stream).ParseToEnd(t.Context())
+	require.ErrorIs(t, err, ErrInvalidFileType)
+	assert.Zero(t, stream.closed, "the caller closes the stream")
 }

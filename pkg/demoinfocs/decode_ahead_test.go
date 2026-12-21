@@ -73,7 +73,6 @@ func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				p := NewParser(bytes.NewReader(demo[:len(demo)/10]))
-				defer p.Close()
 
 				parse(t, p)
 
@@ -103,7 +102,6 @@ func TestDecodeAhead_SameResult(t *testing.T) {
 		t.Helper()
 
 		p := NewParser(bytes.NewReader(demo), opts...)
-		defer p.Close()
 
 		before(p)
 
@@ -221,7 +219,6 @@ func TestDecodeAhead_Stops(t *testing.T) {
 			t.Parallel()
 
 			p := NewParser(bytes.NewReader(nil), tc.opts...)
-			defer p.Close()
 
 			p.abort.stopped.Store(tc.stopped)
 			p.decodeAheadStopped = tc.failed
