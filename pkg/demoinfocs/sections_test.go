@@ -160,10 +160,10 @@ func merge(t *testing.T, sections []*frameRecorder) *frameRecorder {
 	return all
 }
 
-func parseSequentially(t *testing.T, r io.Reader) (*frameRecorder, error) {
+func parseSequentially(t *testing.T, r io.Reader, opts ...demoinfocs.Option) (*frameRecorder, error) {
 	t.Helper()
 
-	p := demoinfocs.NewParser(r)
+	p := demoinfocs.NewParser(r, opts...)
 	rec := newFrameRecorder(p)
 
 	return rec, p.ParseToEnd(t.Context())
@@ -376,7 +376,7 @@ func fullPacketBefore(t *testing.T, demo []byte, offset int64) int64 {
 }
 
 // ParseToEnd() doesn't decode the entities of the full packets after the first, a section's warm-up does:
-// if they're corrupt, the section before parses the section's frames.
+// if they're corrupt, the section before parses the section's frames, also if PacketEntities panics are ignored.
 func TestParseSections_CorruptWarmUp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping test due to -short flag")
@@ -390,15 +390,24 @@ func TestParseSections_CorruptWarmUp(t *testing.T) {
 
 	demo = demoinfocs.CorruptEntityData(demo, fullPacketBefore(t, demo, offsets[3]))
 
-	want, err := parseSequentially(t, bytes.NewReader(demo))
-	require.NoError(t, err)
+	for _, ignore := range []bool{false, true} {
+		t.Run(fmt.Sprintf("IgnorePacketEntitiesPanic=%v", ignore), func(t *testing.T) {
+			t.Parallel()
 
-	sections, err := parseSections(t.Context(), bytes.NewReader(demo))
-	require.NoError(t, err)
-	assert.Len(t, sections, testSections)
-	assert.Empty(t, sections[4].done, "the section of the corrupt warm-up")
+			opt := demoinfocs.WithIgnorePacketEntitiesPanic(ignore)
 
-	assertSameAsSequential(t, want, sections)
+			want, err := parseSequentially(t, bytes.NewReader(demo), opt)
+			require.NoError(t, err)
+
+			sections, err := parseSectionsWith(t.Context(), bytes.NewReader(demo),
+				[]demoinfocs.Option{opt, demoinfocs.WithSections(testSections)})
+			require.NoError(t, err)
+			assert.Len(t, sections, testSections)
+			assert.Empty(t, sections[4].done, "the section of the corrupt warm-up")
+
+			assertSameAsSequential(t, want, sections)
+		})
+	}
 }
 
 // A frame that can't be decoded ends the sections, like ParseToEnd().

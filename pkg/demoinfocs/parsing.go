@@ -815,7 +815,8 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 		de := newDecodeError(err, p.CurrentFrame())
 
-		if !p.ignorePacketEntitiesPanic {
+		// a warm-up fails instead, so the section before parses the frames, see ParseSections()
+		if !p.ignorePacketEntitiesPanic || p.warmingUp {
 			p.processingSnapshot = false
 
 			p.setError(de)

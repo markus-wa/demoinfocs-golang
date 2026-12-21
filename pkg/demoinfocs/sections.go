@@ -54,8 +54,8 @@ To get there, a section (but the first) starts like a demo that was recorded fro
     The handlers of entities (see ServerClasses()) are, since they may register the handlers of later frames.
   - Sections don't start after a frame or net-message that they can't catch up with (e.g. a new schema),
     or at a full packet that can't be decoded (it's skipped, see ParseToEnd()).
-    If the warm-up fails (e.g. corrupt entity data in the full packet, which ParseToEnd() doesn't decode),
-    the section before parses the section's frames instead.
+    If the warm-up fails (e.g. corrupt entity data in the full packet, which ParseToEnd() doesn't decode,
+    also with WithIgnorePacketEntitiesPanic()), the section before parses the section's frames instead.
 
 Errors: if a section fails, the sections after it are stopped, and the error or panic of the earliest section
 that failed is returned (like ParseToEnd() returns the one of the earliest frame).
