@@ -5,7 +5,7 @@ set -e
 scripts_dir=$(dirname "$0")
 
 # a few non-short tests which are skipped by -short,
-# so we at least check the main demo and the polymorphic rules path with race tests
+# so we at least check the main demo, the polymorphic rules path and stopping a parse from another goroutine (#870) with race tests
 $scripts_dir/download-test-data.sh s2.7z deathmatch.7z
 
 # Both runs in parallel: the -short run (skips long running regression tests) in the background,
@@ -16,7 +16,7 @@ go test -v -race -short ./... -timeout 15m > "$short_log" 2>&1 &
 short_pid=$!
 
 demo_status=0
-go test -v -race -run 'TestDemoInfoCs|TestPolymorphicGameModeRules' ./pkg/demoinfocs -timeout 15m || demo_status=$?
+go test -v -race -run 'TestDemoInfoCs|TestPolymorphicGameModeRules|TestParseToEnd_CancelFromOtherGoroutineThenClose' ./pkg/demoinfocs -timeout 15m || demo_status=$?
 
 short_status=0
 wait $short_pid || short_status=$?

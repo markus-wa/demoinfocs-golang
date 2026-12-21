@@ -152,7 +152,7 @@ func msgQueueSize(ticks int) int {
 //
 // If a handler panics, parsing stops and ParseToEnd panics with a *PanicError on the calling goroutine,
 // which contains the original panic value and stack trace. This takes precedence over any error.
-// Close() can still be called afterwards.
+// Close() can still be called afterwards, but not while ParseToEnd is running, see Parser.Close().
 //
 // ParseToEnd can't be resumed after it returned (or panicked):
 // further calls (to ParseToEnd() or ParseNextFrame()) return the same error, nil after success,

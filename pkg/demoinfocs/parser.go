@@ -67,6 +67,8 @@ Concurrency: all handlers (event, net-message and entity handlers) run sequentia
 so they can share state without synchronization. GameState() and the objects it returns are only safe to read
 inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
 e.g. to show the progress in a UI.
+Close() is not safe to call while ParseToEnd() or ParseNextFrame() is running (it's a data race),
+see Parser.Close() for how to stop parsing from another goroutine.
 
 Handlers are plain functions, so the logic that reacts to events can be unit-tested by calling
 the handlers directly, without a Parser, see examples/mocking.
@@ -293,6 +295,11 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 // If the demo stream passed to NewParser() implements io.Closer, it's closed too.
 // This must be called before discarding the Parser to avoid memory leaks.
 // Returns an error if closing of underlying resources fails (all of them are closed regardless).
+//
+// Close must not be called while ParseToEnd() or ParseNextFrame() is running,
+// neither from another goroutine nor from a handler: it's a data race that can make parsing hang or fail.
+// To stop parsing early, cancel the context passed to ParseToEnd(), wait for it to return and then call Close()
+// (with ParseNextFrame(), stop calling it, then call Close()).
 func (p *Parser) Close() error {
 	p.msgDispatcher.RemoveAllQueues()
 

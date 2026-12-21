@@ -313,6 +313,34 @@ func TestParseToEnd_Cancel(t *testing.T) {
 	assert.Equal(t, maxTicks, tix, "FrameDone handler was not triggered the correct amount of times")
 }
 
+// Stopping a parse from another goroutine: cancel the ctx, wait for ParseToEnd() to return, then Close() (#870).
+func TestParseToEnd_CancelFromOtherGoroutineThenClose(t *testing.T) {
+	t.Parallel()
+
+	if testing.Short() {
+		t.Skip("skipping test")
+	}
+
+	f := openFile(t, s2DemPath)
+
+	p := demoinfocs.NewParser(f) // p.Close() closes f
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	go func() {
+		for p.CurrentFrame() < 2000 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+
+		cancel()
+	}()
+
+	err := p.ParseToEnd(ctx)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.NoError(t, p.Close())
+}
+
 // See https://github.com/markus-wa/demoinfocs-golang/issues/276
 func TestParseToEnd_MultiCancel(t *testing.T) {
 	t.Parallel()
