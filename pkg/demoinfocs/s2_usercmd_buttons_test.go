@@ -53,6 +53,12 @@ func FuzzMergeUserCmdButtons(f *testing.F) {
 	f.Add(bytesField(1, bytesField(3, resetMarker(1))))
 	f.Add(bytesField(1, bytesField(3, bytesField(1, []byte{1}))))
 	f.Add(append(bytesField(1, varintField(2, 1)), 0x80))
+	f.Add(bytesField(1, bytesField(3, append(varintField(5000, 1), varintField(1, 7)...)))) // a 3-byte tag
+	f.Add(bytesField(1, []byte{2 << 3, 0x80}))                                              // a field cut short
+	f.Add(bytesField(1, bytesField(3, []byte{1 << 3, 0x80})))                               // buttonstate1 cut short
+	f.Add(bytesField(1, varintField(3, 1)))                                                 // a message as a varint
+	f.Add([]byte{1<<3 | byte(protowire.BytesType), 5, 1})                                   // a message cut short
+	f.Add(protowire.AppendFixed32(protowire.AppendTag(nil, 2, protowire.Fixed32Type), 1))   // a field not skipped inline
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var got, want userCmdButtons
