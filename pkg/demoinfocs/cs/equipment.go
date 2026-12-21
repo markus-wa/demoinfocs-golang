@@ -168,6 +168,7 @@ func initEqNameToWeapon() {
 	eqNameToWeapon["galil"] = EqGalil
 	eqNameToWeapon["galilar"] = EqGalil
 	eqNameToWeapon["glock"] = EqGlock
+	eqNameToWeapon["healthshot"] = EqHealthShot
 	eqNameToWeapon["hegrenade"] = EqHE
 	eqNameToWeapon["hkp2000"] = EqP2000
 	eqNameToWeapon["incgrenade"] = EqIncendiary
