@@ -1071,6 +1071,8 @@ func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *ent
 
 // apply sets the fields of e to the values of updates, which are in u, and fires their update handlers.
 func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBudget) {
+	e.changed() // what was read before differs once a value is set, also if corrupt data panics before the end
+
 	if len(e.polySerializers) < e.class.polyCount {
 		e.growPolySerializers(budget)
 	}
@@ -1123,12 +1125,11 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 
 			e.changed() // for the reads of the handlers
 			h.fire(c)
+			e.changed() // for the values set after the handlers read them
 
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
-
-	e.changed()
 }
 
 // changed counts a change of the entity's values, or of the properties its names resolve to: what was read from
