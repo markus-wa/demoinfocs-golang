@@ -121,15 +121,9 @@ func TestPropertyValueAcrossReentry(t *testing.T) {
 	require.NotNil(t, a)
 	assertHeldReadsLikeLookup(t, e, a, int32(5))
 
-	w := &bitWriter{}
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-
-	r := newReader(w.buf)
-	defer r.release()
-
 	budget := newEntityBudget()
 
-	e.reenter(r, nil, &fieldUpdates{}, &budget)
+	e.reenter(&decodedPackets{}, &decodedEntity{}, &decodedCreate{}, &budget)
 
 	assert.Nil(t, e.polySerializers[0])
 
@@ -276,4 +270,25 @@ func TestPropertyValueString_StringWithoutAllocating(t *testing.T) {
 
 	assert.Zero(t, testing.AllocsPerRun(100, func() { s = v.String() }))
 	assert.Equal(t, "BombsiteA", s)
+}
+
+// Each update handler of an array gets its own copy, so one that writes to it doesn't change what the next one gets.
+func TestProperty_OnUpdateArrayIsEachHandlersOwn(t *testing.T) {
+	t.Parallel()
+
+	e := newSyntheticEntity(nil, "CTest", 1, 1, []string{"m_arr"}, []any{[]any{uint64(1), uint64(2)}})
+
+	var got [][]any
+
+	for range 2 {
+		e.Property("m_arr").OnUpdate(func(v PropertyValue) {
+			arr := v.Array()
+			got = append(got, append([]any(nil), arr...))
+			arr[0] = "x"
+		})
+	}
+
+	syntheticSet(e, nil, []string{"m_arr"}, []any{[]any{uint64(3), uint64(4)}}, true, false)
+
+	assert.Equal(t, [][]any{{uint64(3), uint64(4)}, {uint64(3), uint64(4)}}, got)
 }

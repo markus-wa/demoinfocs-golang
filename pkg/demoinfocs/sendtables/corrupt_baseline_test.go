@@ -69,3 +69,57 @@ func (w *bitWriter) inRangePaths(t *testing.T, n, top int) {
 		}
 	}
 }
+
+// Decoded baselines are cached per class, crafted ones of many classes mustn't keep GBs (#908).
+//
+//nolint:paralleltest // TotalAlloc counts the allocations of tests running in parallel
+func TestDecodedBaselines_AreCharged(t *testing.T) {
+	const (
+		classes = 64
+		fields  = 1000
+		updates = 500_000 // in a baseline of 125 KB, 8 MiB decoded
+	)
+
+	ser := newSerializer("CBools", 0)
+
+	for i := range fields {
+		f := &field{varName: fmt.Sprint("m_b", i), varType: "bool", fieldType: newFieldType("bool"), polySerializerID: -1}
+		f.setModel(fieldModelSimple)
+		ser.addField(f)
+	}
+
+	w := &bitWriter{}
+	w.inRangePaths(t, updates, fields)
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+
+	for range updates {
+		w.bits(0, 1)
+	}
+
+	p := budgetTestParser(t)
+	ops := make([]entityOp, classes)
+
+	for i := range ops {
+		id := int32(2 + i)
+		p.classesById[id] = &ServerClass{
+			classId:     id,
+			name:        fmt.Sprint("CBools", i),
+			serializer:  ser,
+			fpNameCache: &fpNameTreeCache{},
+			fpFlatCache: make(map[uint64]string),
+		}
+		p.SetInstanceBaseline(int(id), w.buf)
+		ops[i] = entityOp{index: int32(i), serial: 1, classID: uint64(id), noArr: true}
+	}
+
+	m := entitiesMsg(t, 1024, ops...)
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+	err := p.OnPacketEntities(m)
+	runtime.ReadMemStats(&after)
+
+	assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget of live slots")
+	assert.Less(t, (after.TotalAlloc-before.TotalAlloc)>>20, uint64(100), "MB allocated")
+}

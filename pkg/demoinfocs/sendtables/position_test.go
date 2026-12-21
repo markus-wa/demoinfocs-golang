@@ -116,15 +116,9 @@ func TestPosition_AcrossPolymorphicReentry(t *testing.T) {
 		fps[i] = e.fieldPathFor(name)
 	}
 
-	w := &bitWriter{}
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-
-	r := newReader(w.buf)
-	defer r.release()
-
 	budget := newEntityBudget()
 
-	e.reenter(r, nil, &fieldUpdates{}, &budget)
+	e.reenter(&decodedPackets{}, &decodedEntity{}, &decodedCreate{}, &budget)
 
 	for i, v := range positionValues(4, 5, 6) {
 		e.state.set(fps[i], v)

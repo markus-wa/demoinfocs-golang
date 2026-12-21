@@ -10,7 +10,6 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
 // Entity stores an entity in the game (e.g. players etc.) with its properties.
@@ -324,8 +323,8 @@ func (e *Entity) applyPolyUpdate(pu *polyUpdate) {
 
 // invalidateNameCaches drops everything the entity resolved from property names under its previous
 // active polymorphic types: the field paths of names (fpCache and fpNoop, and the paths held by
-// Property values, through fpGen), the property lookups (propCache and posProps) and the update handlers by field path,
-// which are rebuilt from the name-keyed ones.
+// Property values, through fpGen), the property lookups (propCache and posProps) and the update handlers
+// by field path, which are rebuilt from the name-keyed ones.
 func (e *Entity) invalidateNameCaches() {
 	clear(e.fpCache)
 	clear(e.fpNoop)
@@ -754,11 +753,11 @@ func (e *Entity) handlerValue(name string) any {
 	return e.state.get(fp)
 }
 
-// reenter reads the state of e anew from the instance baseline and r, when e re-enters the PVS as a re-create
-// with the same serial (see OnEnterPVS). Update handlers don't fire while it's read: they'd see the baseline's values
+// reenter applies ent, with which e re-enters the PVS as a re-create with the same serial (see OnEnterPVS).
+// The state of e is set anew, like that of a new entity. Update handlers don't fire meanwhile: they'd see the baseline's values
 // before the sent ones. fireReentry() fires them for the changed values once the parser's entity handlers ran.
 // The caller refunded e's live budget before.
-func (e *Entity) reenter(r *reader, baseline []byte, updates *fieldUpdates, budget *entityBudget) *reentry {
+func (e *Entity) reenter(d *decodedPackets, ent *decodedEntity, create *decodedCreate, budget *entityBudget) *reentry {
 	re := &reentry{values: make([]any, len(e.handlerLog))}
 
 	for i, h := range e.handlerLog {
@@ -787,15 +786,8 @@ func (e *Entity) reenter(r *reader, baseline []byte, updates *fieldUpdates, budg
 
 	defer func() { e.hasHandlers = hasHandlers }()
 
-	if baseline != nil {
-		budget.spendBaseline(len(baseline), e.class.classId)
-
-		br := newReader(baseline)
-		e.readFields(br, updates, budget)
-		br.release()
-	}
-
-	e.readFields(r, updates, budget)
+	e.applyBaseline(create.baseline, budget)
+	e.applyDecoded(d, ent, budget)
 
 	e.active = true
 	e.inPVS = true
@@ -979,22 +971,24 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 	return fp
 }
 
-// readFields reads an update of e and applies it, updates is a buffer to reuse.
-func (e *Entity) readFields(r *reader, updates *fieldUpdates, budget *entityBudget) {
-	var ps []*serializer
-	if e.class.polyCount > 0 {
-		ps = make([]*serializer, e.class.polyCount)
-		copy(ps, e.polySerializers)
+// applyBaseline applies b, the instance baseline of e's class if it has one, to the fields of e.
+func (e *Entity) applyBaseline(b *decodedBaseline, budget *entityBudget) {
+	if b != nil {
+		budget.spendBaseline(b.size, e.class.classId)
+		e.apply(b.updates, &b.fieldUpdates, budget)
 	}
+}
 
-	updates.reset()
+// applyDecoded applies ent, the next entity of d, to the fields of e.
+// If ent couldn't be decoded completely, it panics afterwards.
+func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *entityBudget) {
+	updates := d.updates[d.appliedUpdates:ent.endUpdate]
+	d.appliedUpdates = int(ent.endUpdate)
 
-	failure := updates.decode(r, e.class.serializer, ps)
+	e.apply(updates, &d.fieldUpdates, budget)
 
-	e.apply(updates.updates, updates, budget)
-
-	if failure != nil {
-		panic(failure)
+	if ent.failed {
+		panic(d.packets[d.applied-1].failure)
 	}
 }
 
@@ -1169,6 +1163,10 @@ func (e *Entity) dispatchUpdate(fp *fieldPath) {
 //     It's refunded when an entity is dropped from parser.entities (a new entity is created at its index),
 //     so entity churn doesn't add up over long demos. Destroyed entities keep their state and stay in
 //     parser.entities until their index is reused, so they're still charged.
+//     The decoder's own budget (packetDecoder.budget) charges what it keeps (the decoded baselines it caches
+//     and the polySerializers of its entities) as live slots, with its own limit, as it runs ahead of the applier
+//     on another goroutine. So what both keep is bounded by twice the limit, besides the decoded messages
+//     that wait to be applied (see maxFieldUpdates).
 //   - work: what was decoded and allocated in total, never refunded - the instance baselines (in bytes)
 //     and the allocated slots (the capacity of every allocation charged to live,
 //     and the copies of collections that update handlers get for a new size). It bounds the CPU time:
@@ -1286,7 +1284,19 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 	}
 }
 
-// OnPacketEntities parses a CSVCMsg_PacketEntities message, applying its entity updates.
+// spendDecoded records that the decoder keeps n more live slots of what (of the class), see packetDecoder.budget:
+// the decoded baselines it caches, one per class, so crafted baselines of many classes are bounded
+// like the entities' state (#908), and the polySerializers of its entities.
+// Across 92 real demos (2023-2026) the cache holds at most 33,907 slots (530 KiB), 118x below the limit at every point.
+func (b *entityBudget) spendDecoded(n int64, what string, classID int32) {
+	if b.liveSlots+n > b.maxLiveSlots {
+		_panicf("%s exceed the budget of live slots per byte of entity data (class %d): corrupt demo", what, classID)
+	}
+
+	b.liveSlots += n
+}
+
+// ApplyPacketEntities applies the next message of decoded (see DecodePacketEntities()) to the entities.
 //
 // It returns an error if the message couldn't be decoded (e.g. corrupt data or a missing property,
 // see PropertyNotFoundError). Panics of user callbacks (e.g. OnEntityCreated handlers) propagate,
@@ -1294,138 +1304,107 @@ func (b *entityBudget) spendBaseline(n int, classID int32) {
 // The entities may be partially updated in both cases.
 //
 //nolint:gocognit,funlen
-func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
+func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 	defer panics.RecoverDecode(&err)
 
-	r := newReader(m.GetEntityData())
-	defer r.release()
+	d := decoded.(*decodedPackets) //nolint:forcetypeassert
 
-	var (
-		index   = int32(-1)
-		updates = int(m.GetUpdatedEntries())
-		cmd     uint32
-		classID int32
-		serial  int32
-	)
-
-	if !m.GetLegacyIsDelta() {
-		if p.entityFullPackets > 0 {
-			return nil
-		}
-
-		p.entityFullPackets++
+	packet, entities := d.next()
+	if packet.ignored {
+		return nil
 	}
 
-	// After the early return above, so data that's ignored doesn't add to the budget.
-	p.entityBudget.credit(len(m.GetEntityData()))
+	if packet.full {
+		p.appliedFullPackets++
+	}
+
+	p.entityBudget.credit(packet.size)
 
 	p.tuplesCache = p.tuplesCache[:0]
 
-	for ; updates > 0; updates-- {
+	for i := range entities {
 		var (
-			e  *Entity
-			op stbridge.EntityOp
-			re *reentry
+			ent = &entities[i]
+			e   = p.entities.at(ent.index)
+			op  stbridge.EntityOp
+			re  *reentry
 		)
 
-		next := index + int32(r.readUBitVar()) + 1
-		index = next
+		// The decoder knows all entities. One can only be missing here (or be the one before) if applying an earlier message
+		// failed and parsing went on, see demoinfocs.WithIgnorePacketEntitiesPanic().
+		if ent.cmd != entityCreate && (e == nil || e.class.classId != ent.classID) {
+			_panicf("unable to find existing entity %d", ent.index)
+		}
 
-		cmd = r.readBits(2)
+		switch ent.cmd {
+		case entityCreate:
+			// The server may reuse the index of an entity for a new one (new serial) without sending
+			// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
+			// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
+			// (e.g. a weapon's unique id, #601).
+			old, create := e, d.nextCreate()
+			if old != nil {
+				if old.active && old.serial != create.serial {
+					old.replaced = true
+					old.destroy()
 
-		if cmd&0x01 == 0 { //nolint:nestif
-			if cmd&0x02 != 0 {
-				classID = int32(r.readBits(p.classIdSize))
-				serial = int32(r.readBits(17))
-				r.readVarUint32()
-
-				class := p.classesById[classID]
-				if class == nil {
-					_panicf("unable to find new class %d", classID)
+					p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
 				}
 
-				// The server may reuse the index of an entity for a new one (new serial) without sending
-				// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
-				// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
-				// (e.g. a weapon's unique id, #601).
-				old := p.entities.at(index)
-				if old != nil {
-					if old.active && old.serial != serial {
-						old.replaced = true
-						old.destroy()
+				p.entityBudget.refund(old)
+			}
 
-						p.tuplesCache = append(p.tuplesCache, tuple{ent: old, op: stbridge.EntityOpLeft | stbridge.EntityOpDeleted})
-					}
-
-					p.entityBudget.refund(old)
-				}
-
-				baseline := p.classBaselines[classID]
-
-				// The same serial means the same entity re-enters the PVS, also if no leave op was sent for it
-				// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
-				if old != nil && old.active && old.serial == serial && old.class == class {
-					e = old
-					re = e.reenter(r, baseline, &p.updatesCache, &p.entityBudget)
-					op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
-				} else {
-					e = p.createEntity(r, index, serial, class, baseline)
-					op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
-				}
+			// The same serial means the same entity re-enters the PVS, also if no leave op was sent for it
+			// (POV demos): keep the object, so everything bound to it stays (e.g. a weapon's Equipment), see OnEnterPVS.
+			if old != nil && old.active && old.serial == create.serial && old.class == create.class {
+				re = old.reenter(d, ent, create, &p.entityBudget)
+				op = stbridge.EntityOpUpdated | stbridge.EntityOpEntered
 			} else {
-				if m.GetHasPvsVisBitsDeprecated() > 0 && r.readBits(2)&0x01 != 0 {
-					continue
-				}
-
-				e = p.entities.at(index)
-				if e == nil {
-					_panicf("unable to find existing entity %d", index)
-				}
-
-				op = stbridge.EntityOpUpdated
-
-				// The entity left the PVS or was destroyed (destroy() clears inPVS too).
-				if !e.inPVS {
-					e.active = true
-					e.inPVS = true
-					op |= stbridge.EntityOpEntered
-				}
-
-				e.readFields(r, &p.updatesCache, &p.entityBudget)
-
-				if op&stbridge.EntityOpEntered != 0 {
-					e.fireEnterPVS()
-				}
-
-				e.fireUpdateFinished()
+				e = p.createEntity(d, ent, create)
+				op = stbridge.EntityOpCreated | stbridge.EntityOpEntered
 			}
-		} else {
-			e = p.entities.at(index)
-			if e == nil {
-				_panicf("unable to find existing entity %d", index)
+		case entityUpdate:
+			op = stbridge.EntityOpUpdated
+
+			// The entity left the PVS or was destroyed (destroy() clears inPVS too).
+			if !e.inPVS {
+				e.active = true
+				e.inPVS = true
+				op |= stbridge.EntityOpEntered
 			}
 
+			e.applyDecoded(d, ent, &p.entityBudget)
+
+			if op&stbridge.EntityOpEntered != 0 {
+				e.fireEnterPVS()
+			}
+
+			e.fireUpdateFinished()
+		case entityDelete:
 			if !e.active {
 				continue // entity has already been destroyed
 			}
 
+			// also if the entity already left the PVS, the delete still destroys it
+			op = stbridge.EntityOpLeft | stbridge.EntityOpDeleted
+
+			e.destroy()
+		case entityLeave:
+			if !e.active || !e.inPVS {
+				continue // entity has already been destroyed or left the PVS
+			}
+
 			op = stbridge.EntityOpLeft
 
-			switch {
-			case cmd&0x02 != 0:
-				// also if the entity already left the PVS, the delete still destroys it
-				op |= stbridge.EntityOpDeleted
-
-				e.destroy()
-			case !e.inPVS:
-				continue // entity has already left the PVS
-			default:
-				// the entity isn't destroyed, it may re-enter the PVS (see OnLeavePVS)
-				e.leavePVS()
-			}
+			// the entity isn't destroyed, it may re-enter the PVS (see OnLeavePVS)
+			e.leavePVS()
 		}
 
 		p.tuplesCache = append(p.tuplesCache, tuple{ent: e, op: op, reentry: re})
+	}
+
+	if packet.failure != nil {
+		panic(packet.failure)
 	}
 
 	for _, t := range p.tuplesCache {
@@ -1449,27 +1428,19 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 	return nil
 }
 
-// createEntity creates the entity at index from the instance baseline and r, and fires the class's created-handlers
+// createEntity creates the entity of ent, which is in d, and fires the class's created-handlers
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
-func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
-	e := newEntity(index, serial, class)
-	p.entities.set(index, e)
+func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *decodedCreate) *Entity {
+	e := newEntity(ent.index, create.serial, create.class)
+	p.entities.set(ent.index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 
-	if baseline != nil {
-		// POV demos are missing some baselines?
-		p.entityBudget.spendBaseline(len(baseline), class.classId)
-
-		br := newReader(baseline)
-		e.readFields(br, &p.updatesCache, &p.entityBudget)
-		br.release()
-	}
-
-	e.readFields(r, &p.updatesCache, &p.entityBudget)
+	e.applyBaseline(create.baseline, &p.entityBudget)
+	e.applyDecoded(d, ent, &p.entityBudget)
 
 	// Fire created-handlers so update-handlers can be registered
-	for _, h := range class.createdHandlers {
+	for _, h := range create.class.createdHandlers {
 		(*h)(e)
 	}
 
