@@ -129,6 +129,27 @@ func TestUserCmdButtons_MalformedMessage(t *testing.T) {
 	}
 }
 
+// A message whose buttons can't be queued leaves the batch as it was, also after a queued one.
+func TestQueueUserCmdButtons_Rejected(t *testing.T) {
+	p := newUserCmdTestParser(t)
+	full := fullUserCmd(t, 100, baseline())
+	rejected := userCmds(t, full, full).data
+
+	b := new(frameBatch)
+
+	require.False(t, p.queueUserCmdButtons(b, rejected))
+	assert.Empty(t, b.msgs)
+
+	require.True(t, p.queueUserCmdButtons(b, userCmds(t, full).data))
+	require.False(t, p.queueUserCmdButtons(b, rejected))
+	require.Len(t, b.msgs, 1)
+
+	queued := b.msgs[0].msg.(*queuedUserCmds)
+
+	assert.Equal(t, []userCmdButtons{userCmdButtonsOf(full)}, queued.buttons)
+	assert.Len(t, queued.encoded, 1)
+}
+
 // Every tick has a user command message per player, so queueing and applying their buttons doesn't allocate.
 //
 //nolint:paralleltest // AllocsPerRun
