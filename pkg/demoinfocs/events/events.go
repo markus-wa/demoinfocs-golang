@@ -897,8 +897,8 @@ type ConVarsUpdated struct {
 // Only dispatched when the information for a slot changes, not for identical re-sends.
 // Info.Name is the Steam name, which may differ from the in-game Player.Name() (e.g. on FACEIT).
 type PlayerInfo struct {
-	// Index is the player's slot (the controller's entity ID - 1) for info from the userinfo string-table,
-	// and the user ID for info from the player_connect game-event.
+	// Index is the player's slot for info from the userinfo string-table (in regular demos the controller's
+	// entity ID - 1), and the user ID as in Info.UserID for info from the player_connect game-event.
 	Index int
 	Info  cs.PlayerInfo
 }
