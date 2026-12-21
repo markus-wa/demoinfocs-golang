@@ -20,7 +20,6 @@ func main() {
 	defer f.Close()
 
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 
 	p.OnNetMessage(func(m *msg.CSVCMsg_ServerInfo) {
 		fmt.Println("Map:", m.GetMapName())

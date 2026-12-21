@@ -138,7 +138,6 @@ func parseCorrupted(in corruptedInput) (failure error) {
 	defer stop()
 
 	p := NewParser(in.newRead(), WithMsgQueueBufferSize(1<<10))
-	defer p.Close()
 
 	registerFuzzHandlers(p)
 

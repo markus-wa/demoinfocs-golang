@@ -29,7 +29,6 @@ func TestUserCmdWarningsReachEventHandlers(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := NewParser(bytes.NewReader(demo), WithUserCmdParsing(mode))
-			defer p.Close()
 
 			var eventWarns, netMessageWarns []events.ParserWarn
 

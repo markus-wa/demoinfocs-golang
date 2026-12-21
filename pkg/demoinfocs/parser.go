@@ -2,7 +2,6 @@ package demoinfocs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -50,8 +49,8 @@ Use Parser.On() to receive notifications about events and Parser.OnNetMessage() 
 Example (without error handling):
 
 	f, _ := os.Open("/path/to/demo.dem")
+	defer f.Close()
 	p := demoinfocs.NewParser(f)
-	defer p.Close()
 	p.On(func(e events.BombExplode) {
 		fmt.Printf("%c site went BOOM!\n", e.Site)
 	})
@@ -63,12 +62,12 @@ Errors of the parser itself (e.g. truncated or corrupt demos) are returned by Pa
 Panics of handlers are re-panicked on the calling goroutine as *PanicError, see ParseToEnd().
 To stop parsing from a handler, cancel the context passed to ParseToEnd() - don't panic.
 
-Concurrency: all handlers (event, net-message and entity handlers) run sequentially on one goroutine,
-so they can share state without synchronization. GameState() and the objects it returns are only safe to read
-inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
+Concurrency: all handlers (event, net-message and entity handlers) run sequentially, one at a time,
+so they can share state without synchronization: on a goroutine of ParseToEnd(), on the calling goroutine
+with ParseNextFrame(). GameState() and the objects it returns are only safe to read inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
 e.g. to show the progress in a UI.
-Close() is not safe to call while ParseToEnd() or ParseNextFrame() is running (it's a data race),
-see Parser.Close() for how to stop parsing from another goroutine.
+To stop parsing from another goroutine, cancel the context passed to ParseToEnd().
+The Parser holds no goroutine or other resource between calls, so it needs no Close().
 
 Handlers are plain functions, so the logic that reacts to events can be unit-tested by calling
 the handlers directly, without a Parser, see examples/mocking.
@@ -80,7 +79,8 @@ type Parser struct {
 	demostream                      io.Reader      // the stream passed to NewParser(), opened lazily, see ensureOpen()
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
-	msgQueue                        chan any       // Queue of net-messages
+	msgQueue                        chan any       // Queue of net-messages, only while ParseToEnd() runs, see queueMsg()
+	msgQueueBufferSize              int            // see WithMsgQueueBufferSize()
 	msgDispatcher                   *dp.Dispatcher // Net-message dispatcher
 	decryptionKey                   []byte         // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler
@@ -314,42 +314,6 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 	return func() { p.msgDispatcher.UnregisterHandler(id) }
 }
 
-// Close closes any open resources used by the Parser (go routines, file handles).
-// If the demo stream passed to NewParser() implements io.Closer, it's closed too.
-// This must be called before discarding the Parser to avoid memory leaks.
-// Returns an error if closing of underlying resources fails (all of them are closed regardless).
-//
-// Close must not be called while ParseToEnd() or ParseNextFrame() is running,
-// neither from another goroutine nor from a handler: it's a data race that can make parsing hang or fail.
-// To stop parsing early, cancel the context passed to ParseToEnd(), wait for it to return and then call Close()
-// (with ParseNextFrame(), stop calling it, then call Close()).
-func (p *Parser) Close() error {
-	p.msgDispatcher.RemoveAllQueues()
-
-	// Release the reused frame buffers (up to maxRetainedBuffer each), callers may keep the Parser around.
-	p.largeFrameBuf = nil
-	p.snappyScratch = nil
-
-	var errs []error
-
-	if p.bitReader != nil {
-		// Doesn't close the demo stream, see demoReader.
-		err := p.bitReader.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("failed to close BitReader: %w", err))
-		}
-	}
-
-	if closer, ok := p.demostream.(io.Closer); ok {
-		err := closer.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("failed to close demo stream: %w", err))
-		}
-	}
-
-	return errors.Join(errs...)
-}
-
 // ensureOpen opens the demo stream for reading, unless it's open already.
 // It's called when parsing starts, so NewParser() doesn't read from the stream.
 //
@@ -381,7 +345,8 @@ func (p *Parser) setError(err error) {
 	p.abort.setError(err)
 }
 
-// handlePanic is the PanicHandler of the message dispatcher, it's called on the message-handling goroutine.
+// handlePanic is the PanicHandler of the message dispatcher, it's called on the message-handling goroutine
+// (or by queueMsg() on the parsing goroutine).
 // Handler panics are recorded via setPanic(), anything else is a decoding failure.
 // It must never panic, otherwise the message-handling goroutine dies and parsing deadlocks.
 func (p *Parser) handlePanic(r any) {
@@ -416,7 +381,8 @@ func poolBitReader(r *bit.BitReader) {
 // unless it's a *broadcast.Reader: then the Parser reads the live CSTV broadcast frame format.
 // Only a *broadcast.Reader passed directly is detected, not one wrapped in another reader (e.g. bufio.Reader).
 // The stream isn't read until parsing starts (see ParseToEnd() and ParseNextFrame()).
-// If it implements io.Closer, Parser.Close() closes it.
+// The Parser doesn't close the stream: whoever opened it closes it.
+// The Parser holds no goroutine between ParseToEnd() / ParseNextFrame() calls, so it needs no Close().
 //
 // Example for a live CSTV broadcast:
 //
@@ -426,7 +392,6 @@ func poolBitReader(r *bit.BitReader) {
 //	}
 //
 //	p := demoinfocs.NewParser(r)
-//	defer p.Close()
 //
 //	err = p.ParseToEnd(ctx)
 //
@@ -459,7 +424,6 @@ func ParseFile(ctx context.Context, path string, configure ParserCallback, opts 
 	defer f.Close()
 
 	p := NewParser(f, opts...)
-	defer p.Close()
 
 	err = configure(p)
 	if err != nil {
@@ -495,6 +459,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.source2FallbackGameEventListBin = cfg.Source2FallbackGameEventListBin
 	p.ignorePacketEntitiesPanic = cfg.IgnorePacketEntitiesPanic
 	p.decryptionKey = cfg.NetMessageDecryptionKey
+	p.msgQueueBufferSize = cfg.MsgQueueBufferSize
 
 	// Only the message dispatcher has a queue, events are dispatched synchronously
 	// (their handlers' panics reach the PanicHandler through the net-message handler that dispatched them).
@@ -529,10 +494,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleFullPacketUserCommands)
 	registerInternal(&p, p.handlePacketEntities)
 
-	if cfg.MsgQueueBufferSize >= 0 {
-		p.initMsgQueue(cfg.MsgQueueBufferSize)
-	}
-
 	p.entityBinder = entityBinder{
 		gameState:                     p.gameState,
 		eventDispatcher:               p.eventDispatcher,
@@ -558,9 +519,34 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	return &p
 }
 
-func (p *Parser) initMsgQueue(buf int) {
-	p.msgQueue = make(chan any, buf)
+// startMsgQueue starts the message-handling goroutine, which handles the queued messages until markDone().
+// The buffer size defaults to the amount of ticks, it seems to be a good indicator of how many events we'll get.
+func (p *Parser) startMsgQueue() {
+	size := p.msgQueueBufferSize
+	if size < 0 {
+		size = msgQueueSize(p.header.PlaybackTicks)
+	}
+
+	p.msgQueue = make(chan any, size)
 	p.msgDispatcher.AddQueues(p.msgQueue)
+}
+
+// queueMsg queues m for the message-handling goroutine, or handles it on the calling goroutine
+// if there's none (ParseNextFrame()), with the same panic handling.
+func (p *Parser) queueMsg(m any) {
+	if p.msgQueue != nil {
+		p.msgQueue <- m
+
+		return
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			p.handlePanic(r)
+		}
+	}()
+
+	p.msgDispatcher.Dispatch(m)
 }
 
 type demoInfoProvider struct {

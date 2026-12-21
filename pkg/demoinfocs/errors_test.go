@@ -79,8 +79,6 @@ func assertHandlerPanic(t *testing.T, p *demoinfocs.Parser, parse func(), value 
 
 	assert.Contains(t, pe.Error(), handlerName)
 
-	assert.NoError(t, p.Close())
-
 	// only ErrParserStopped, not the panic value
 	err := p.ParseToEnd(t.Context())
 	assert.Same(t, demoinfocs.ErrParserStopped, err, "ParseToEnd() after a panic must return ErrParserStopped")
@@ -225,7 +223,6 @@ func TestHandlerPanic_ParserWarnQueuedFromParsingGoroutine(t *testing.T) {
 		t.Parallel()
 
 		p := demoinfocs.NewParser(bytes.NewReader(unknownDemoCommandDemo()))
-		defer p.Close()
 
 		var warns []events.ParserWarn
 
@@ -244,7 +241,6 @@ func TestEmptyStream(t *testing.T) {
 	t.Parallel()
 
 	p := demoinfocs.NewParser(bytes.NewReader(nil))
-	defer p.Close()
 
 	err := p.ParseToEnd(t.Context())
 	assert.ErrorIs(t, err, demoinfocs.ErrUnexpectedEndOfDemo)
@@ -298,7 +294,6 @@ func TestTruncatedDemo(t *testing.T) {
 	sr := newSignalingReader(bytes.NewReader(data[:len(data)/2]))
 
 	p := demoinfocs.NewParser(sr, demoinfocs.WithMsgQueueBufferSize(1<<21))
-	defer p.Close()
 
 	var (
 		once   sync.Once
@@ -334,7 +329,6 @@ func TestReadError(t *testing.T) {
 		t.Parallel()
 
 		p := newParser()
-		defer p.Close()
 
 		err := p.ParseToEnd(t.Context())
 		assert.ErrorIs(t, err, errBoom)
@@ -353,7 +347,6 @@ func TestReadError(t *testing.T) {
 
 		pe := recoverPanicError(t, func() { _ = p.ParseToEnd(t.Context()) })
 		assert.ErrorIs(t, pe, errBoom)
-		assert.NoError(t, p.Close())
 	})
 }
 
@@ -375,7 +368,6 @@ func TestPrecedence_PanicDuringDrainAfterReadError(t *testing.T) {
 
 	pe := recoverPanicError(t, func() { _ = p.ParseToEnd(t.Context()) })
 	assert.ErrorIs(t, pe, errUserBoom)
-	assert.NoError(t, p.Close())
 }
 
 // The cancellation of ctx takes precedence over a decoding failure.
@@ -384,7 +376,6 @@ func TestPrecedence_CancelCauseOverDecodeError(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	defer p.Close()
 
 	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
@@ -431,7 +422,6 @@ func TestHandlerPanic_InLibraryCode(t *testing.T) {
 	assert.ErrorAs(t, pe, &tae)
 	assert.NotErrorIs(t, pe, demoinfocs.ErrDecodeFailed)
 	assert.Contains(t, string(pe.Stack), "panicInLibraryCode")
-	assert.NoError(t, p.Close())
 }
 
 // lookUpMissingProperty calls MustPropertyValue() for a property that doesn't exist.
@@ -469,7 +459,6 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 		t.Parallel()
 
 		p := newS2Parser(t)
-		defer p.Close()
 
 		p.On(func(events.RoundStart) {
 			lookUpMissingProperty(p)
@@ -485,7 +474,6 @@ func TestPropertyNotFoundInHandler(t *testing.T) {
 			t.Parallel()
 
 			p := newS2Parser(t, demoinfocs.WithIgnorePacketEntitiesPanic(ignore))
-			defer p.Close()
 
 			var packetEntitiesWarns atomic.Int64
 
@@ -536,7 +524,6 @@ func TestPacketEntitiesDecodeError(t *testing.T) {
 		t.Parallel()
 
 		p := newS2Parser(t, demoinfocs.WithIgnorePacketEntitiesPanic(true))
-		defer p.Close()
 
 		corruptPacketEntities(p, 1000)
 
@@ -571,7 +558,6 @@ func TestPacketEntitiesDecodeError(t *testing.T) {
 		t.Parallel()
 
 		p := newS2Parser(t)
-		defer p.Close()
 
 		corruptPacketEntities(p, 1000)
 
@@ -586,7 +572,6 @@ func TestParseToEnd_AfterSuccess(t *testing.T) {
 	skipWithoutDemos(t)
 
 	p := newS2Parser(t)
-	defer p.Close()
 
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.NoError(t, p.ParseToEnd(t.Context()))
