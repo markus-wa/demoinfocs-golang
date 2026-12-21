@@ -239,8 +239,8 @@ func FuzzPacketEntities(f *testing.F) {
 		}
 
 		p := packetEntitiesParser.p
-		p.entities = entityTable{}
-		p.entityFullPackets = 0
+		p.entities = entityTable[Entity]{}
+		p.decoder = newPacketDecoder()
 		p.entityBudget = newEntityBudget()
 
 		msgs := readPacketEntities(data)

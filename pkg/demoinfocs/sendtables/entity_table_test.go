@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// all returns all entities by index.
-func (t *entityTable) all() map[int32]*Entity {
-	all := make(map[int32]*Entity)
+// all returns the E of all entities by index.
+func (t *entityTable[E]) all() map[int32]*E {
+	all := make(map[int32]*E)
 
 	for i, e := range t.dense {
 		if e != nil {
@@ -27,7 +27,7 @@ func (t *entityTable) all() map[int32]*Entity {
 func TestEntityTable(t *testing.T) {
 	t.Parallel()
 
-	var table entityTable
+	var table entityTable[Entity]
 
 	assert.Nil(t, table.at(0))
 	assert.Nil(t, table.at(-1))

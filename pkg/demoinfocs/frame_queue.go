@@ -1,6 +1,9 @@
 package demoinfocs
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // queuedFrame is a frame of the demo whose net-messages are in frameBatch.msgs.
 type queuedFrame struct {
@@ -19,6 +22,9 @@ type frameBatch struct {
 	fullArenas  int // bytes of the previous arenas, which messages still use
 	entities    []*packetEntities
 	numEntities int // how many of entities are in use
+
+	decoded      any // the decoded CSVCMsg_PacketEntities, see stbridge.Parser.DecodePacketEntities()
+	decodedAhead int // number of the next CSVCMsg_PacketEntities to handle that are decoded already
 }
 
 const (
@@ -95,7 +101,14 @@ func (b *frameBatch) reset() {
 
 	b.arena = b.arena[:0]
 	b.fullArenas = 0
+
+	b.decoded = nil
+	b.decodedAhead = 0
 }
+
+// maxReadyBatches is the number of prepared batches that may wait for the message-handling goroutine,
+// it bounds the memory for what prepare adds to them.
+const maxReadyBatches = 2
 
 // frameQueue hands frames from the parsing goroutine to the message-handling goroutine, once start() started it.
 // Until then (in ParseNextFrame()), publish() handles each batch on the parsing goroutine, which is then
@@ -103,20 +116,29 @@ func (b *frameBatch) reset() {
 //
 // The message-handling goroutine takes everything that's queued at once, so the goroutines rarely wait for each other
 // and a frame that's queued while it has nothing to do is handled right away. Handled batches are reused.
+//
+// After startPreparing(), the batches pass through the preparing goroutine in between.
 type frameQueue struct {
 	limit  int // size at which the parsing goroutine waits: half of the buffer size, the other half is being handled
 	handle func(*frameBatch)
 	done   chan struct{} // closed when the message-handling goroutine ends
 
-	mu       sync.Mutex
-	changed  sync.Cond // the state below changed, only one of the goroutines ever waits for it
+	mu sync.Mutex
+	// Signaled when the goroutine can go on, not for other changes: waking one up costs more than handling a small frame.
+	wakeParsing, wakePreparing, wakeHandling sync.Cond
+
 	queued   []*frameBatch
-	size     int         // of the queued batches
-	current  *frameBatch // written by the parsing goroutine between begin() and publish()
+	ready    []*frameBatch // the prepared ones
+	size     int           // of the batches that the message-handling goroutine hasn't taken yet
+	current  *frameBatch   // written by the parsing goroutine between begin() and publish()
 	free     []*frameBatch
 	handling bool
 	started  bool // whether the message-handling goroutine exists, see start()
 	closed   bool
+
+	prepares  bool // whether the preparing goroutine exists
+	preparing bool // whether it has a batch
+	stopped   bool // whether the last call of prepare returned false
 }
 
 // newFrameQueue returns a queue that calls handle for each batch.
@@ -126,7 +148,7 @@ func newFrameQueue(bufferSize int, handle func(*frameBatch)) *frameQueue {
 		handle: handle,
 		done:   make(chan struct{}),
 	}
-	q.changed.L = &q.mu
+	q.wakeParsing.L, q.wakePreparing.L, q.wakeHandling.L = &q.mu, &q.mu, &q.mu
 
 	return q
 }
@@ -148,14 +170,14 @@ func (q *frameQueue) begin() *frameBatch {
 	defer q.mu.Unlock()
 
 	for (q.size > q.limit || q.limit == 0 && q.handling) && !q.closed {
-		q.changed.Wait()
+		q.wakeParsing.Wait()
 	}
 
 	last := len(q.queued) - 1
 
 	switch {
 	case last >= 0 && !q.queued[last].full():
-		// The message-handling goroutine hasn't taken it yet.
+		// No other goroutine has taken it yet.
 		q.current = q.queued[last]
 		q.queued = q.queued[:last]
 		q.size -= q.current.size()
@@ -192,7 +214,73 @@ func (q *frameQueue) publish() {
 	q.size += q.current.size()
 	q.current = nil
 
-	q.changed.Signal()
+	if q.prepares {
+		q.signalPreparing()
+	} else {
+		q.wakeHandling.Signal()
+	}
+}
+
+// startPreparing starts the preparing goroutine, which calls prepare for each batch before it's handled.
+// If prepare returns false, it isn't called for the next batch before this one was handled.
+//
+// All queued frames must have been handled, see sync().
+func (q *frameQueue) startPreparing(prepare func(*frameBatch) (goOn bool)) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	q.prepares = true
+
+	go q.runPreparing(prepare)
+}
+
+func (q *frameQueue) runPreparing(prepare func(*frameBatch) (goOn bool)) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	for {
+		for !q.canPrepare() {
+			if q.closed && len(q.queued) == 0 {
+				q.prepares = false
+				q.wakeHandling.Signal()
+
+				return
+			}
+
+			q.wakePreparing.Wait()
+		}
+
+		b := q.queued[0]
+		q.queued = slices.Delete(q.queued, 0, 1)
+		q.preparing = true
+
+		q.mu.Unlock()
+
+		goOn := prepare(b)
+
+		q.mu.Lock()
+
+		q.preparing = false
+		q.stopped = !goOn
+		q.ready = append(q.ready, b)
+		q.wakeHandling.Signal()
+	}
+}
+
+// canPrepare reports whether there's a batch for the preparing goroutine,
+// and it doesn't have to wait for the message-handling goroutine.
+func (q *frameQueue) canPrepare() bool {
+	if q.stopped && (len(q.ready) > 0 || q.handling) {
+		return false
+	}
+
+	return len(q.queued) > 0 && len(q.ready) <= maxReadyBatches
+}
+
+func (q *frameQueue) signalPreparing() {
+	if q.canPrepare() {
+		q.wakePreparing.Signal()
+	}
 }
 
 // run handles the queued batches in order.
@@ -213,7 +301,7 @@ func (q *frameQueue) run() {
 	}
 }
 
-// next takes back the handled batches and returns the queued ones.
+// next takes back the handled batches and returns the ones that can be handled.
 // It waits until there are some, none are returned once the queue is closed.
 func (q *frameQueue) next(handled []*frameBatch) []*frameBatch {
 	for _, b := range handled {
@@ -225,22 +313,40 @@ func (q *frameQueue) next(handled []*frameBatch) []*frameBatch {
 
 	q.free = append(q.free, handled...)
 	q.handling = false
-	q.changed.Signal()
-
-	for len(q.queued) == 0 && !q.closed {
-		q.changed.Wait()
-	}
 
 	clear(handled)
 
-	taken := q.queued
-	q.queued = handled[:0]
-	q.size = 0
-	q.handling = len(taken) > 0
+	for {
+		from := &q.ready
+		if len(q.ready) == 0 && !q.prepares {
+			from = &q.queued
+		}
 
-	q.changed.Signal()
+		taken := *from
+		if len(taken) == 0 && (!q.closed || q.prepares) {
+			q.wakeParsing.Signal() // for sync()
+			q.signalPreparing()
+			q.wakeHandling.Wait()
 
-	return taken
+			continue
+		}
+
+		*from = handled[:0]
+		q.handling = len(taken) > 0
+
+		for _, b := range taken {
+			q.size -= b.size()
+		}
+
+		// Not as soon as the size is below the limit, so the parsing goroutine can add several batches until it waits again.
+		if q.size <= q.limit/2 {
+			q.wakeParsing.Signal()
+		}
+
+		q.signalPreparing()
+
+		return taken
+	}
 }
 
 // sync waits until all queued frames are handled.
@@ -252,12 +358,12 @@ func (q *frameQueue) sync() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	for (len(q.queued) > 0 || q.handling) && !q.closed {
-		q.changed.Wait()
+	for (len(q.queued) > 0 || q.preparing || len(q.ready) > 0 || q.handling) && !q.closed {
+		q.wakeParsing.Wait()
 	}
 }
 
-// close ends the message-handling goroutine once all queued frames are handled, and waits for it.
+// close ends the goroutines once all queued frames are handled, and waits for that.
 func (q *frameQueue) close() {
 	if q == nil {
 		return
@@ -266,7 +372,9 @@ func (q *frameQueue) close() {
 	q.mu.Lock()
 	q.closed = true
 	started := q.started
-	q.changed.Broadcast()
+	q.wakeParsing.Signal()
+	q.wakePreparing.Signal()
+	q.wakeHandling.Signal()
 	q.mu.Unlock()
 
 	if started {

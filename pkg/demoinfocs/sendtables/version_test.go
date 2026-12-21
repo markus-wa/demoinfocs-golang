@@ -176,7 +176,7 @@ func TestVersion_CorruptData(t *testing.T) {
 			r := newReader(vecUpdate(t, n))
 			defer r.release()
 
-			e.readFields(r, &fieldUpdates{}, &budget)
+			readFields(e, r, &fieldUpdates{}, &budget)
 		}
 
 		update(1)
@@ -211,7 +211,7 @@ func TestVersion_TypeSwitch(t *testing.T) {
 		r := newReader(w.buf)
 		defer r.release()
 
-		e.readFields(r, &fieldUpdates{}, &budget)
+		readFields(e, r, &fieldUpdates{}, &budget)
 	}
 
 	activate(0)

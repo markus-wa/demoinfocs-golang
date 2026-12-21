@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"slices"
+	"unsafe"
 )
 
 // fieldUpdates are decoded updates of entities. What's decoded doesn't depend on the entities' state.
@@ -15,6 +16,8 @@ type fieldUpdates struct {
 	others  []any
 
 	first int // index of the first update of the entity that was decoded last
+	// The updates before it don't count towards maxFieldUpdates: those of the packets decoded before.
+	countFrom int
 }
 
 // fieldUpdate is the update of a field, without pointers to keep it cheap.
@@ -32,11 +35,33 @@ func (u *fieldUpdates) reset() {
 	clear(u.others) // don't keep the values alive
 
 	u.updates, u.paths, u.vectors, u.others = u.updates[:0], u.paths[:0], u.vectors[:0], u.others[:0]
+	u.countFrom = 0
 }
 
-// maxFieldUpdates bounds the field updates of one entity update or one instance baseline (16 MiB of fieldUpdate),
+// slots returns the size of the buffers of u in state slots (16 bytes), see entityBudget.
+func (u *fieldUpdates) slots() int64 {
+	size := uintptr(cap(u.updates))*unsafe.Sizeof(fieldUpdate{}) + uintptr(cap(u.paths))*unsafe.Sizeof(fieldPath{}) +
+		uintptr(cap(u.vectors))*unsafe.Sizeof([3]float32{}) + uintptr(cap(u.others))*unsafe.Sizeof(any(nil))
+
+	return int64(size+15) / 16
+}
+
+// grow returns s with room for n more elements. It at least doubles the capacity if there isn't enough,
+// as append() grows large slices by so little that they'd be copied many times.
+func grow[E any](s []E, n int) []E {
+	if cap(s)-len(s) >= n {
+		return s
+	}
+
+	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
+}
+
+// maxFieldUpdates bounds the field updates of one PacketEntities message or one instance baseline (16 MiB of fieldUpdate),
 // which are all read before they're applied, so crafted field paths with indices in range can't allocate GBs (#907).
-// The most across 92 real demos (2023-2026) is 3,498 (incl. the updates that set the parent of a path).
+// It bounds those of one entity update too, so that needs no limit of its own.
+// Packets that are decoded ahead together are bounded by maxDecodedAhead (package demoinfocs) of entity data.
+// The most of one message across 92 real demos (2023-2026) is 47,394,
+// the most of one entity update 3,498 (incl. the updates that set the parent of a path).
 const maxFieldUpdates = 1 << 20
 
 // readPaths reads the field paths of an entity update and adds an update of kindUnread for each.
@@ -44,7 +69,8 @@ const maxFieldUpdates = 1 << 20
 //nolint:funlen
 func (u *fieldUpdates) readPaths(r *reader) {
 	var (
-		updates  = u.updates[:min(cap(u.updates), maxFieldUpdates)]
+		limit    = u.countFrom + maxFieldUpdates
+		updates  = u.updates[:min(cap(u.updates), limit)]
 		n        = len(u.updates)
 		buf, pos = r.buf, r.pos
 		fp       fieldPath
@@ -76,14 +102,14 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		}
 
 		// room for 3 Plus operations, and the op with its new parent
-		// len(updates) is at most maxFieldUpdates, so the limit is only checked when the buffer is full, not per path
+		// len(updates) is at most limit, so the limit is only checked when the buffer is full, not per path
 		if n+5 > len(updates) {
-			if n+5 > maxFieldUpdates {
+			if n+5 > limit {
 				_panicf("entity data reaches the limit of %d field updates: corrupt or desynced demo bitstream", maxFieldUpdates)
 			}
 
-			updates = slices.Grow(updates[:n], 64)
-			updates = updates[:min(cap(updates), maxFieldUpdates)]
+			updates = grow(updates[:n], 5)
+			updates = updates[:min(cap(updates), limit)]
 		}
 
 		// all 3, as that's faster than branching on the count
@@ -122,7 +148,7 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			pos = r.pos
 
 			updates[n] = fieldUpdate{kind: kindPath, value: uint64(len(u.paths))}
-			u.paths = append(u.paths, fp)
+			u.paths = append(grow(u.paths, 1), fp)
 			n++
 		}
 
@@ -140,15 +166,9 @@ func failFieldIndex(fp *fieldPath, z int) {
 // decode reads an update of an entity with fields of ser from r and adds its field updates.
 // ps are the active serializers of the entity's polymorphic pointers, it changes them if they're updated.
 //
-// If the data is corrupt, it returns the panic value and adds the updates before the corrupt one.
-func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (failure any) {
-	first := len(u.updates)
-
-	defer func() {
-		if failure = recover(); failure != nil {
-			u.dropUnread(first)
-		}
-	}()
+// If the data is corrupt, it panics and leaves updates without a value, see dropUnread().
+func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) {
+	u.first = len(u.updates)
 
 	u.readPaths(r)
 
@@ -169,6 +189,10 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (fai
 			level = ser.levelOf(&u.paths[up.value], ps)
 
 			continue
+		}
+
+		if level.elem != nil && up.index > maxFieldIndex {
+			u.indexOutOfRange(updates[:i], up.index)
 		}
 
 		f := level.field(int(up.index))
@@ -199,8 +223,20 @@ func (u *fieldUpdates) decode(r *reader, ser *serializer, ps []*serializer) (fai
 	}
 
 	r.pos = pos
+}
 
-	return nil
+// indexOutOfRange panics like applying an update with index after updates would, see fieldState.grow().
+func (u *fieldUpdates) indexOutOfRange(updates []fieldUpdate, index uint32) {
+	var parent fieldPath
+
+	for _, up := range updates {
+		if up.kind == kindPath {
+			parent = u.paths[up.value]
+		}
+	}
+
+	fp := parent.sibling(int32(index))
+	validateFieldIndex(int(index), &fp)
 }
 
 // dropUnread removes the first update without a value after the ones before first, and all after it.
@@ -290,7 +326,7 @@ func (u *fieldUpdates) decodeOther(up *fieldUpdate, f *field, r *reader, ps []*s
 
 func (u *fieldUpdates) addVector(up *fieldUpdate, v [3]float32) {
 	up.value, up.kind = uint64(len(u.vectors)), kindVector
-	u.vectors = append(u.vectors, v)
+	u.vectors = append(grow(u.vectors, 1), v)
 }
 
 func (u *fieldUpdates) addOther(up *fieldUpdate, kind valueKind, v any) {

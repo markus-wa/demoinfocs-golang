@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"bytes"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
@@ -54,12 +55,15 @@ func TestFrameQueue_Order(t *testing.T) {
 
 	const frames = 10000
 
-	for _, bufferSize := range []int{0, 1, 100, 1 << 20} {
-		var ticks, msgs []int
+	for _, tc := range []struct {
+		bufferSize int
+		prepare    bool
+	}{{0, false}, {1, false}, {100, false}, {1 << 20, false}, {2, true}, {100, true}, {1 << 20, true}} {
+		var ticks, msgs, prepared []int
 
 		batches := map[*frameBatch]struct{}{}
 
-		q := startedFrameQueue(bufferSize, func(b *frameBatch) {
+		q := startedFrameQueue(tc.bufferSize, func(b *frameBatch) {
 			batches[b] = struct{}{}
 
 			for _, f := range b.frames {
@@ -70,6 +74,16 @@ func TestFrameQueue_Order(t *testing.T) {
 				msgs = append(msgs, m.msg.(int))
 			}
 		})
+
+		if tc.prepare {
+			q.startPreparing(func(b *frameBatch) bool {
+				for _, m := range b.msgs {
+					prepared = append(prepared, m.msg.(int))
+				}
+
+				return len(prepared)%3 != 0
+			})
+		}
 
 		for tick := range frames {
 			queueTestFrame(q, tick)
@@ -84,8 +98,12 @@ func TestFrameQueue_Order(t *testing.T) {
 			require.Equal(t, tick, msgs[tick])
 		}
 
-		if bufferSize <= 100 {
-			assert.LessOrEqual(t, len(batches), bufferSize+2)
+		if tc.prepare {
+			require.Equal(t, msgs, prepared)
+		}
+
+		if tc.bufferSize <= 100 {
+			assert.LessOrEqual(t, len(batches), tc.bufferSize+2)
 		}
 
 		q.close()
@@ -210,4 +228,55 @@ func TestFrameBatch_SizeOfAllMessages(t *testing.T) {
 	b.reset()
 	assert.LessOrEqual(t, b.size(), maxArena>>10)
 	assert.False(t, b.full())
+}
+
+// Only a few batches are prepared ahead of the handled one. After prepare returned false for a batch,
+// the next one is prepared once that one was handled.
+func TestFrameQueue_PrepareBounded(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		goOn bool
+		want int // prepared batches while the first one is being handled
+	}{
+		{true, 1 + maxReadyBatches + 1},
+		{false, 1},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			var (
+				blocked                   = make(chan struct{})
+				prepared, handled, frames atomic.Int64
+			)
+
+			q := startedFrameQueue(1<<20, func(b *frameBatch) {
+				<-blocked
+				handled.Add(1)
+				frames.Add(int64(len(b.frames)))
+			})
+			q.startPreparing(func(*frameBatch) bool {
+				if !tc.goOn {
+					assert.Equal(t, prepared.Load(), handled.Load())
+				}
+
+				prepared.Add(1)
+
+				return tc.goOn
+			})
+
+			queueTestFrame(q, 0)
+			synctest.Wait()
+
+			for tick := range 10 * maxBatchFrames {
+				queueTestFrame(q, tick)
+			}
+
+			synctest.Wait()
+			assert.EqualValues(t, tc.want, prepared.Load())
+
+			close(blocked)
+			q.close() // also waits for the batches that weren't prepared yet
+			assert.Equal(t, prepared.Load(), handled.Load())
+			assert.EqualValues(t, 1+10*maxBatchFrames, frames.Load())
+		})
+	}
 }

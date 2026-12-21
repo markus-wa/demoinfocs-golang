@@ -177,7 +177,8 @@ func queueGoroutines(p *Parser) int {
 	buf := make([]byte, 1<<22)
 	buf = buf[:runtime.Stack(buf, true)]
 
-	return bytes.Count(buf, fmt.Appendf(nil, "(*frameQueue).run(%p", p.queue))
+	return bytes.Count(buf, fmt.Appendf(nil, "(*frameQueue).run(%p", p.queue)) +
+		bytes.Count(buf, fmt.Appendf(nil, "(*frameQueue).runPreparing(%p", p.queue))
 }
 
 // ParseNextFrame() handles its frame on the calling goroutine, so a caller can stop calling it at any frame (no Close()).
