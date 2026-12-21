@@ -357,7 +357,7 @@ func (p *Parser) ParseNextFrame() (moreFrames bool, err error) {
 		}
 	}
 
-	return p.parseNext()
+	return p.parseFrame()
 }
 
 var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
@@ -520,12 +520,20 @@ func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
 }
 
 // endFrame ends the frame with the messages added to b since the last one, see queueFrame().
-// The frames of the signon that a section of ParseSections() parses first are the first section's, they're handled uncounted.
+// The signon frames of a section of ParseSections() but the first are the first one's, they're handled uncounted.
 func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
-	b.endFrame(tick, counted && p.readerFrame >= p.section.start)
+	s := p.section
+	b.endFrame(tick, counted && (s == nil || p.readerFrame >= s.signonFrames))
 
-	if counted {
-		p.readerFrame++
+	if !counted {
+		return
+	}
+
+	p.readerFrame++
+
+	if s != nil && p.readerFrame == s.start {
+		b.msgs = append(b.msgs, queuedMsg{msg: sectionWarmingUp(false)})
+		b.endFrame(tick, false)
 	}
 }
 

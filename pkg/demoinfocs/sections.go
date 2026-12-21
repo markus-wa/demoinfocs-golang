@@ -31,31 +31,41 @@ configure is called for each section, in the order of the demo, on the calling g
 It gets the section's Parser (with opts applied) to register handlers on, it must not parse.
 If it returns an error, ParseSections returns it without parsing.
 
-Each frame of the demo belongs to exactly one section, so their events (e.g. events.Kill and events.FrameDone)
-are dispatched once. Within a section, all handlers run sequentially and in the order of the demo, like with ParseToEnd(),
+Each frame of the demo belongs to exactly one section, which dispatches the events and net-messages that ParseToEnd()
+dispatches for it, so these are dispatched once (e.g. events.Kill and events.FrameDone).
+Within a section, all handlers run sequentially and in the order of the demo, like with ParseToEnd(),
 but the handlers of different sections run concurrently. CurrentFrame() and GameState().IngameTick() are those of the demo,
-so the results of the sections can be merged by frame or tick. The first frame of a section is a full packet, which has
-the tick of the frame before it, the previous section's last frame: for that tick, the full packet's state is the last one.
+so the results of the sections can be merged by frame or tick: the events with CurrentFrame() == n belong to
+the section whose events.FrameDone has CurrentFrame() == n+1. A section can be empty.
+Each Parser's GameState() is the section's: it has the state of the demo at the section's frames,
+with these exceptions, for which a section only knows the frames since the full packet before it (about a minute):
+  - Participants() lacks the players who left before (only their userinfo string-table entries, see events.PlayerInfo).
+  - The unique IDs of cs.Equipment and cs.GrenadeProjectile are unique within a section, not across.
+  - Header().PlaybackTicks, PlaybackTime and PlaybackFrames, Progress() and FrameCount() come from the demo's
+    CDemoFileInfo at its end: before it's parsed, they're the section's own (e.g. Progress() is 0).
 
-The first section starts at the start of the demo. Each other one starts like a demo whose recording started at its full packet:
-  - Before its first frame, it handles the demo's signon frames and the net-messages that set what the frames before it
-    depend on: their string tables and ConVars. So in each section, the events and net-messages of these are dispatched
-    again, e.g. events.DataTablesParsed, events.PlayerInfo and events.ConVarsUpdated (without events.FrameDone).
-  - Its first frame creates all entities that the full packet contains, with the events the Parser dispatches for them
-    and the handlers of their creation. These events only build the section's state, they repeat earlier ones
-    (e.g. events.PlayerConnect, or events.GrenadeProjectileThrow for a grenade in the air):
-    the events of a section's first frame aren't in the demo, except events.FrameDone.
-  - GameState() is the section's. What the Parser derives from the events and entities of earlier frames,
-    not from the current entities, starts empty: e.g. who is planting or defusing the bomb, and grenades thrown before.
+To get there, a section (but the first) starts like a demo that was recorded from the full packet before its first frame:
+  - First it handles the demo's signon frames and the net-messages that set what the frames before it depend on:
+    their string tables and ConVars. So in each section, the events and net-messages of these are dispatched again,
+    e.g. events.DataTablesParsed, events.PlayerInfo and events.ConVarsUpdated (but no events.FrameDone).
+  - Then it parses the frames from the full packet before its first frame (its warm-up), which creates the entities
+    and the state derived from earlier frames (e.g. grenades in the air, who is planting the bomb).
+    The handlers registered with On() and OnNetMessage() aren't called for these frames, which belong to the section before.
+    The handlers of entities (see ServerClasses()) are, since they may register the handlers of later frames.
   - Sections don't start after a frame or net-message that they can't catch up with (e.g. a new schema),
-    or at a full packet that can't be decoded (it's skipped by the section before, see ParseToEnd()).
+    or at a full packet that can't be decoded (it's skipped, see ParseToEnd()).
+    If the warm-up fails (e.g. corrupt entity data in the full packet, which ParseToEnd() doesn't decode),
+    the section before parses the section's frames instead.
 
-Errors: if a section fails, the sections after it are stopped, and the error of the earliest section that failed
-is returned (like ParseToEnd() returns the one of the earliest frame). The errors are those of ParseToEnd(), e.g. ErrUnexpectedEndOfDemo or a *DecodeError: if a demo is truncated,
+Errors: if a section fails, the sections after it are stopped, and the error or panic of the earliest section
+that failed is returned (like ParseToEnd() returns the one of the earliest frame).
+The errors are those of ParseToEnd(), e.g. ErrUnexpectedEndOfDemo or a *DecodeError: if a demo is truncated,
 the last section returns ErrUnexpectedEndOfDemo after handling everything up to there.
+Sections that are stopped may have dispatched events of frames after the frame that failed.
 The limits on decoding corrupt data apply per section, like for a demo that starts at the section.
 If ctx is done, all sections stop and context.Cause(ctx) is returned.
-If a handler panics, all sections stop and ParseSections panics with its *PanicError on the calling goroutine.
+If a handler panics, its section stops and ParseSections panics with its *PanicError on the calling goroutine
+(after the earlier sections are done, if none of them fails).
 
 r must contain a demo in the '.DEM' format, it's read concurrently by the sections (see io.ReaderAt).
 
@@ -93,7 +103,7 @@ func ParseSections(ctx context.Context, r io.ReaderAt, configure ParserCallback,
 	for i, s := range sections {
 		p := newParserFromConfig(s.stream(r), cfg)
 		p.section = s
-		p.currentFrame.Store(int64(s.start))
+		p.currentFrame.Store(int64(s.from.frame))
 
 		err := configure(p)
 		if err != nil {
@@ -106,130 +116,191 @@ func ParseSections(ctx context.Context, r io.ReaderAt, configure ParserCallback,
 	return parseConcurrently(ctx, parsers)
 }
 
-// errSectionStopped stops the sections after one that failed, see parseConcurrently().
-var errSectionStopped = errors.New("an earlier section failed")
-
 // parseConcurrently parses the sections of ParseSections(), see there for the errors and panics.
 func parseConcurrently(ctx context.Context, parsers []*Parser) error {
 	var (
 		wg     sync.WaitGroup
 		errs   = make([]error, len(parsers))
 		panics = make([]any, len(parsers))
-		stops  = make([]context.CancelCauseFunc, len(parsers))
+		stops  = make([]context.CancelFunc, len(parsers))
 		ctxs   = make([]context.Context, len(parsers))
 	)
 
-	for i := range parsers {
-		ctxs[i], stops[i] = context.WithCancelCause(ctx)
-		defer stops[i](nil)
+	for i, p := range parsers {
+		ctxs[i], stops[i] = context.WithCancel(ctx)
+		defer stops[i]()
+
+		p.section.stopped = ctxs[i].Done()
 	}
 
-	stopFrom := func(first int) {
-		for _, stop := range stops[first:] {
-			stop(errSectionStopped)
+	stopAfter := func(i int) {
+		for _, stop := range stops[i+1:] {
+			stop()
 		}
 	}
 
 	for i, p := range parsers {
 		wg.Go(func() {
 			defer func() {
-				if r := recover(); r != nil {
-					panics[i] = r
-
-					stopFrom(0)
+				panics[i] = recover()
+				if panics[i] != nil {
+					stopAfter(i)
 				}
+
+				p.section.warmedUp(false)
 			}()
 
 			errs[i] = p.ParseToEnd(ctxs[i])
+
+			var decodeErr *DecodeError
+			if !p.section.isWarmedUp && errors.As(errs[i], &decodeErr) {
+				p.section.warmedUp(true) // the section before takes over
+
+				errs[i] = nil
+			}
+
 			if errs[i] != nil {
-				stopFrom(i + 1)
+				stopAfter(i)
 			}
 		})
 	}
 
 	wg.Wait()
 
-	for _, r := range panics {
-		if r != nil {
-			panic(r)
+	for i := range parsers {
+		if panics[i] != nil {
+			panic(panics[i])
 		}
-	}
 
-	for _, err := range errs {
-		if err != nil {
-			return err
+		if errs[i] != nil {
+			return errs[i]
 		}
 	}
 
 	return nil
 }
 
-// section is the part of the demo a Parser of ParseSections() parses. The zero value is the whole demo.
+// section is the part of the demo a Parser of ParseSections() parses, nil for the whole demo.
 type section struct {
-	signon       int64 // bytes of the demo's signon that the section parses first, 0 for the first section
-	signonFrames int
-	offset       int64 // of its first frame after the signon
-	start        int   // number of that frame, see Parser.endFrame()
-	endOffset    int64 // offset after its last frame, 0 for the end of the demo
-	end          int   // number of the frame after its last one, 0 for the end of the demo
+	signonEnd    int64 // offset of the first frame after the demo's signon, which the section parses first; 0 for the first section
+	signonFrames int   // number of frames of the signon
 	catchUp      []catchUpMsg
+	from         framePosition // the frame it parses after the signon and catch-up: the full packet of its warm-up
+	start        int           // number of its first frame, the frames from from.frame are its warm-up
+	end          int           // number of the frame after its last one, 0 for the end of the demo
+	next         *section
+
+	// The state of parsing it, see parseConcurrently() and takeOver():
+	stopped    <-chan struct{} // done when the section stops
+	started    chan struct{}   // closed once it's warmed up, or failed to
+	isWarmedUp bool            // set before started is closed, on the message-handling goroutine
+	takenOver  bool            // whether the section before parses its frames, set before started is closed
+	caughtUp   bool            // whether it caught up, see catchUp()
+	closeOnce  sync.Once
+}
+
+// warmedUp records that the section's warm-up is done, or that it failed and the section before takes over.
+// Only the first call has an effect.
+func (s *section) warmedUp(takeOver bool) {
+	s.closeOnce.Do(func() {
+		s.takenOver = takeOver
+		close(s.started)
+	})
 }
 
 // stream returns the bytes of r that the section parses.
-func (s section) stream(r io.ReaderAt) io.Reader {
-	end := s.endOffset
-	if end == 0 {
-		end = math.MaxInt64
-	}
+func (s *section) stream(r io.ReaderAt) io.Reader {
+	frames := io.NewSectionReader(r, s.from.offset, math.MaxInt64-s.from.offset)
 
-	frames := io.NewSectionReader(r, s.offset, end-s.offset)
-
-	if s.signon == 0 {
+	if s.signonEnd == 0 {
 		return frames
 	}
 
-	return io.MultiReader(io.NewSectionReader(r, 0, s.signon), frames)
+	return io.MultiReader(io.NewSectionReader(r, 0, s.signonEnd), frames)
 }
 
-// catchUpMsg is a message of the frames before a section that sets state the section depends on (e.g. a string table).
-// A section handles these before its first frame, see Parser.catchUp().
+// catchUpMsg is a message of the frames before a section's warm-up that sets state its frames depend on
+// (e.g. a string table). A section handles these before its warm-up, see Parser.catchUp().
 type catchUpMsg struct {
 	tick     ingameTickNumber
 	priority int           // of the net-message, see messagePriority()
 	msg      proto.Message // shared by the sections, which handle copies
 }
 
+// sectionWarmingUp is queued when a section's warm-up starts (true) and when it ends (false), see Parser.warmingUp.
+type sectionWarmingUp bool
+
+func (p *Parser) handleSectionWarmingUp(w sectionWarmingUp) {
+	p.warmingUp = bool(w)
+
+	if !w {
+		p.section.isWarmedUp = true
+		p.section.warmedUp(false)
+	}
+}
+
 // parseNext parses the next frame of the Parser's section of the demo, see ParseSections().
 func (p *Parser) parseNext() (more bool, err error) {
-	s := &p.section
-
-	if s.end > 0 && p.readerFrame == s.end {
-		return false, nil
+	s := p.section
+	if s == nil {
+		return p.parseFrame()
 	}
 
-	if s.signonFrames > 0 && p.readerFrame == s.signonFrames {
+	if !s.caughtUp && s.signonFrames > 0 && p.readerFrame == s.signonFrames {
 		p.catchUp()
+	}
+
+	for s.end > 0 && p.readerFrame == s.end {
+		if !s.takeOver() {
+			return false, nil
+		}
 	}
 
 	return p.parseFrame()
 }
 
-// catchUp queues the section's catch-up messages, after the signon. The frames after are those of the section.
+// catchUp queues the section's catch-up messages, after the signon. The frames after are those of its warm-up.
 func (p *Parser) catchUp() {
-	for _, m := range p.section.catchUp {
+	s := p.section
+
+	for _, m := range s.catchUp {
 		p.queueFrame(m.tick, false, proto.Clone(m.msg))
 	}
 
-	p.readerFrame = p.section.start
+	p.queueFrame(s.from.tick, false, sectionWarmingUp(true))
+
+	p.readerFrame = s.from.frame
+	s.caughtUp = true
+}
+
+// takeOver waits until the next section is warmed up and returns whether this one parses its frames instead,
+// because its warm-up failed.
+func (s *section) takeOver() bool {
+	n := s.next
+
+	select {
+	case <-n.started:
+	case <-s.stopped:
+		return false
+	}
+
+	if !n.takenOver {
+		return false
+	}
+
+	s.next, s.end = n.next, n.end
+
+	return true
 }
 
 // splitDemo splits the demo into up to n sections, see ParseSections().
-func splitDemo(r io.ReaderAt, cfg config, n int) []section {
+func splitDemo(r io.ReaderAt, cfg config, n int) []*section {
 	idx := indexDemo(r)
+	sections := []*section{{started: make(chan struct{}), isWarmedUp: true}} // the first one has no warm-up
 
 	bounds := idx.boundaries(n)
 	if len(bounds) == 0 {
-		return []section{{}}
+		return sections
 	}
 
 	// scans[i] is the range of frames before bounds[i], the last one is the one after the last bound.
@@ -238,9 +309,9 @@ func splitDemo(r io.ReaderAt, cfg config, n int) []section {
 	var wg sync.WaitGroup
 
 	for i := range scans {
-		from, to := idx.signon, int64(0)
+		from, to := framePosition{offset: idx.signonEnd, frame: idx.signonFrames}, int64(0)
 		if i > 0 {
-			from = bounds[i-1].offset
+			from = bounds[i-1]
 		}
 
 		if i < len(bounds) {
@@ -252,31 +323,37 @@ func splitDemo(r io.ReaderAt, cfg config, n int) []section {
 
 	wg.Wait()
 
-	sections := []section{{}}
-
-	var catchUp []catchUpMsg
+	var catchUp []catchUpMsg // of the frames before the range
 
 	for i, bound := range bounds {
-		if scans[i].barrier {
+		scan := scans[i]
+		if scan.barrier {
 			break
 		}
 
-		catchUp = append(catchUp[:len(catchUp):len(catchUp)], scans[i].catchUp...) // the sections before keep theirs
+		if scans[i+1].startsSection {
+			s := &section{
+				signonEnd:    idx.signonEnd,
+				signonFrames: idx.signonFrames,
+				from:         bound, // without a full packet to warm up from, its own one is its warm-up
+				start:        bound.frame + 1,
+				started:      make(chan struct{}),
+			}
 
-		if !scans[i+1].startsSection {
-			continue // the frames are the previous section's
+			before := len(scan.catchUp)
+			if scan.lastFullPacket != nil {
+				s.from, s.start, before = *scan.lastFullPacket, bound.frame, scan.catchUpBeforeLastFullPacket
+			}
+
+			s.catchUp = append(slices.Clip(catchUp), scan.catchUp[:before]...)
+
+			last := sections[len(sections)-1]
+			last.end, last.next = s.start, s
+
+			sections = append(sections, s)
 		}
 
-		last := &sections[len(sections)-1]
-		last.endOffset, last.end = bound.offset, bound.frame
-
-		sections = append(sections, section{
-			signon:       idx.signon,
-			signonFrames: idx.signonFrames,
-			offset:       bound.offset,
-			start:        bound.frame,
-			catchUp:      catchUp,
-		})
+		catchUp = append(catchUp, scan.catchUp...)
 	}
 
 	return sections
@@ -284,7 +361,7 @@ func splitDemo(r io.ReaderAt, cfg config, n int) []section {
 
 // demoIndex is what indexDemo() found.
 type demoIndex struct {
-	signon       int64 // offset of the first frame after the signon (the first DEM_Packet or DEM_FullPacket)
+	signonEnd    int64 // offset of the first frame after the signon (the first DEM_Packet or DEM_FullPacket)
 	signonFrames int
 	fullPackets  []framePosition // after the signon, the frames a section can start at
 	end          int64           // offset after the last frame
@@ -293,6 +370,7 @@ type demoIndex struct {
 type framePosition struct {
 	offset int64
 	frame  int
+	tick   ingameTickNumber
 }
 
 // indexDemo finds the full packets of the demo, which sections start at.
@@ -318,17 +396,17 @@ func indexDemo(r io.ReaderAt) (idx demoIndex) {
 
 		switch h.cmd { //nolint:exhaustive // the frames that matter for the boundaries
 		case msg.EDemoCommands_DEM_FileHeader, msg.EDemoCommands_DEM_SendTables, msg.EDemoCommands_DEM_ClassInfo:
-			if idx.signon > 0 {
+			if idx.signonEnd > 0 {
 				return idx
 			}
 
 		case msg.EDemoCommands_DEM_Packet, msg.EDemoCommands_DEM_FullPacket:
-			if idx.signon == 0 {
-				idx.signon, idx.signonFrames = idx.end, frame
+			if idx.signonEnd == 0 {
+				idx.signonEnd, idx.signonFrames = idx.end, frame
 			}
 
 			if h.cmd == msg.EDemoCommands_DEM_FullPacket {
-				idx.fullPackets = append(idx.fullPackets, framePosition{offset: idx.end, frame: frame})
+				idx.fullPackets = append(idx.fullPackets, framePosition{offset: idx.end, frame: frame, tick: h.tick})
 			}
 		}
 
@@ -348,13 +426,13 @@ func (idx demoIndex) boundaries(n int) []framePosition {
 		return nil // nothing to parse before a section
 	}
 
-	size := idx.end - idx.signon
+	size := idx.end - idx.signonEnd
 	maxDistance := size / int64(2*n)
 
 	var bounds []framePosition
 
 	for i := 1; i < n; i++ {
-		target := idx.signon + size*int64(i)/int64(n)
+		target := idx.signonEnd + size*int64(i)/int64(n)
 
 		j, _ := slices.BinarySearchFunc(idx.fullPackets, target, func(fp framePosition, target int64) int {
 			return cmp.Compare(fp.offset, target)
@@ -371,7 +449,8 @@ func (idx demoIndex) boundaries(n int) []framePosition {
 
 		fp := idx.fullPackets[j]
 
-		if abs(fp.offset-target) > maxDistance || len(bounds) > 0 && fp.offset <= bounds[len(bounds)-1].offset {
+		if fp.offset-target > maxDistance || target-fp.offset > maxDistance ||
+			len(bounds) > 0 && fp.offset <= bounds[len(bounds)-1].offset {
 			continue
 		}
 
@@ -379,14 +458,6 @@ func (idx demoIndex) boundaries(n int) []framePosition {
 	}
 
 	return bounds
-}
-
-func abs(n int64) int64 {
-	if n < 0 {
-		return -n
-	}
-
-	return n
 }
 
 // frameHead is the header of a frame, see Parser.parseFrame().
@@ -454,22 +525,25 @@ type rangeScan struct {
 	startsSection bool         // whether its first frame is a full packet that a section can start at
 	catchUp       []catchUpMsg // the messages that the sections after the range catch up with, see Parser.catchUp()
 	barrier       bool         // whether it has a frame or message that a section can't catch up with, so none starts after it
+
+	lastFullPacket              *framePosition // the last one that can be decoded, which the section after the range warms up from
+	catchUpBeforeLastFullPacket int            // the number of catchUp messages before it
 }
 
-// scanRange scans the frames from offset from up to offset to (0 for the end of the demo), see rangeScan.
+// scanRange scans the frames from the one at from up to offset to (0 for the end of the demo), see rangeScan.
 // The last range is only scanned for whether a section can start at it.
-func scanRange(r io.ReaderAt, cfg config, from, to int64) (scan rangeScan) {
-	size := to - from
+func scanRange(r io.ReaderAt, cfg config, from framePosition, to int64) (scan rangeScan) {
+	size := to - from.offset
 	if to == 0 {
-		size = math.MaxInt64 - from
+		size = math.MaxInt64 - from.offset
 	}
 
-	br := bufio.NewReaderSize(io.NewSectionReader(r, from, size), 1<<16)
+	br := bufio.NewReaderSize(io.NewSectionReader(r, from.offset, size), 1<<16)
 	sp := newParserFromConfig(nil, cfg) // for its net-message types and decryption
 
 	var payload, decoded []byte
 
-	for frame := 0; ; frame++ {
+	for pos := from; ; pos.frame++ {
 		h, ok := readFrameHeader(br)
 		if !ok || h.cmd == msg.EDemoCommands_DEM_Stop {
 			return scan
@@ -494,12 +568,10 @@ func scanRange(r io.ReaderAt, cfg config, from, to int64) (scan rangeScan) {
 		msgs, broken := sp.catchUpMsgs(h, data, err)
 
 		switch {
-		case frame == 0 && h.cmd == msg.EDemoCommands_DEM_FullPacket:
-			scan.startsSection = !broken
-
-			if to == 0 {
-				return scan
-			}
+		case h.cmd == msg.EDemoCommands_DEM_FullPacket && !broken:
+			fp := pos
+			fp.tick = h.tick
+			scan.lastFullPacket, scan.catchUpBeforeLastFullPacket = &fp, len(scan.catchUp)
 
 		case broken && h.cmd != msg.EDemoCommands_DEM_FullPacket:
 			scan.barrier = true // it can't be decoded, the error is the last section's
@@ -507,7 +579,16 @@ func scanRange(r io.ReaderAt, cfg config, from, to int64) (scan rangeScan) {
 			return scan
 		}
 
+		if pos.frame == from.frame {
+			scan.startsSection = h.cmd == msg.EDemoCommands_DEM_FullPacket && !broken
+
+			if to == 0 {
+				return scan
+			}
+		}
+
 		scan.catchUp = append(scan.catchUp, msgs...)
+		pos.offset += int64(h.headerSize) + int64(h.size)
 	}
 }
 
@@ -590,7 +671,10 @@ func (p *Parser) netMessagesCatchUp(tick ingameTickNumber, data []byte, fullPack
 		}
 
 		if encrypted {
-			catchUp, barrier = p.encryptedCatchUpType(m.(*msg.CSVCMsg_EncryptedData)) //nolint:forcetypeassert // see encrypted
+			if inner, _, ok := p.decryptedNetMessage(m.(*msg.CSVCMsg_EncryptedData)); ok { //nolint:forcetypeassert // see encrypted
+				catchUp, barrier = catchUpType(inner)
+			}
+
 			if barrier {
 				return nil, true
 			}
@@ -618,14 +702,4 @@ func catchUpType(t int32) (catchUp, barrier bool) {
 	}
 
 	return false, false
-}
-
-// encryptedCatchUpType is catchUpType() for the net-message that m contains, see Parser.handleEncryptedData().
-func (p *Parser) encryptedCatchUpType(m *msg.CSVCMsg_EncryptedData) (catchUp, barrier bool) {
-	t, _, ok := p.decryptedNetMessage(m)
-	if !ok {
-		return false, false
-	}
-
-	return catchUpType(t)
 }

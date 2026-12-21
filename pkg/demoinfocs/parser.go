@@ -93,7 +93,8 @@ type Parser struct {
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
 	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrame()
-	section                         section      // The part of the demo that's parsed, see ParseSections()
+	section                         *section     // The part of the demo that's parsed, see ParseSections()
+	warmingUp                       bool         // Whether the user's handlers are muted, see sectionWarmingUp
 	tickInterval                    float32      // Duration between ticks in seconds
 	header                          *header      // Pointer so we can check for nil
 	gameState                       *GameState
@@ -272,7 +273,7 @@ func (p *Parser) On[E any](h func(E)) (unregister func()) {
 
 	return p.eventDispatcher.RegisterHandler(func(e E) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
-		if p.aborted() {
+		if p.aborted() || p.warmingUp {
 			return
 		}
 
@@ -306,7 +307,7 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 
 	return p.msgDispatcher.RegisterHandler(func(m M) { //nolint:forbidigo // public API, registers user handlers
 		// ctx can be done before watchContext() has unregistered the handlers, see #868
-		if p.aborted() {
+		if p.aborted() || p.warmingUp {
 			return
 		}
 
@@ -404,7 +405,7 @@ func NewParser(demostream io.Reader, opts ...Option) *Parser {
 	return newParserFromConfig(demostream, cfg)
 }
 
-// ParserCallback configures a Parser (e.g. registers handlers) before ParseFile() parses the demo.
+// ParserCallback configures a Parser (e.g. registers handlers) before ParseFile() or ParseSections() parse the demo.
 type ParserCallback func(*Parser) error
 
 // ParseFile parses a demo file at the given path.
@@ -470,6 +471,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	registerInternal(&p, p.handleGameEventList)
 	registerInternal(&p, p.handleGameEvent)
 	registerInternal(&p, p.handleServerInfo)
+	registerInternal(&p, p.handleSectionWarmingUp)
 	registerInternal(&p, p.handleCreateStringTable)
 	registerInternal(&p, p.handleUpdateStringTable)
 	registerInternal(&p, p.handleSetConVar)
