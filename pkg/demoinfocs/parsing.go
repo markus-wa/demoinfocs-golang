@@ -394,7 +394,7 @@ var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
 // Outside of CSTV broadcasts, buf is only valid until the next frame is read,
 // so it must not be retained, e.g. by unmarshaling with aliasing.
 //
-// size must be within the limit for msgType, see checkFramePayloadSize().
+// size must be within the limit for the frame's command, see checkFramePayloadSize().
 // If the demo ends within the payload, it panics with io.ErrUnexpectedEOF (truncated demo).
 func (p *Parser) readFramePayload(size uint32, isCSTVBroadcast bool) (buf []byte, bp *[]byte) {
 	n := int(size)

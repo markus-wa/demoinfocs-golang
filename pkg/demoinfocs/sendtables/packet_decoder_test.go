@@ -252,11 +252,13 @@ func TestSetInstanceBaseline_Changed(t *testing.T) {
 
 		p.SetInstanceBaseline(0, w.buf)
 		assert.EqualValues(t, n, create(uint64(i)))
+		assert.Equal(t, p.decoder.baselines[0].slots, p.decoder.budget.liveSlots, "only the cached baseline is charged")
 	}
 
 	p.classesById[0].serializer = newSerializer("CArr", 1)
 
 	require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 4, noArr: true})))
+	assert.Zero(t, p.decoder.budget.liveSlots, "the replaced baseline is released, the one that failed isn't cached")
 }
 
 // A baseline that exceeds the budget isn't decoded: its updates need much more memory than the baseline.
