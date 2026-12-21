@@ -111,7 +111,8 @@ func (b *frameBatch) reset() {
 const maxReadyBatches = 2
 
 // frameQueue hands frames from the parsing goroutine to the message-handling goroutine, once start() started it.
-// Until then, publish() handles each batch on the parsing goroutine.
+// Until then (in ParseNextFrame()), publish() handles each batch on the parsing goroutine, which is then
+// the message-handling goroutine too, as the rest of the package calls the goroutine that runs the handlers.
 //
 // The message-handling goroutine takes everything that's queued at once, so the goroutines rarely wait for each other
 // and a frame that's queued while it has nothing to do is handled right away. Handled batches are reused.

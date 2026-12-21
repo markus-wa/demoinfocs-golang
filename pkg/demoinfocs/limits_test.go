@@ -14,7 +14,7 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
-func TestCloseReleasesFrameBuffers(t *testing.T) {
+func TestParseToEnd_ReleasesFrameBuffers(t *testing.T) {
 	t.Parallel()
 
 	// random, so the compressed payload is larger than maxPooledBuffer too
@@ -31,6 +31,13 @@ func TestCloseReleasesFrameBuffers(t *testing.T) {
 	p := NewParser(bytes.NewReader(handmadeDemo(fileHeaderFrame(t),
 		compressedFrame(msg.EDemoCommands_DEM_AnimationData, 0, payload), stopFrame())))
 
+	for p.largeFrameBuf == nil {
+		more, err := p.ParseNextFrame()
+		require.NoError(t, err)
+		require.True(t, more, "the large frame needs largeFrameBuf")
+	}
+
+	require.NotNil(t, p.snappyScratch)
 	require.NoError(t, p.ParseToEnd(t.Context()))
 	assert.Nil(t, p.largeFrameBuf, "released once parsing is done")
 	assert.Nil(t, p.snappyScratch)

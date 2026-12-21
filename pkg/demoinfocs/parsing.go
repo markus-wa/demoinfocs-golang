@@ -247,7 +247,7 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 	// also if the demo is truncated or corrupt. Their errors take precedence, see abortState.
 	p.abort.setReaderError(readerErr)
 
-	// Handles every queued message, then stops the message-handling goroutine, so nothing runs between calls.
+	// Handles every queued message.
 	// After a handler panic the handlers are unregistered already (see abortState.setPanic()),
 	// so this just empties the queue.
 	p.queue.sync()
@@ -279,8 +279,8 @@ func (p *Parser) finishParsing(r any, readerErr error, last bool, stopWatchingCo
 }
 
 // readerFailure converts the panic r of the parsing goroutine into an error.
-// A panic of user code (the demo stream, see demoReader; no handler runs on the parsing goroutine) is recorded
-// instead, nil is returned.
+// A panic of user code (the demo stream, see demoReader; handler panics are recovered by handleFrames()) is
+// recorded instead, nil is returned.
 func (p *Parser) readerFailure(r any) error {
 	switch classifyPanic(r) {
 	case panics.KindUser:
@@ -307,6 +307,7 @@ func (p *Parser) readerFailure(r any) error {
 func (p *Parser) markDone(err error) {
 	p.queue.close()
 
+	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
 	p.snappyScratch = nil

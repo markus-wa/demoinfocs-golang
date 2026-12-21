@@ -65,7 +65,8 @@ To stop parsing from a handler, cancel the context passed to ParseToEnd() - don'
 
 Concurrency: all handlers (event, net-message and entity handlers) run sequentially, one at a time,
 so they can share state without synchronization: on a goroutine of ParseToEnd(), on the calling goroutine
-with ParseNextFrame(). GameState() and the objects it returns are only safe to read inside handlers (or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
+with ParseNextFrame(). GameState() and the objects it returns are only safe to read inside handlers
+(or after parsing). CurrentFrame(), Progress() and FrameCount() are safe to call from any goroutine,
 e.g. to show the progress in a UI.
 To stop parsing from another goroutine, cancel the context passed to ParseToEnd().
 The Parser holds no goroutine or other resource between calls, so it needs no Close().
@@ -376,7 +377,6 @@ func poolBitReader(r *bit.BitReader) {
 // Only a *broadcast.Reader passed directly is detected, not one wrapped in another reader (e.g. bufio.Reader).
 // The stream isn't read until parsing starts (see ParseToEnd() and ParseNextFrame()).
 // The Parser doesn't close the stream: whoever opened it closes it.
-// The Parser holds no goroutine between ParseToEnd() / ParseNextFrame() calls, so it needs no Close().
 //
 // Example for a live CSTV broadcast:
 //

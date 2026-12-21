@@ -26,7 +26,7 @@ func newInternalHandlerTestParser(t *testing.T) *Parser {
 	return p
 }
 
-// dispatchQueued dispatches a message via the message queue (= the message-handling goroutine, like during parsing).
+// dispatchQueued dispatches a message via the message queue, which handles it right away (like ParseNextFrame()).
 func dispatchQueued(p *Parser) {
 	p.queueFrame(0, false, &internalHandlerTestMsg{})
 
