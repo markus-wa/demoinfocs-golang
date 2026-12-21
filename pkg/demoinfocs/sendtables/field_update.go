@@ -44,6 +44,11 @@ func grow[E any](s []E, n int) []E {
 	return append(make([]E, 0, max(2*cap(s), len(s)+n, 64)), s...)
 }
 
+// maxFieldPaths bounds the field paths of one entity update, which are all read before their values,
+// so crafted paths with indices in range can't allocate GBs (#903).
+// The most across 92 real demos (2023-2026) is 3,482, in the first entity message.
+const maxFieldPaths = 1 << 16
+
 // readPaths reads the field paths of an entity update and adds an update of kindUnread for each.
 //
 //nolint:funlen
@@ -57,6 +62,11 @@ func (u *fieldUpdates) readPaths(r *reader) {
 	)
 
 	for {
+		// n counts the paths and their parents, so it's at least the number of paths.
+		if n > maxFieldPaths {
+			_panicf("more than %d field paths in an entity update: corrupt or desynced demo bitstream", maxFieldPaths)
+		}
+
 		// Checked while the paths are read, so corrupt data can't make a lot of them (#873). Negative ones fail when applied.
 		// All indices added so far are at most last.
 		if last > maxFieldIndex {
