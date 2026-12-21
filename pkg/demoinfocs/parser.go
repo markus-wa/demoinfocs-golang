@@ -93,6 +93,7 @@ type Parser struct {
 	currentFrame                    atomic.Int64 // Demo-frame, not ingame-tick. Atomic: CurrentFrame() / Progress() may be polled from any goroutine
 	playbackFrames                  atomic.Int64 // Number of frames of the demo (from CDemoFileInfo). Not in header (unlike PlaybackTicks): Progress() / FrameCount() read it from any goroutine
 	readerFrame                     int          // Like currentFrame, but counted on the parsing goroutine, see queueFrame()
+	section                         section      // The part of the demo that's parsed, see ParseSections()
 	tickInterval                    float32      // Duration between ticks in seconds
 	header                          *header      // Pointer so we can check for nil
 	gameState                       *GameState

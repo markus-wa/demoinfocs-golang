@@ -182,7 +182,7 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
 	for {
-		more, err := p.parseFrame()
+		more, err := p.parseNext()
 		if err != nil {
 			return err
 		}
@@ -357,7 +357,7 @@ func (p *Parser) ParseNextFrame() (moreFrames bool, err error) {
 		}
 	}
 
-	return p.parseFrame()
+	return p.parseNext()
 }
 
 var demoCommandMsgsCreators = map[msg.EDemoCommands]func() proto.Message{
@@ -520,8 +520,9 @@ func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
 }
 
 // endFrame ends the frame with the messages added to b since the last one, see queueFrame().
+// The frames of the signon that a section of ParseSections() parses first are the first section's, they're handled uncounted.
 func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
-	b.endFrame(tick, counted)
+	b.endFrame(tick, counted && p.readerFrame >= p.section.start)
 
 	if counted {
 		p.readerFrame++
