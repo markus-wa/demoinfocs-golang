@@ -153,10 +153,8 @@ func parseConcurrently(ctx context.Context, parsers []*Parser) error {
 			errs[i] = p.ParseToEnd(ctxs[i])
 
 			var decodeErr *DecodeError
-			if !p.section.isWarmedUp && errors.As(errs[i], &decodeErr) {
-				p.section.warmedUp(true) // the section before takes over
-
-				errs[i] = nil
+			if errors.As(errs[i], &decodeErr) && p.section.warmedUp(true) {
+				errs[i] = nil // the section before takes over
 			}
 
 			if errs[i] != nil {
@@ -191,21 +189,24 @@ type section struct {
 	next         *section
 
 	// The state of parsing it, see parseConcurrently() and takeOver():
-	stopped    <-chan struct{} // done when the section stops
-	started    chan struct{}   // closed once it's warmed up, or failed to
-	isWarmedUp bool            // set before started is closed, on the message-handling goroutine
-	takenOver  bool            // whether the section before parses its frames, set before started is closed
-	caughtUp   bool            // whether it caught up, see catchUp()
-	closeOnce  sync.Once
+	stopped   <-chan struct{} // done when the section stops
+	started   chan struct{}   // closed once it's warmed up, or failed to
+	takenOver bool            // whether the section before parses its frames, set before started is closed
+	caughtUp  bool            // whether it caught up, see catchUp()
+	closeOnce sync.Once
 }
 
 // warmedUp records that the section's warm-up is done, or that it failed and the section before takes over.
-// Only the first call has an effect.
-func (s *section) warmedUp(takeOver bool) {
+// Only the first call has an effect, it returns true.
+func (s *section) warmedUp(takeOver bool) (first bool) {
 	s.closeOnce.Do(func() {
 		s.takenOver = takeOver
 		close(s.started)
+
+		first = true
 	})
+
+	return first
 }
 
 // stream returns the bytes of r that the section parses.
@@ -234,7 +235,6 @@ func (p *Parser) handleSectionWarmingUp(w sectionWarmingUp) {
 	p.warmingUp = bool(w)
 
 	if !w {
-		p.section.isWarmedUp = true
 		p.section.warmedUp(false)
 	}
 }
@@ -296,7 +296,10 @@ func (s *section) takeOver() bool {
 // splitDemo splits the demo into up to n sections, see ParseSections().
 func splitDemo(r io.ReaderAt, cfg config, n int) []*section {
 	idx := indexDemo(r)
-	sections := []*section{{started: make(chan struct{}), isWarmedUp: true}} // the first one has no warm-up
+	first := &section{started: make(chan struct{})}
+	first.warmedUp(false) // it has no warm-up
+
+	sections := []*section{first}
 
 	bounds := idx.boundaries(n)
 	if len(bounds) == 0 {
