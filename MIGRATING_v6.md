@@ -153,6 +153,8 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `ParserWarn` of type `WarnTypeUnknownProtobufMessage`: net-message handler `func(events.ParserWarn)` → `p.On(func(events.ParserWarn))`; net-message handlers no longer receive any `ParserWarn`.
 - `ParserWarn` of type `WarnTypeUnknownDemoCommandMessageType`: dispatched on the parsing goroutine, concurrently with other handlers → on the handlers' goroutine, in order with the frames. All handlers now run sequentially, one at a time.
 - `ParserWarn.Type` of an unknown game-event, an unknown `SayText2` `MsgName` and a rank update for an unknown player: `WarnTypeUndefined` → `WarnTypeUnknownGameEvent` / `WarnTypeUnknownSayText2MsgName` / `WarnTypeRankUpdateUnknownPlayer`.
+- Unknown demo commands: skipped at any size and not counted → above 16 MiB `ErrDecodeFailed`; each one counts as a frame (`CurrentFrame()`, `FrameDone`).
+- A game-event without a descriptor or with fewer keys than its descriptor: parsing fails → skipped with `ParserWarn{Type: WarnTypeBrokenGameEvent}`, no `GenericGameEvent`.
 - Bot take-overs: `pl.Inventory` of the human only (the bot kept its weapons from before the take-over) → `Weapons()`, `ActiveWeapon()`, `FlashbangCount()`, `IsDefusing()`, `IsPlanting()`, `IsReloading()` of the human and of the bot both read the bot's pawn.
 - `eq.Owner()` of a destroyed weapon: nil → its last owner.
 - `PlayerInfo.XUID` from a `[U:1:N]` networkid (when `player_connect`'s `xuid` is 0): account ID `N*2+1` → `N`; an unparseable networkid: parsing fails → `ParserWarn{Type: WarnTypeXUIDParsingFailure}` and XUID 0.

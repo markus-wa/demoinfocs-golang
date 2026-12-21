@@ -57,6 +57,12 @@ func (u *fieldUpdates) readPaths(r *reader) {
 	)
 
 	for {
+		// Checked while the paths are read, so corrupt data can't make a lot of them (#873). Negative ones fail when applied.
+		// All indices added so far are at most last.
+		if last > maxFieldIndex {
+			failFieldIndex(&fp, last)
+		}
+
 		var x uint64
 
 		if i := pos >> 3; i+8 <= uint(len(buf)) {
@@ -98,6 +104,10 @@ func (u *fieldUpdates) readPaths(r *reader) {
 			last += int(v) + 5
 			pos += vSize
 		case fpOpFieldPathEncodeFinish:
+			if last > maxFieldIndex {
+				failFieldIndex(&fp, last)
+			}
+
 			r.skip(pos - r.pos)
 
 			u.updates = updates[:n]
@@ -119,6 +129,12 @@ func (u *fieldUpdates) readPaths(r *reader) {
 		updates[n] = fieldUpdate{index: uint32(last), kind: kindUnread}
 		n++
 	}
+}
+
+// failFieldIndex panics for the last component z of fp, which is out of range, see readPaths().
+func failFieldIndex(fp *fieldPath, z int) {
+	fp.path[fp.last] = int32(z)
+	validateFieldIndex(z, fp)
 }
 
 // decode reads an update of an entity with fields of ser from r and adds its field updates.

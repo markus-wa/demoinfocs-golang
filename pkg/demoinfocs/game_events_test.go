@@ -885,6 +885,39 @@ func TestHandleGameEvent_UnknownEventWarns(t *testing.T) {
 	assert.Equal(t, events.WarnTypeUnknownGameEvent, warns[0].Type)
 }
 
+// A game-event that doesn't match its descriptor (corrupt or from another game version) is skipped with a warning.
+func TestHandleGameEvent_BrokenEventWarns(t *testing.T) {
+	for name, ge := range map[string]*msg.CMsgSource1LegacyGameEvent{
+		"unknown ID":   {Eventid: proto.Int32(2)},
+		"too few keys": {Eventid: proto.Int32(1), Keys: []*msg.CMsgSource1LegacyGameEventKeyT{{ValShort: proto.Int32(3)}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newParser()
+
+			var (
+				warns   []events.ParserWarn
+				generic int
+			)
+
+			p.On(func(e events.ParserWarn) { warns = append(warns, e) })
+			p.On(func(events.GenericGameEvent) { generic++ })
+
+			p.gameEventDescs = map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT{
+				1: {Name: proto.String("player_death"), Keys: []*msg.CMsgSource1LegacyGameEventListKeyT{
+					{Name: proto.String("userid")}, {Name: proto.String("attacker")},
+				}},
+			}
+
+			p.handleGameEvent(ge)
+
+			require.Len(t, warns, 1)
+			assert.Equal(t, events.WarnTypeBrokenGameEvent, warns[0].Type)
+			assert.Zero(t, generic, "the event is skipped")
+			assert.False(t, p.aborted(), "no decode error")
+		})
+	}
+}
+
 // CS2's bomb_dropped game-event has the C4's entity-ID in entindex.
 func TestBombDropped_EntityIDFromEntindex(t *testing.T) {
 	p := NewParser(rand.Reader)
@@ -996,17 +1029,23 @@ func TestHandleGameEvent_PlayerSoundHandlers(t *testing.T) {
 	})
 }
 
-// A game event with fewer values than its descriptor has keys is invalid, whether or not something handles it.
+// A game event with fewer values than its descriptor has keys is skipped with a warning, whether or not something handles it.
 func TestHandleGameEvent_MissingValuesWithoutHandler(t *testing.T) {
 	p := NewParser(rand.Reader)
 	newTestPlayer(p, 1, 2, 3)
+
+	var warns []events.ParserWarn
+
+	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
 
 	p.gameEventDescs = map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT{1: {
 		Name: proto.String("player_sound"),
 		Keys: []*msg.CMsgSource1LegacyGameEventListKeyT{{Name: proto.String("radius")}},
 	}}
 
-	assert.Panics(t, func() { p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)}) })
+	assert.NotPanics(t, func() { p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)}) })
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeBrokenGameEvent, warns[0].Type)
 }
 
 // Inferno fire properties without a value hold the default (not burning), e.g. the flag of an

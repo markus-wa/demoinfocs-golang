@@ -224,6 +224,7 @@ func TestOversizeFrame(t *testing.T) {
 		{"compressed packet", msg.EDemoCommands_DEM_Packet | msg.EDemoCommands_DEM_IsCompressed, maxFramePayload + 1},
 		{"animation data", msg.EDemoCommands_DEM_AnimationData, maxAnimationDataPayload + 1},
 		{"max uint32", msg.EDemoCommands_DEM_Packet, 1<<32 - 1},
+		{"unknown command", msg.EDemoCommands(50), maxFramePayload + 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			demo := handmadeDemo(fileHeaderFrame(t), frameHeader(tc.cmd, 0, tc.size), make([]byte, 64))
@@ -788,7 +789,7 @@ func TestUnknownDemoCommand_Skipped(t *testing.T) {
 
 	frames, err := parse(t, demo)
 	require.NoError(t, err)
-	assert.Equal(t, 2, frames) // the unknown frame isn't counted
+	assert.Equal(t, 3, frames, "the unknown frame is counted")
 }
 
 // fuzzSeeds returns handmade demos for FuzzParse.

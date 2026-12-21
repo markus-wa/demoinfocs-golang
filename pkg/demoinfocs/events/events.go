@@ -759,6 +759,10 @@ const (
 	// WarnTypeRankUpdateUnknownPlayer occurs when a rank update is for a player (by SteamID32) the parser doesn't know.
 	// The RankUpdate event is still dispatched, with a nil Player.
 	WarnTypeRankUpdateUnknownPlayer
+
+	// WarnTypeBrokenGameEvent occurs when a game-event doesn't match the game-event descriptors:
+	// its ID has no descriptor, or it has fewer keys than its descriptor. The event is skipped, no GenericGameEvent is dispatched.
+	WarnTypeBrokenGameEvent
 )
 
 // ParserWarn signals that a non-fatal problem occurred during parsing.
@@ -893,6 +897,8 @@ type ConVarsUpdated struct {
 // Only dispatched when the information for a slot changes, not for identical re-sends.
 // Info.Name is the Steam name, which may differ from the in-game Player.Name() (e.g. on FACEIT).
 type PlayerInfo struct {
+	// Index is the player's slot for info from the userinfo string-table (in regular demos the controller's
+	// entity ID - 1), and the user ID as in Info.UserID for info from the player_connect game-event.
 	Index int
 	Info  cs.PlayerInfo
 }

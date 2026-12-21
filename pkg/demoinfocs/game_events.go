@@ -30,6 +30,19 @@ func (p *Parser) handleGameEventList(gel *msg.CMsgSource1LegacyGameEventList) {
 	}
 }
 
+// brokenGameEvent returns why ge doesn't match its descriptor desc, or "" if it does.
+func brokenGameEvent(desc *msg.CMsgSource1LegacyGameEventListDescriptorT, ge *msg.CMsgSource1LegacyGameEvent) string {
+	switch {
+	case desc == nil:
+		return fmt.Sprintf("skipped game-event with unknown ID %d", ge.GetEventid())
+	case len(ge.GetKeys()) < len(desc.GetKeys()):
+		return fmt.Sprintf("skipped game-event %q with %d keys, its descriptor has %d",
+			desc.GetName(), len(ge.GetKeys()), len(desc.GetKeys()))
+	}
+
+	return ""
+}
+
 func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 	if p.aborted() {
 		return
@@ -54,6 +67,12 @@ func (p *Parser) handleGameEvent(ge *msg.CMsgSource1LegacyGameEvent) {
 	}
 
 	desc := p.gameEventDescs[ge.GetEventid()]
+
+	if broken := brokenGameEvent(desc, ge); broken != "" {
+		p.eventDispatcher.Dispatch(events.ParserWarn{Type: events.WarnTypeBrokenGameEvent, Message: broken})
+
+		return
+	}
 
 	debugGameEvent(desc, ge)
 
