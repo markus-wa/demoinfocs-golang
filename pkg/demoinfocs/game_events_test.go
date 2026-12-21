@@ -581,7 +581,7 @@ func newPlayerWithPawnHealth(p *Parser, health int) *cs.Player {
 		stfake.P("m_hPlayerPawn", uint64(pawnHandle)),
 	)
 
-	p.gameState.entities[pawnHandle] = stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health)))
+	p.gameState.setEntity(pawnHandle, stfake.NewPawn(pawnHandle, stfake.P("m_iHealth", int32(health))))
 
 	victim := csNewPlayer(demoInfoProvider{parser: p})
 	csPlayer(victim).Entity = controller
@@ -651,8 +651,8 @@ func TestPlayerHurt_HealthDamageTakenUsesTheHitPawn(t *testing.T) {
 	// 0xc62100c8 is index 200 and serial 0x18c42, of which networked handles keep the lower 10 bits (66).
 	const hitPawnHandle, hitPawnID = int32(-0x39deff38), 200
 
-	p.gameState.entities[hitPawnID] = stfake.New(stfake.Spec{Class: "CCSPlayerPawn", ID: hitPawnID, Serial: 66,
-		Props: []stfake.Prop{stfake.P("m_iHealth", int32(30))}})
+	p.gameState.setEntity(hitPawnID, stfake.New(stfake.Spec{Class: "CCSPlayerPawn", ID: hitPawnID, Serial: 66,
+		Props: []stfake.Prop{stfake.P("m_iHealth", int32(30))}}))
 
 	var got []events.PlayerHurt
 	p.On(func(e events.PlayerHurt) {
@@ -749,11 +749,11 @@ func TestEntityKilled_DispatchesOtherDeathForNonPlayerEntity(t *testing.T) {
 		Props: []stfake.Prop{stfake.Pos(r3.Vector{X: 1, Y: 2, Z: 3})},
 	})
 
-	p.gameState.entities[5] = killed
+	p.gameState.setEntity(5, killed)
 
 	inflictor := stfake.New(stfake.Spec{Class: "CInferno", ID: 12})
 
-	p.gameState.entities[12] = inflictor
+	p.gameState.setEntity(12, inflictor)
 
 	var got []events.OtherDeath
 	p.On(func(e events.OtherDeath) {
@@ -779,7 +779,7 @@ func TestEntityKilled_SkipsPlayerPawns(t *testing.T) {
 	for _, className := range []string{"CCSPlayerPawn", "CCSPlayerPawnBase"} {
 		killed := stfake.New(stfake.Spec{Class: className, ID: 5})
 
-		p.gameState.entities[5] = killed
+		p.gameState.setEntity(5, killed)
 
 		var got []events.OtherDeath
 		p.On(func(e events.OtherDeath) {

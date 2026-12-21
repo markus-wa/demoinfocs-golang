@@ -27,7 +27,7 @@ func newWeaponsHarness(t *testing.T) (*binderHarness, *cs.Player, *st.Entity) {
 	stfake.Create(h.newHarnessController(1, testSteamIDA, "A", 2))
 
 	pawn := h.newHarnessPawn(2, 1)
-	h.gameState.entities[2] = pawn
+	h.gameState.setEntity(2, pawn)
 	stfake.Create(pawn)
 
 	pl := h.gameState.playersByEntityID[1]

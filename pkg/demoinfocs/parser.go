@@ -615,7 +615,7 @@ func (p demoInfoProvider) FindEntityByHandle(handle st.Handle) *st.Entity {
 }
 
 func (p demoInfoProvider) FindEntityByID(id int) *st.Entity {
-	return p.parser.gameState.entities[id]
+	return p.parser.gameState.entity(id)
 }
 
 func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *cs.Equipment {

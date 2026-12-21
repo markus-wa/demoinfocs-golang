@@ -240,7 +240,7 @@ func TestGameState_EntityByHandle_Serial(t *testing.T) {
 
 	gs := newGameState(demoInfoProvider{})
 	entity := stfake.New(stfake.Spec{ID: id, Serial: 1029}) // handle serial 1029 & 1023 = 5
-	gs.entities[id] = entity
+	gs.setEntity(id, entity)
 
 	assert.Same(t, entity, gs.EntityByHandle(handle(5)))
 	assert.Nil(t, gs.EntityByHandle(handle(4)))
@@ -384,7 +384,7 @@ func newPlayerOnTeam(team cs.Team) *cs.Player {
 // has the given properties.
 func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *cs.Player {
 	controller := stfake.NewEntity(entityID, append(props, stfake.P("m_iConnected", uint32(0)))...)
-	p.gameState.entities[entityID] = controller
+	p.gameState.setEntity(entityID, controller)
 
 	pl := csNewPlayer(p.demoInfoProvider)
 	state := csPlayer(pl)
@@ -426,7 +426,7 @@ func TestGameState_Hostages(t *testing.T) {
 func newSpottablePlayer(p *Parser, entityID int, steamID uint64, spottedByMask uint64) *cs.Player {
 	pawnID := entityID + 100
 
-	p.gameState.entities[pawnID] = stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask))
+	p.gameState.setEntity(pawnID, stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask)))
 
 	pl := newPlayerWithController(p, entityID,
 		stfake.P("m_hPawn", uint64(pawnID)),
@@ -458,4 +458,29 @@ func TestParticipants_SpottersOf_SpottedBy_Sorted(t *testing.T) {
 		assert.Equal(t, expected, ptcp.SpottersOf(spotter))
 		assert.Equal(t, expected, ptcp.SpottedBy(spotter))
 	}
+}
+
+// entity() reads what the entities map has, also for IDs beyond the dense ones.
+func TestGameState_Entity(t *testing.T) {
+	gs := newGameState(demoInfoProvider{})
+	a, b, c := stfake.NewEntity(1), stfake.NewEntity(5), stfake.NewEntity(maxDenseEntityID)
+
+	gs.setEntity(5, b)
+	gs.setEntity(1, a)
+	gs.setEntity(maxDenseEntityID, c)
+	gs.setEntity(-1, c)
+
+	assert.Same(t, a, gs.entity(1))
+	assert.Same(t, b, gs.entity(5))
+	assert.Same(t, c, gs.entity(maxDenseEntityID))
+	assert.Same(t, c, gs.entity(-1))
+	assert.Nil(t, gs.entity(3))
+	assert.Nil(t, gs.entity(6))
+
+	gs.deleteEntity(5)
+	gs.deleteEntity(maxDenseEntityID)
+
+	assert.Nil(t, gs.entity(5))
+	assert.Nil(t, gs.entity(maxDenseEntityID))
+	assert.Equal(t, map[int]*st.Entity{1: a, -1: c}, gs.Entities())
 }
