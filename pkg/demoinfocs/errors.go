@@ -23,6 +23,9 @@ var (
 	// ErrDecodeFailed signals that some data of the demo couldn't be decoded, see DecodeError.
 	ErrDecodeFailed = errors.New("failed to decode demo data (ErrDecodeFailed)")
 
+	// ErrParserClosed is returned by ParseToEnd() and ParseNextFrame() after an unfinished parser is closed.
+	ErrParserClosed = errors.New("parser closed (ErrParserClosed)")
+
 	// ErrParserStopped is returned by ParseToEnd() / ParseNextFrame() when they are called again after
 	// a handler panicked (see PanicError), the parser can't continue after that.
 	ErrParserStopped = errors.New("parser stopped after a handler panicked (ErrParserStopped)")

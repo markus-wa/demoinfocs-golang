@@ -212,6 +212,35 @@ func TestNewParser_DoesntReadTheStream(t *testing.T) {
 	assert.NoError(t, p.Close())
 }
 
+func TestParser_CloseBeforeParsing(t *testing.T) {
+	p := NewParser(panickingReader{})
+	require.NoError(t, p.Close())
+
+	assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrParserClosed)
+}
+
+func TestParser_CloseBetweenFrames(t *testing.T) {
+	p := NewParser(bytes.NewReader(handmadeDemo(demoPacketFrame(t, nil))))
+	more, err := p.ParseNextFrame()
+	require.NoError(t, err)
+	require.True(t, more)
+	require.NoError(t, p.Close())
+
+	more, err = p.ParseNextFrame()
+	assert.False(t, more)
+	assert.ErrorIs(t, err, ErrParserClosed)
+	assert.NotErrorIs(t, err, ErrDecodeFailed)
+	assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrParserClosed)
+}
+
+func TestParser_ClosePreservesParseError(t *testing.T) {
+	p := NewParser(bytes.NewReader(nil))
+	require.ErrorIs(t, p.ParseToEnd(t.Context()), ErrUnexpectedEndOfDemo)
+	require.NoError(t, p.Close())
+
+	assert.ErrorIs(t, p.ParseToEnd(t.Context()), ErrUnexpectedEndOfDemo)
+}
+
 func TestParseToEnd_ReadError(t *testing.T) {
 	p := NewParser(iotest.ErrReader(io.ErrClosedPipe))
 	defer p.Close()

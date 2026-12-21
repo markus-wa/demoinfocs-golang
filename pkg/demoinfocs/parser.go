@@ -94,7 +94,7 @@ type Parser struct {
 	gameState                       *GameState
 	demoInfoProvider                demoInfoProvider // Provides demo infos to other packages that the core package depends on
 	abort                           abortState       // Why parsing stops (errors, cancellation, handler panics), see aborted()
-	done                            bool             // Set once parsing has finished (successfully or not), see finishParsing()
+	done                            bool             // Set once parsing has finished or the parser has been closed
 	doneErr                         error            // The result of parsing once done is set
 	source2FallbackGameEventListBin []byte           // sv_hibernate_when_empty bug workaround
 	ignorePacketEntitiesPanic       bool             // Report PacketEntities decoding failures as ParserWarn instead of failing (some POV demos have rare broken PacketEntities)
@@ -314,13 +314,17 @@ func (p *Parser) OnNetMessage[M proto.Message](h func(M)) (unregister func()) {
 // If the demo stream passed to NewParser() implements io.Closer, it's closed too.
 // This must be called before discarding the Parser to avoid memory leaks.
 // Returns an error if closing of underlying resources fails (all of them are closed regardless).
+// If parsing hasn't finished, subsequent ParseToEnd() and ParseNextFrame() calls return ErrParserClosed.
+// Closing a finished parser preserves its result.
 //
 // Close must not be called while ParseToEnd() or ParseNextFrame() is running,
 // neither from another goroutine nor from a handler: it's a data race that can make parsing hang or fail.
 // To stop parsing early, cancel the context passed to ParseToEnd(), wait for it to return and then call Close()
 // (with ParseNextFrame(), stop calling it, then call Close()).
 func (p *Parser) Close() error {
-	p.msgDispatcher.RemoveAllQueues()
+	if !p.done {
+		p.markDone(ErrParserClosed)
+	}
 
 	// Release the reused frame buffers (up to maxRetainedBuffer each), callers may keep the Parser around.
 	p.largeFrameBuf = nil
