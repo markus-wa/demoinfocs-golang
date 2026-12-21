@@ -672,6 +672,8 @@ func (p *Parser) parseFrame() (more bool, err error) {
 	// so the rest of the demo can't be read either, not even when it's a DEM_FullPacket (see below).
 	err = checkFramePayloadSize(msgType, size)
 	if err != nil {
+		p.queueFrame(ingameTick, false) // its tick is still the current one
+
 		return false, newDecodeError(err, p.readerFrame)
 	}
 
