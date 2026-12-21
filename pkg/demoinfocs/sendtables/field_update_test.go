@@ -109,8 +109,9 @@ func TestUnreadPath(t *testing.T) {
 	assert.Equal(t, []int32{3}, u.unreadPath(), "the paths of the entity before don't count")
 }
 
-// apply() counts a change of the entity before each update handler it calls, and once all are set: a read in a
-// handler, or after apply(), is never of the version of an earlier read with other values (see stbridge.Version).
+// apply() counts a change of the entity before it sets values, and before and after each update handler it calls: a
+// read in a handler, or after apply(), is never of the version of an earlier read with other values (see
+// stbridge.Version).
 func TestApply_ChangedBeforeHandlersAndAfter(t *testing.T) {
 	value := &field{decoder: fieldDecoder{kind: decodeBits, bits: 32, typ: kindUint64}}
 	e := &Entity{
