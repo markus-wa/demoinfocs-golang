@@ -846,9 +846,26 @@ func TestPlayerConnect_UnparseableNetworkIDWarns(t *testing.T) {
 	})
 
 	assert.False(t, p.aborted())
-	assert.Len(t, warns, 1)
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeXUIDParsingFailure, warns[0].Type)
 	assert.Error(t, warns[0].Err)
 	assert.Equal(t, uint64(0), p.entityBinder.rawPlayers[3].XUID)
+}
+
+func TestHandleGameEvent_UnknownEventWarns(t *testing.T) {
+	p := newParser()
+
+	var warns []events.ParserWarn
+	p.On(func(e events.ParserWarn) { warns = append(warns, e) })
+
+	p.gameEventDescs = map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT{
+		1: {Name: proto.String("not_a_known_event")},
+	}
+
+	p.handleGameEvent(&msg.CMsgSource1LegacyGameEvent{Eventid: proto.Int32(1)})
+
+	require.Len(t, warns, 1)
+	assert.Equal(t, events.WarnTypeUnknownGameEvent, warns[0].Type)
 }
 
 // CS2's bomb_dropped game-event has the C4's entity-ID in entindex.

@@ -374,13 +374,9 @@ func (p *Parser) unregisterAllHandlers() {
 	}
 }
 
-func (p *Parser) poolBitReader(r *bit.BitReader) {
-	err := r.Pool()
-	if err != nil {
-		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: err.Error(),
-		})
-	}
+// poolBitReader pools r, which must wrap an in-memory reader: Pool() only fails when closing the underlying reader does.
+func poolBitReader(r *bit.BitReader) {
+	_ = r.Pool()
 }
 
 // NewParser creates a new Parser.

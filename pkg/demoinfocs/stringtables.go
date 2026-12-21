@@ -167,7 +167,7 @@ func (p *Parser) parseStringTable(
 		})
 	}()
 
-	// Runs before the warning above. Handler panics (e.g. of a ParserWarn handler, see poolBitReader()) propagate.
+	// Runs before the warning above.
 	defer panics.RecoverDecode(&failure)
 
 	// Create a reader for the buffer
@@ -287,7 +287,7 @@ func (p *Parser) parseStringTable(
 		}
 	}
 
-	p.poolBitReader(r)
+	poolBitReader(r)
 
 	return items
 }

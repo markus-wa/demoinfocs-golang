@@ -743,6 +743,22 @@ const (
 	// Expected for properties newer than the demo (e.g. viewmodel props in 2023 demos), otherwise the
 	// property may have been renamed in a game update. ParserWarn.Err is a *sendtables.PropertyNotFoundError.
 	WarnTypeMissingProperty
+
+	// WarnTypeUnknownGameEvent occurs when a game-event has no handler entry, i.e. its name is new to this parser version.
+	// The event is still dispatched as GenericGameEvent.
+	WarnTypeUnknownGameEvent
+
+	// WarnTypeXUIDParsingFailure occurs when the XUID of a player can't be parsed from the networkid of a player_connect game-event,
+	// the XUID is then 0. ParserWarn.Err is the parse error.
+	WarnTypeXUIDParsingFailure
+
+	// WarnTypeUnknownSayText2MsgName occurs when a SayText2 net-message has an unknown MsgName.
+	// No ChatMessage is dispatched for it, the SayText2 event still is.
+	WarnTypeUnknownSayText2MsgName
+
+	// WarnTypeRankUpdateUnknownPlayer occurs when a rank update is for a player (by SteamID32) the parser doesn't know.
+	// The RankUpdate event is still dispatched, with a nil Player.
+	WarnTypeRankUpdateUnknownPlayer
 )
 
 // ParserWarn signals that a non-fatal problem occurred during parsing.

@@ -20,6 +20,7 @@ func TestEnumStrings(t *testing.T) {
 		{HitGroupGear, "Gear"},
 		{HitGroup(9), "HitGroup(9)"},
 		{WarnTypeUnknownGrenadeModel, "UnknownGrenadeModel"},
+		{WarnTypeRankUpdateUnknownPlayer, "RankUpdateUnknownPlayer"},
 	}
 
 	for _, tc := range tests {

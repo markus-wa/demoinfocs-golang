@@ -106,7 +106,7 @@ func (p *Parser) handleMessageSayText2(msg *msg.CUserMessageSayText2) {
 	default:
 		errMsg := fmt.Sprintf("skipped sending ChatMessageEvent for SayText2 with unknown MsgName %q", msg.GetMessagename())
 
-		p.eventDispatcher.Dispatch(events.ParserWarn{Message: errMsg})
+		p.eventDispatcher.Dispatch(events.ParserWarn{Type: events.WarnTypeUnknownSayText2MsgName, Message: errMsg})
 		unassert.Error(errMsg)
 	}
 }
@@ -123,7 +123,7 @@ func (p *Parser) handleServerRankUpdate(msg *msg.CCSUsrMsg_ServerRankUpdate) {
 		if !ok {
 			errMsg := fmt.Sprintf("rank update for unknown player with SteamID32=%d", steamID32)
 
-			p.eventDispatcher.Dispatch(events.ParserWarn{Message: errMsg})
+			p.eventDispatcher.Dispatch(events.ParserWarn{Type: events.WarnTypeRankUpdateUnknownPlayer, Message: errMsg})
 			unassert.Error(errMsg)
 		}
 
@@ -182,7 +182,7 @@ func (p *Parser) decryptNetMessage(keyType int32, encrypted []byte) (br *bit.Bit
 	if int(paddingBytes) >= len(b)-byteLenPadding-byteLenWritten {
 		p.warnCantReadEncryptedNetMessage("encrypted net-message has invalid number of padding bytes")
 
-		p.poolBitReader(br)
+		poolBitReader(br)
 
 		return nil, 0, false
 	}
@@ -195,7 +195,7 @@ func (p *Parser) decryptNetMessage(keyType int32, encrypted []byte) (br *bit.Bit
 	if len(b) != byteLenPadding+byteLenWritten+int(paddingBytes)+nBytesWritten {
 		p.warnCantReadEncryptedNetMessage("encrypted net-message has invalid length")
 
-		p.poolBitReader(br)
+		poolBitReader(br)
 
 		return nil, 0, false
 	}
@@ -216,7 +216,7 @@ func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
 		return
 	}
 
-	defer p.poolBitReader(br)
+	defer poolBitReader(br)
 
 	totalBits := len(m.GetEncrypted()) << 3
 

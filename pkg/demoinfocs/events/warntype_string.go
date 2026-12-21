@@ -27,11 +27,15 @@ func _() {
 	_ = x[WarnTypeVelocityTrackingStartedLazily-16]
 	_ = x[WarnTypeBrokenFullPacket-17]
 	_ = x[WarnTypeMissingProperty-18]
+	_ = x[WarnTypeUnknownGameEvent-19]
+	_ = x[WarnTypeXUIDParsingFailure-20]
+	_ = x[WarnTypeUnknownSayText2MsgName-21]
+	_ = x[WarnTypeRankUpdateUnknownPlayer-22]
 }
 
-const _WarnType_name = "UndefinedBombsiteUnknownTeamSwapPlayerNilGameEventBeforeDescriptorsUnknownDemoCommandMessageTypeUnknownEquipmentIndexMissingItemDefinitionIndexStringTableParsingFailurePacketEntitiesPanicUnknownProtobufMessageUserCommandDeltaDecodeFailedUserCommandBaselineMissingUserCommandBaselineMismatchUnknownGrenadeModelMissingNetMessageDecryptionKeyCantReadEncryptedNetMessageVelocityTrackingStartedLazilyBrokenFullPacketMissingProperty"
+const _WarnType_name = "UndefinedBombsiteUnknownTeamSwapPlayerNilGameEventBeforeDescriptorsUnknownDemoCommandMessageTypeUnknownEquipmentIndexMissingItemDefinitionIndexStringTableParsingFailurePacketEntitiesPanicUnknownProtobufMessageUserCommandDeltaDecodeFailedUserCommandBaselineMissingUserCommandBaselineMismatchUnknownGrenadeModelMissingNetMessageDecryptionKeyCantReadEncryptedNetMessageVelocityTrackingStartedLazilyBrokenFullPacketMissingPropertyUnknownGameEventXUIDParsingFailureUnknownSayText2MsgNameRankUpdateUnknownPlayer"
 
-var _WarnType_index = [...]uint16{0, 9, 24, 41, 67, 96, 117, 143, 168, 187, 209, 237, 263, 290, 309, 339, 366, 395, 411, 426}
+var _WarnType_index = [...]uint16{0, 9, 24, 41, 67, 96, 117, 143, 168, 187, 209, 237, 263, 290, 309, 339, 366, 395, 411, 426, 442, 460, 482, 505}
 
 func (i WarnType) String() string {
 	idx := int(i) - 0
