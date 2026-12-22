@@ -1062,7 +1062,9 @@ func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *ent
 	updates := d.updates[d.appliedUpdates:ent.endUpdate]
 	d.appliedUpdates = int(ent.endUpdate)
 
-	e.apply(updates, &d.fieldUpdates, budget)
+	if len(updates) != 1 || !e.setOwnNumber(updates[0]) {
+		e.apply(updates, &d.fieldUpdates, budget)
+	}
 
 	if ent.failed {
 		panic(d.packets[d.applied-1].failure)
@@ -1130,6 +1132,26 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
+}
+
+// setOwnNumber is apply() for the update of a number among the entity's own fields (half of all entity updates
+// only set one, e.g. a controller's m_nTickBase), if it's one that apply() would only set: the field has a number
+// of the same type and no update handlers. It's false, and changes nothing, otherwise.
+func (e *Entity) setOwnNumber(up fieldUpdate) bool {
+	if up.kind > kindFloat32 || uint(up.index) >= uint(len(e.state.state)) || len(e.polySerializers) < e.class.polyCount {
+		return false
+	}
+
+	c := &e.state.state[up.index]
+	if c.ref != numberTypes[up.kind] || e.hasHandlers && e.handlers.at(int(up.index)) != nil {
+		return false
+	}
+
+	e.changed()
+
+	c.bits = up.value
+
+	return true
 }
 
 // changed counts a change of the entity's values, or of the properties its names resolve to: what was read from

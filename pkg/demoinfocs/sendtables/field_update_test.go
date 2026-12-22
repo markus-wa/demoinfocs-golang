@@ -1,6 +1,7 @@
 package sendtables
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -165,4 +166,80 @@ func TestApply_ChangedWhenItPanics(t *testing.T) {
 
 	assert.Positive(t, seen)
 	assert.Greater(t, e.version, seen)
+}
+
+// setOwnNumber() changes an entity like apply() with the same update does, or, if it's false, not at all.
+func TestSetOwnNumber_LikeApply(t *testing.T) {
+	t.Parallel()
+
+	number := &field{decoder: fieldDecoder{kind: decodeBits, bits: 32, typ: kindUint32}}
+
+	type handler struct{ path []int32 }
+
+	newTestEntity := func(polyCount int, handlers []handler, log *[]string) *Entity {
+		e := &Entity{
+			class: &ServerClass{serializer: &serializer{fields: []*field{number, number, number}}},
+			state: newFieldState(),
+		}
+
+		budget := newEntityBudget()
+		e.apply([]fieldUpdate{{kind: kindUint32, index: 0, value: 1}, {kind: kindFloat32, index: 1, value: 2}}, &fieldUpdates{}, &budget)
+		e.class.polyCount = polyCount // a later schema added polymorphic fields
+
+		for _, h := range handlers {
+			onUpdate := PropertyUpdateHandler(func(v PropertyValue) { *log = append(*log, fmt.Sprint(h.path, v.Any)) })
+			e.handlers.add(h.path, &onUpdate)
+			e.hasHandlers = true
+		}
+
+		return e
+	}
+
+	tests := []struct {
+		name      string
+		up        fieldUpdate
+		polyCount int
+		handlers  []handler
+		set       bool
+	}{
+		{name: "number", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, set: true},
+		{name: "float", up: fieldUpdate{kind: kindFloat32, index: 1, value: 8}, set: true},
+		{name: "handler of another field", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{1}}}, set: true},
+		{name: "other type", up: fieldUpdate{kind: kindInt32, index: 0, value: 7}},
+		{name: "no value yet", up: fieldUpdate{kind: kindUint32, index: 2, value: 7}},
+		{name: "after the state", up: fieldUpdate{kind: kindUint32, index: 5, value: 7}},
+		{name: "not a number", up: fieldUpdate{kind: kindFields, index: 0, value: 2}},
+		{name: "handler", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{0}}}},
+		{name: "handler below", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{0, 1}}}},
+		{name: "new polymorphic fields", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, polyCount: 1},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var fastLog, applyLog []string
+
+			fast, applied, before := newTestEntity(tc.polyCount, tc.handlers, &fastLog),
+				newTestEntity(tc.polyCount, tc.handlers, &applyLog), newTestEntity(tc.polyCount, nil, nil)
+
+			set := fast.setOwnNumber(tc.up)
+			require.Equal(t, tc.set, set)
+
+			if !set {
+				assert.Equal(t, before.state.values(), fast.state.values())
+				assert.Equal(t, before.version, fast.version)
+
+				budget := newEntityBudget()
+				fast.apply([]fieldUpdate{tc.up}, &fieldUpdates{}, &budget)
+			}
+
+			budget := newEntityBudget()
+			applied.apply([]fieldUpdate{tc.up}, &fieldUpdates{}, &budget)
+
+			assert.Equal(t, applied.state.values(), fast.state.values())
+			assert.Equal(t, applied.version, fast.version)
+			assert.Equal(t, applyLog, fastLog)
+		})
+	}
 }
