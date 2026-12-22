@@ -935,7 +935,8 @@ func (e *Entity) leavePVS() {
 // Use this to act on the entity's consistent state.
 //
 // For updated entities it is called right after the entity's data is read - before entities
-// later in the packet are read and before the parser's entity handlers run for this entity.
+// later in the packet are read and, for an update that brings the entity back into the PVS,
+// before the parser's entity handlers run for this entity.
 // For created entities it is called after the initial firing of all update handlers, which
 // happens after the parser's entity handlers. The same applies to entities that re-enter the PVS
 // as a re-create (reported as an update, see OnEnterPVS). It isn't called when an entity leaves the PVS

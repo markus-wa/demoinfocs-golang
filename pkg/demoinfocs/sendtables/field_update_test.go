@@ -174,7 +174,10 @@ func TestSetOwnNumber_LikeApply(t *testing.T) {
 
 	number := &field{decoder: fieldDecoder{kind: decodeBits, bits: 32, typ: kindUint32}}
 
-	type handler struct{ path []int32 }
+	type handler struct {
+		path       []int32
+		unregister bool
+	}
 
 	newTestEntity := func(polyCount int, handlers []handler, log *[]string) *Entity {
 		e := &Entity{
@@ -190,6 +193,10 @@ func TestSetOwnNumber_LikeApply(t *testing.T) {
 			onUpdate := PropertyUpdateHandler(func(v PropertyValue) { *log = append(*log, fmt.Sprint(h.path, v.Any)) })
 			e.handlers.add(h.path, &onUpdate)
 			e.hasHandlers = true
+
+			if h.unregister {
+				e.handlers.remove(&onUpdate, func(PropertyValue) {})
+			}
 		}
 
 		return e
@@ -204,13 +211,14 @@ func TestSetOwnNumber_LikeApply(t *testing.T) {
 	}{
 		{name: "number", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, set: true},
 		{name: "float", up: fieldUpdate{kind: kindFloat32, index: 1, value: 8}, set: true},
-		{name: "handler of another field", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{1}}}, set: true},
+		{name: "handler of another field", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{path: []int32{1}}}, set: true},
 		{name: "other type", up: fieldUpdate{kind: kindInt32, index: 0, value: 7}},
 		{name: "no value yet", up: fieldUpdate{kind: kindUint32, index: 2, value: 7}},
 		{name: "after the state", up: fieldUpdate{kind: kindUint32, index: 5, value: 7}},
 		{name: "not a number", up: fieldUpdate{kind: kindFields, index: 0, value: 2}},
-		{name: "handler", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{0}}}},
-		{name: "handler below", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{[]int32{0, 1}}}},
+		{name: "handler", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{path: []int32{0}}}},
+		{name: "handler below", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{path: []int32{0, 1}}}},
+		{name: "unregistered handler", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, handlers: []handler{{path: []int32{0}, unregister: true}}},
 		{name: "new polymorphic fields", up: fieldUpdate{kind: kindUint32, index: 0, value: 7}, polyCount: 1},
 	}
 
