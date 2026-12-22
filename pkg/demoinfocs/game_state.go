@@ -27,6 +27,7 @@ type GameState struct {
 	ctState                      cs.TeamState
 	playersByUserID              map[int]*cs.Player    // Maps user-IDs to players
 	playersByEntityID            map[int]*cs.Player    // Maps entity-IDs to players
+	sortedPlayers                sortedPlayers         // playersByUserID as last sorted, see Participants.sorted()
 	playersBySteamID32           map[uint32]*cs.Player // Maps 32-bit-steam-IDs to players
 	playerControllerEntities     map[int]*st.Entity
 	grenadeProjectiles           map[int]*cs.GrenadeProjectile // Maps entity-IDs to active nade-projectiles. That's grenades that have been thrown, but have not yet detonated.
@@ -168,6 +169,7 @@ func (gs *GameState) Participants() Participants {
 	return Participants{
 		playersByEntityID: gs.playersByEntityID,
 		playersByUserID:   gs.playersByUserID,
+		sortedPlayers:     &gs.sortedPlayers,
 	}
 }
 
@@ -641,6 +643,7 @@ func (gr *GameRules) Entity() *st.Entity {
 type Participants struct {
 	playersByUserID   map[int]*cs.Player // Maps user-IDs to players
 	playersByEntityID map[int]*cs.Player // Maps entity-IDs to players
+	sortedPlayers     *sortedPlayers     // keeps sorted(), nil to sort on every call
 }
 
 // ByUserID returns all currently connected players in a map where the key is the user-ID.
@@ -688,20 +691,62 @@ func (ptcp Participants) AllByUserID() map[int]*cs.Player {
 // All returns all currently known players & spectators, including disconnected ones, of the demo.
 // The returned slice is a snapshot and is not updated on changes.
 func (ptcp Participants) All() []*cs.Player {
-	res := make([]*cs.Player, 0, len(ptcp.playersByUserID))
-	for _, p := range ptcp.playersByUserID {
-		res = append(res, p)
-	}
+	all := ptcp.sorted()
 
-	sortPlayers(res)
-
-	return res
+	return append(make([]*cs.Player, 0, len(all)), all...)
 }
 
-// sortPlayers sorts players by a stable key so that slice accessors are deterministic across runs
-// (they are built by ranging maps, whose iteration order Go randomises).
-func sortPlayers(players []*cs.Player) {
-	slices.SortFunc(players, comparePlayers)
+// sortedPlayers holds the players of a map by user-ID sorted by comparePlayers, with their keys in the map.
+type sortedPlayers struct {
+	players []*cs.Player
+	userIDs []int
+}
+
+// sorted returns the players of playersByUserID sorted by comparePlayers, so that slice accessors are deterministic
+// (the map's iteration order is random). The slice is kept for the next call while the players and their order stay
+// the same, so it must not be modified or handed out.
+func (ptcp Participants) sorted() []*cs.Player {
+	kept := ptcp.sortedPlayers
+	if kept != nil && ptcp.holdsSorted(kept) {
+		return kept.players
+	}
+
+	byUserID := ptcp.playersByUserID
+
+	userIDs := make([]int, 0, len(byUserID))
+	for userID := range byUserID {
+		userIDs = append(userIDs, userID)
+	}
+
+	slices.SortFunc(userIDs, func(a, b int) int { return comparePlayers(byUserID[a], byUserID[b]) })
+
+	players := make([]*cs.Player, len(userIDs))
+	for i, userID := range userIDs {
+		players[i] = byUserID[userID]
+	}
+
+	if kept != nil {
+		*kept = sortedPlayers{players: players, userIDs: userIDs}
+	}
+
+	return players
+}
+
+// holdsSorted reports whether s holds exactly the players of playersByUserID, in strictly ascending order of
+// comparePlayers. Players in strictly ascending order are distinct, so with each under its user-ID in the map and as
+// many as the map has, they are all of the map's.
+func (ptcp Participants) holdsSorted(s *sortedPlayers) bool {
+	if len(s.players) != len(ptcp.playersByUserID) {
+		return false
+	}
+
+	for i, p := range s.players {
+		if ptcp.playersByUserID[s.userIDs[i]] != p || i > 0 && comparePlayers(s.players[i-1], p) >= 0 {
+			return false
+		}
+	}
+
+	return true
 }
 
 // comparePlayers orders players by SteamID64, which is stable across demos;
@@ -752,15 +797,14 @@ func (ptcp Participants) TeamMembers(team cs.Team) []*cs.Player {
 
 // connected returns the players of ByUserID() for which keep returns true, sorted like All().
 func (ptcp Participants) connected(keep func(*cs.Player) bool) []*cs.Player {
-	res := make([]*cs.Player, 0, len(ptcp.playersByUserID))
+	all := ptcp.sorted()
+	res := make([]*cs.Player, 0, len(all))
 
-	for _, p := range ptcp.playersByUserID {
+	for _, p := range all {
 		if p.IsConnected() && keep(p) {
 			res = append(res, p)
 		}
 	}
-
-	sortPlayers(res)
 
 	return res
 }
@@ -776,16 +820,13 @@ func (ptcp Participants) FindByPawnHandle(handle st.Handle) *cs.Player {
 // byPawnEntityID returns the player whose PlayerPawnEntity() has the given ID, the first one in the order of All()
 // if there are several, nil if there is none.
 func (ptcp Participants) byPawnEntityID(entityID int) *cs.Player {
-	var found *cs.Player
-
-	for _, player := range ptcp.playersByUserID {
-		pawn := player.PlayerPawnEntity()
-		if pawn != nil && pawn.ID() == entityID && (found == nil || comparePlayers(player, found) < 0) {
-			found = player
+	for _, player := range ptcp.sorted() {
+		if pawn := player.PlayerPawnEntity(); pawn != nil && pawn.ID() == entityID {
+			return player
 		}
 	}
 
-	return found
+	return nil
 }
 
 // FindByControllerHandle attempts to find a player by the entity-handle of its player controller (see FindByPawnHandle for pawns).
@@ -803,7 +844,7 @@ func (ptcp Participants) FindByControllerHandle(handle st.Handle) *cs.Player {
 func (ptcp Participants) SpottersOf(spotted *cs.Player) []*cs.Player {
 	var spotters []*cs.Player
 
-	for _, other := range ptcp.All() {
+	for _, other := range ptcp.sorted() {
 		if spotted.IsSpottedBy(other) {
 			spotters = append(spotters, other)
 		}
@@ -819,7 +860,7 @@ func (ptcp Participants) SpottersOf(spotted *cs.Player) []*cs.Player {
 func (ptcp Participants) SpottedBy(spotter *cs.Player) []*cs.Player {
 	var spotted []*cs.Player
 
-	for _, other := range ptcp.All() {
+	for _, other := range ptcp.sorted() {
 		if other.Entity() != nil && other.IsSpottedBy(spotter) {
 			spotted = append(spotted, other)
 		}
