@@ -108,6 +108,10 @@ func ParseSections(ctx context.Context, r io.ReaderAt, configure ParserCallback,
 		p.section = s
 		p.currentFrame.Store(int64(s.from.frame))
 
+		// A section can't know whom Player.Velocity() was called for in the frames before it, so where the velocity is
+		// derived from positions (demos before AnimGraph 2) it records them for every player from its warm-up on.
+		p.eagerVelocityTracking = p.eagerVelocityTracking || i > 0
+
 		err := configure(p)
 		if err != nil {
 			return fmt.Errorf("failed to configure parser: %w", err)

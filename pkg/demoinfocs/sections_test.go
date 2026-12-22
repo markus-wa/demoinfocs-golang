@@ -55,8 +55,8 @@ func describePlayers(gs *demoinfocs.GameState) (s string) {
 	slices.SortFunc(players, func(a, b *cs.Player) int { return cmp.Compare(a.SteamID64(), b.SteamID64()) })
 
 	for _, pl := range players {
-		s += fmt.Sprintf("\n%d %q %v %v hp=%d armor=%d money=%d alive=%v flash=%v buttons=%v", pl.SteamID64(), pl.Name(),
-			pl.Team(), pl.Position(), pl.Health(), pl.Armor(), pl.Money(), pl.IsAlive(), pl.FlashDuration(), pl.ButtonsPressedState())
+		s += fmt.Sprintf("\n%d %q %v %v velocity=%v hp=%d armor=%d money=%d alive=%v flash=%v buttons=%v", pl.SteamID64(), pl.Name(),
+			pl.Team(), pl.Position(), pl.Velocity(), pl.Health(), pl.Armor(), pl.Money(), pl.IsAlive(), pl.FlashDuration(), pl.ButtonsPressedState())
 
 		if w := pl.ActiveWeapon(); w != nil {
 			s += " " + w.Type().String()
