@@ -250,20 +250,21 @@ type userCmdButtonPlayerState struct {
 
 // userCmdButtonStates are the button decoders by player slot, see Parser.userCmdButtonState().
 type userCmdButtonStates struct {
-	dense  []userCmdButtonPlayerState          // up to the highest slot below maxDenseEntityID
-	sparse map[int32]*userCmdButtonPlayerState // the others, only in corrupt demos
+	dense  []userCmdButtonPlayerState          // up to the highest slot so far, below maxDenseEntityID-1
+	sparse map[int32]*userCmdButtonPlayerState // the others (negative ones too), only in corrupt demos
 }
 
-// userCmdButtonState returns the button decoder of the player in slot, which is non-negative.
+// userCmdButtonState returns the button decoder of the player in slot.
+// It's in a slice that grows with the highest slot so far, so it's only valid until the next call.
 func (p *Parser) userCmdButtonState(slot int32) *userCmdButtonPlayerState {
 	states := &p.userCmdButtonStates
 
-	if int(slot) < len(states.dense) {
+	if uint(slot) < uint(len(states.dense)) {
 		return &states.dense[slot]
 	}
 
 	// player slot N is controller entity N+1, see applyUserCmdButtons()
-	if int(slot) < maxDenseEntityID-1 {
+	if uint(slot) < maxDenseEntityID-1 {
 		states.dense = append(states.dense, make([]userCmdButtonPlayerState, int(slot)+1-len(states.dense))...)
 
 		return &states.dense[slot]
@@ -441,24 +442,26 @@ func (p *Parser) applyUserCmdButtons(cmd *userCmdButtons, err error) {
 		return
 	}
 
+	// state isn't used after a dispatch: it's in a slice a handler could grow, see userCmdButtonState()
 	if !cmd.full && cmd.commandNumber < state.currentCommandNumber {
+		baseline := state.currentCommandNumber
+		state.dropSeed()
+
 		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: fmt.Sprintf("user command %d precedes its current baseline %d for player slot %d", cmd.commandNumber, state.currentCommandNumber, cmd.slot),
+			Message: fmt.Sprintf("user command %d precedes its current baseline %d for player slot %d", cmd.commandNumber, baseline, cmd.slot),
 			Type:    events.WarnTypeUserCommandBaselineMismatch,
 		})
-
-		state.dropSeed()
 
 		return
 	}
 
 	if cmd.failed {
+		state.dropSeed()
+
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: err.Error(),
 			Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
 		})
-
-		state.dropSeed()
 
 		return
 	}

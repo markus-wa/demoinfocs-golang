@@ -156,10 +156,6 @@ func TestQueueUserCmdButtons_Rejected(t *testing.T) {
 //
 //nolint:paralleltest // AllocsPerRun
 func TestUserCmdButtons_Allocs(t *testing.T) {
-	if raceEnabled {
-		t.Skip("sync.Pool drops items with the race detector")
-	}
-
 	p := newUserCmdTestParser(t)
 	full := userCmds(t, fullUserCmd(t, 100, baseline())).data
 	delta := userCmds(t, deltaUserCmd(101, clientTickDelta(101))).data
@@ -174,6 +170,42 @@ func TestUserCmdButtons_Allocs(t *testing.T) {
 		p.handleQueuedUserCmds(b.msgs[0].msg.(*queuedUserCmds))
 		b.reset()
 	}))
+}
+
+// The warnings of commands that can't be decoded are those of the unmarshalled commands, in their order,
+// also when a net-message handler is registered between them.
+func TestUserCmdButtons_DecodeFailuresInPacket(t *testing.T) {
+	wrongWireType := bytesField(fieldCSGOUserCmdBase, bytesField(fieldBaseUserCmdButtonsPb, bytesField(fieldButtonsState1, []byte{8})))
+	frames := [][]byte{packetFrame(t, 1, netTick(t, 1),
+		userCmds(t, fullUserCmd(t, 100, baseline())),
+		userCmds(t, deltaUserCmd(101, []byte{0xff})),
+		userCmds(t, deltaUserCmd(102, buttonsDelta(8))),
+		userCmds(t, deltaUserCmd(103, wrongWireType)),
+		userCmds(t, deltaUserCmd(104, buttonsDelta(16))),
+	)}
+
+	res := parseUserCmdDemo(t, UserCmdParsingButtonsOnly, frames...)
+
+	require.Len(t, res.warns, 2)
+	assert.NotEqual(t, res.warns[0].Message, res.warns[1].Message)
+	assert.Equal(t, []uint64{512, 8, 16}, res.buttonUpdates)
+
+	p := newUserCmdTestParser(t, frames...)
+	buttons := collectButtonUpdates(p)
+
+	var warns []events.ParserWarn
+
+	p.On(func(w events.ParserWarn) {
+		if len(warns) == 0 {
+			p.OnNetMessage(func(*msg.CSVCMsg_UserCommands) {})
+		}
+
+		warns = append(warns, w)
+	})
+
+	require.NoError(t, p.ParseToEnd(t.Context()))
+	assert.Equal(t, res.warns, warns, "registered after the first failure")
+	assert.Equal(t, res.buttonUpdates, *buttons)
 }
 
 // readUserCmdButtons accepts the messages proto.Unmarshal does that have a single command, with the same content.
