@@ -217,19 +217,8 @@ func (p *Parser) decryptNetMessage(keyType int32, encrypted []byte) (br *bit.Bit
 // Anything that doesn't decode (most likely a wrong WithNetMessageDecryptionKey() key)
 // is reported as a ParserWarn and skipped - it never aborts parsing.
 func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
-	br, nBytesWritten, ok := p.decryptNetMessage(m.GetKeyType(), m.GetEncrypted())
+	t, data, ok := p.decryptedNetMessage(m)
 	if !ok {
-		return
-	}
-
-	defer poolBitReader(br)
-
-	totalBits := len(m.GetEncrypted()) << 3
-
-	t, size, ok := readEncryptedInnerHeader(br, totalBits)
-	if !ok || size > nBytesWritten {
-		p.warnCantReadEncryptedNetMessage("encrypted net-message has invalid inner message header")
-
 		return
 	}
 
@@ -245,7 +234,7 @@ func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
 
 	inner := msgCreator()
 
-	err := proto.Unmarshal(br.ReadBytes(size), inner)
+	err := proto.Unmarshal(data, inner)
 	if err != nil {
 		p.warnCantReadEncryptedNetMessage(fmt.Sprintf("failed to unmarshal encrypted net-message of type %d: %v", t, err))
 
@@ -253,6 +242,28 @@ func (p *Parser) handleEncryptedData(m *msg.CSVCMsg_EncryptedData) {
 	}
 
 	p.msgDispatcher.Dispatch(inner)
+}
+
+// decryptedNetMessage returns the type and data of the net-message that m contains.
+// ok is false if it can't be decrypted, in which case a ParserWarn has been dispatched.
+func (p *Parser) decryptedNetMessage(m *msg.CSVCMsg_EncryptedData) (t int32, data []byte, ok bool) {
+	br, nBytesWritten, ok := p.decryptNetMessage(m.GetKeyType(), m.GetEncrypted())
+	if !ok {
+		return 0, nil, false
+	}
+
+	defer poolBitReader(br)
+
+	totalBits := len(m.GetEncrypted()) << 3
+
+	t, size, ok := readEncryptedInnerHeader(br, totalBits)
+	if !ok || size > nBytesWritten {
+		p.warnCantReadEncryptedNetMessage("encrypted net-message has invalid inner message header")
+
+		return 0, nil, false
+	}
+
+	return t, br.ReadBytes(size), true
 }
 
 // readEncryptedInnerHeader reads the message type and size of a decrypted net-message.

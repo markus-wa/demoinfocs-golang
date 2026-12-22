@@ -182,7 +182,7 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
 	for {
-		more, err := p.parseFrame()
+		more, err := p.parseNext()
 		if err != nil {
 			return err
 		}
@@ -521,11 +521,20 @@ func (p *Parser) queueFrame(tick ingameTickNumber, counted bool, msgs ...any) {
 }
 
 // endFrame ends the frame with the messages added to b since the last one, see queueFrame().
+// The sections of ParseSections() after the first handle the demo's signon frames uncounted: they're the first one's.
 func (p *Parser) endFrame(b *frameBatch, tick ingameTickNumber, counted bool) {
-	b.endFrame(tick, counted)
+	s := p.section
+	b.endFrame(tick, counted && (s == nil || p.readerFrame >= s.signonFrames))
 
-	if counted {
-		p.readerFrame++
+	if !counted {
+		return
+	}
+
+	p.readerFrame++
+
+	if s != nil && p.readerFrame == s.start {
+		b.msgs = append(b.msgs, queuedMsg{msg: sectionWarmingUp(false)})
+		b.endFrame(tick, false)
 	}
 }
 
@@ -810,7 +819,8 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 		de := newDecodeError(err, p.CurrentFrame())
 
-		if !p.ignorePacketEntitiesPanic {
+		// a warm-up fails instead, so the section before parses the frames, see ParseSections()
+		if !p.ignorePacketEntitiesPanic || p.warmingUp {
 			p.processingSnapshot = false
 
 			p.setError(de)
