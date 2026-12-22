@@ -208,6 +208,47 @@ func TestUserCmdButtons_DecodeFailuresInPacket(t *testing.T) {
 	assert.Equal(t, res.buttonUpdates, *buttons)
 }
 
+// Every player slot has its own button decoder, also the ones of corrupt demos beyond the entity IDs.
+func TestUserCmdButtonState_Slots(t *testing.T) {
+	t.Parallel()
+
+	p := newUserCmdTestParser(t)
+	slots := []int32{3, 0, maxDenseEntityID - 1, -1, 64, 1 << 30}
+
+	for i, slot := range slots {
+		p.userCmdButtonState(slot).buttons = uint64(i + 1)
+	}
+
+	for i, slot := range slots {
+		assert.EqualValues(t, i+1, p.userCmdButtonState(slot).buttons, "slot %d", slot)
+	}
+
+	assert.Zero(t, p.userCmdButtonState(1).buttons)
+}
+
+// A batch reuses its queued user commands, but not the ones of an unusually large packet.
+func TestFrameBatch_ResetUserCmds(t *testing.T) {
+	t.Parallel()
+
+	var b frameBatch
+
+	small, large := b.allocUserCmds(), b.allocUserCmds()
+	small.buttons = append(small.buttons, userCmdButtons{commandNumber: 1, failed: true})
+	small.errs = append(small.errs, assert.AnError)
+	large.buttons = make([]userCmdButtons, maxPooledUserCmds+1)
+
+	b.reset()
+
+	assert.Same(t, small, b.allocUserCmds())
+	assert.Empty(t, small.buttons)
+	assert.Empty(t, small.errs)
+	assert.Nil(t, small.errs[:1][0], "doesn't keep the error")
+
+	reused := b.allocUserCmds()
+	assert.NotSame(t, large, reused)
+	assert.Zero(t, cap(reused.buttons))
+}
+
 // readUserCmdButtons accepts the messages proto.Unmarshal does that have a single command, with the same content.
 func FuzzReadUserCmdButtons(f *testing.F) {
 	full := fullUserCmd(f, 100, baseline())
