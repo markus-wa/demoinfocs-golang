@@ -17,7 +17,8 @@ import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 type Parser[SC, H any] interface {
 	// ServerClasses returns a view of all known server-classes, which includes classes added later on.
 	ServerClasses() SC
-	// OnEntity registers a handler that's called when an entity is created, updated, deleted, etc.
+	// OnEntity registers a handler that's called when an entity is created, enters or leaves the PVS
+	// (also by an update) or is deleted; not for the other updates.
 	OnEntity(h H)
 	// OnServerInfo processes a CSVCMsg_ServerInfo message.
 	OnServerInfo(m *msg.CSVCMsg_ServerInfo) error

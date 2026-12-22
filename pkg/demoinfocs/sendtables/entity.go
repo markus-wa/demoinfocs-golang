@@ -1485,6 +1485,10 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 			}
 
 			e.fireUpdateFinished()
+
+			if op == stbridge.EntityOpUpdated {
+				continue // the entity handlers don't get updates in the PVS, see OnEntity()
+			}
 		case entityDelete:
 			if !e.active {
 				continue // entity has already been destroyed
@@ -1557,8 +1561,9 @@ func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *dec
 	return e
 }
 
-// OnEntity registers a handler that will be called when an entity
-// is created, updated, deleted, etc.
+// OnEntity registers a handler that will be called when an entity is created, enters or leaves the PVS
+// or is deleted, also for the updates of an entity that (re-)enters the PVS. Not for the other updates
+// (most entity updates): the parser's handler doesn't use them.
 func (p *parser) OnEntity(h func(*Entity, stbridge.EntityOp) error) {
 	p.entityHandlers = append(p.entityHandlers, h)
 }

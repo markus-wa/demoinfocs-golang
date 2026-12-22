@@ -68,7 +68,8 @@ func TestPVS_LeaveAndReenter(t *testing.T) {
 	assert.Same(t, e, p.entities.at(5))
 	assert.Len(t, e.MustPropertyValue("m_arr").Any, 2)
 
-	assert.Equal(t, []string{"5/1 Updated"}, pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 3}))
+	// the entity handlers don't get updates in the PVS
+	assert.Empty(t, pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 3}))
 
 	// it can leave again after re-entering
 	assert.Equal(t, []string{"5/1 leave", "5/1 Left"}, pvsPacket(t, p, log, entityOp{index: 5, leave: true}))
@@ -181,7 +182,7 @@ func TestPVS_LeaveThenRecreatedSameSerial(t *testing.T) {
 		pvsPacket(t, p, log, entityOp{index: 5, serial: 1, arrSize: 3}))
 
 	// regular updates keep working
-	assert.Equal(t, []string{"5/1 m_arr=4", "5/1 finished", "5/1 Updated"},
+	assert.Equal(t, []string{"5/1 m_arr=4", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 4}))
 }
 
@@ -197,7 +198,7 @@ func TestPVS_CorruptReentryKeepsHandlers(t *testing.T) {
 	*log = nil
 	require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: maxFieldIndex + 1})))
 
-	assert.Equal(t, []string{"5/1 m_arr=4", "5/1 finished", "5/1 Updated"},
+	assert.Equal(t, []string{"5/1 m_arr=4", "5/1 finished"},
 		pvsPacket(t, p, log, entityOp{index: 5, update: true, arrSize: 4}))
 }
 

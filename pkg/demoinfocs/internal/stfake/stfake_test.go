@@ -202,7 +202,8 @@ func TestCreate_Order(t *testing.T) {
 
 	stfake.Update(e, stfake.P("m_b", int32(3)), stfake.P("m_a", int32(4)))
 
-	assert.Equal(t, []string{"m_a=4", "m_b=3", "update finished", "entity handler Updated"}, log)
+	// the entity handlers don't get updates in the PVS
+	assert.Equal(t, []string{"m_a=4", "m_b=3", "update finished"}, log)
 
 	log = nil
 

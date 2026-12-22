@@ -221,7 +221,9 @@ func syntheticSet(e *Entity, p *parser, names []string, values []any, fire, fini
 
 	e.fireUpdateFinished()
 
-	fireSyntheticEntityHandlers(p, e, op)
+	if op != stbridge.EntityOpUpdated { // see parser.OnEntity()
+		fireSyntheticEntityHandlers(p, e, op)
+	}
 }
 
 // setSyntheticArray resizes the array at fp to the length of elems and sets its elements that aren't nil,
