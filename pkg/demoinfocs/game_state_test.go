@@ -187,11 +187,23 @@ func TestParticipants_KeptOrderMatchesUncached(t *testing.T) {
 	csPlayer(d).UserID = 11
 	assertUncached("user-ID changed")
 
+	bot := add(13, 7, 0, cs.TeamTerrorists) // sorted after c, the other one with SteamID 0
+	assertUncached("bot connected")
+
+	csPlayer(bot).UserID = 2
+	assertUncached("user-ID changed the order")
+
 	csPlayer(e).SteamID64 = 500
 	assertUncached("SteamID changed")
 
-	for _, res := range results(kept) {
+	changed, unchanged := results(kept), results(kept)
+	for _, res := range changed {
 		clear(res)
+	}
+
+	want := results(uncached)
+	for i := range want {
+		assert.True(t, slices.Equal(want[i], unchanged[i]), "result %d changed with another: %v, want %v", i, unchanged[i], want[i])
 	}
 
 	assertUncached("results changed")

@@ -639,6 +639,7 @@ func (gr *GameRules) Entity() *st.Entity {
 //
 // It's obtained from GameState.Participants() and holds references to the parser's internal player maps,
 // so it's always up-to-date. The maps and slices its methods return are new on every call and aren't updated afterwards.
+// Like the Player getters, its methods keep what they read, so they aren't safe for concurrent use, also after parsing.
 // The zero value has no participants.
 type Participants struct {
 	playersByUserID   map[int]*cs.Player // Maps user-IDs to players

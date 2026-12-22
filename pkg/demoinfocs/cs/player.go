@@ -218,16 +218,18 @@ func (p *Player) IsConnected() bool {
 		return false
 	}
 
-	if prop := p.props.connected.property(ctl, "m_iConnected"); prop != nil {
-		if bits, ok := stbridge.Number(prop, stbridge.NumberUint32); ok {
-			return bits == 0
-		}
+	prop := p.props.connected.property(ctl, "m_iConnected")
+	if prop == nil {
+		return false
 	}
 
-	v, ok := p.props.connected.value(ctl, "m_iConnected")
-	connected, _ := v.Any.(uint32)
+	if bits, ok := stbridge.Number(prop, stbridge.NumberUint32); ok {
+		return bits == 0
+	}
 
-	return ok && v.Any != nil && connected == 0
+	connected, ok := prop.Value().Any.(uint32)
+
+	return ok && connected == 0
 }
 
 // Team returns the player's team (the player controller's m_iTeamNum),
