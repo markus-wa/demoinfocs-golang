@@ -935,7 +935,8 @@ func (e *Entity) leavePVS() {
 // Use this to act on the entity's consistent state.
 //
 // For updated entities it is called right after the entity's data is read - before entities
-// later in the packet are read and before the parser's entity handlers run for this entity.
+// later in the packet are read and, for an update that brings the entity back into the PVS,
+// before the parser's entity handlers run for this entity.
 // For created entities it is called after the initial firing of all update handlers, which
 // happens after the parser's entity handlers. The same applies to entities that re-enter the PVS
 // as a re-create (reported as an update, see OnEnterPVS). It isn't called when an entity leaves the PVS
@@ -1062,7 +1063,9 @@ func (e *Entity) applyDecoded(d *decodedPackets, ent *decodedEntity, budget *ent
 	updates := d.updates[d.appliedUpdates:ent.endUpdate]
 	d.appliedUpdates = int(ent.endUpdate)
 
-	e.apply(updates, &d.fieldUpdates, budget)
+	if len(updates) != 1 || !e.setOwnNumber(updates[0]) {
+		e.apply(updates, &d.fieldUpdates, budget)
+	}
 
 	if ent.failed {
 		panic(d.packets[d.applied-1].failure)
@@ -1130,6 +1133,26 @@ func (e *Entity) apply(updates []fieldUpdate, u *fieldUpdates, budget *entityBud
 			handlers = e.handlersOf(fp) // the fired ones may register others
 		}
 	}
+}
+
+// setOwnNumber is apply() for the update of a number among the entity's own fields (half of all entity updates
+// only set one, e.g. a controller's m_nTickBase), if it's one that apply() would only set: the field has a number
+// of the same type and no update handlers. It's false, and changes nothing, otherwise.
+func (e *Entity) setOwnNumber(up fieldUpdate) bool {
+	if up.kind > kindFloat32 || uint(up.index) >= uint(len(e.state.state)) || len(e.polySerializers) < e.class.polyCount {
+		return false
+	}
+
+	c := &e.state.state[up.index]
+	if c.ref != numberTypes[up.kind] || e.hasHandlers && e.handlers.at(int(up.index)) != nil {
+		return false
+	}
+
+	e.changed()
+
+	c.bits = up.value
+
+	return true
 }
 
 // changed counts a change of the entity's values, or of the properties its names resolve to: what was read from
@@ -1463,6 +1486,10 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 			}
 
 			e.fireUpdateFinished()
+
+			if op == stbridge.EntityOpUpdated {
+				continue // the entity handlers don't get updates in the PVS, see OnEntity()
+			}
 		case entityDelete:
 			if !e.active {
 				continue // entity has already been destroyed
@@ -1535,8 +1562,9 @@ func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *dec
 	return e
 }
 
-// OnEntity registers a handler that will be called when an entity
-// is created, updated, deleted, etc.
+// OnEntity registers a handler that will be called when an entity is created, enters or leaves the PVS
+// or is deleted, also for the updates of an entity that (re-)enters the PVS. Not for the other updates
+// (most entity updates): the parser's handler doesn't use them.
 func (p *parser) OnEntity(h func(*Entity, stbridge.EntityOp) error) {
 	p.entityHandlers = append(p.entityHandlers, h)
 }
