@@ -22,6 +22,8 @@ type frameBatch struct {
 	fullArenas  int // bytes of the previous arenas, which messages still use
 	entities    []*packetEntities
 	numEntities int // how many of entities are in use
+	userCmds    []*queuedUserCmds
+	numUserCmds int // how many of userCmds are in use
 
 	decoded      any // the decoded CSVCMsg_PacketEntities, see stbridge.Parser.DecodePacketEntities()
 	decodedAhead int // number of the next CSVCMsg_PacketEntities to handle that are decoded already
@@ -88,12 +90,37 @@ func (b *frameBatch) allocEntities() *packetEntities {
 	return b.entities[b.numEntities-1]
 }
 
+// allocUserCmds returns empty queuedUserCmds that can be used until the batch was handled.
+func (b *frameBatch) allocUserCmds() *queuedUserCmds {
+	if b.numUserCmds == len(b.userCmds) {
+		b.userCmds = append(b.userCmds, new(queuedUserCmds))
+	}
+
+	b.numUserCmds++
+
+	return b.userCmds[b.numUserCmds-1]
+}
+
 func (b *frameBatch) reset() {
 	clear(b.msgs)
 
 	b.msgs = b.msgs[:0]
 	b.frames = b.frames[:0]
 	b.numEntities = 0
+
+	for i, queued := range b.userCmds[:b.numUserCmds] {
+		if cap(queued.buttons) > maxPooledUserCmds {
+			b.userCmds[i] = new(queuedUserCmds)
+
+			continue
+		}
+
+		clear(queued.encoded) // the arenas
+		clear(queued.errs)
+		queued.buttons, queued.encoded, queued.errs = queued.buttons[:0], queued.encoded[:0], queued.errs[:0]
+	}
+
+	b.numUserCmds = 0
 
 	if cap(b.arena) > maxArena {
 		b.arena = nil

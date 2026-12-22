@@ -146,7 +146,9 @@ func TestQueueUserCmdButtons_Rejected(t *testing.T) {
 
 	queued := b.msgs[0].msg.(*queuedUserCmds)
 
-	assert.Equal(t, []userCmdButtons{userCmdButtonsOf(full)}, queued.buttons)
+	want, err := userCmdButtonsOf(full)
+	require.NoError(t, err)
+	assert.Equal(t, []userCmdButtons{want}, queued.buttons)
 	assert.Len(t, queued.encoded, 1)
 }
 
@@ -201,7 +203,9 @@ func FuzzReadUserCmdButtons(f *testing.F) {
 		err := proto.Unmarshal(data, &m)
 
 		var cmd userCmdButtons
-		if !readUserCmdButtons(data, &cmd) {
+
+		ok, cmdErr := readUserCmdButtons(data, &cmd)
+		if !ok {
 			require.False(t, err == nil && len(m.Commands) == 1 && len(m.ProtoReflect().GetUnknown()) == 0, "rejected a valid message")
 
 			return
@@ -209,6 +213,8 @@ func FuzzReadUserCmdButtons(f *testing.F) {
 
 		require.NoError(t, err)
 		require.Len(t, m.Commands, 1)
-		require.Equal(t, userCmdButtonsOf(m.Commands[0]), cmd)
+		want, wantErr := userCmdButtonsOf(m.Commands[0])
+		require.Equal(t, want, cmd)
+		require.Equal(t, wantErr, cmdErr)
 	})
 }

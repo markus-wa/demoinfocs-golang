@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/bits"
-	"sync"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
@@ -20,35 +19,39 @@ type userCmdButtons struct {
 	slot          int32  // negative if the command is to be ignored
 	full          bool   // the command doesn't depend on an earlier one
 	set           bool   // the command sets buttons, otherwise they're those of the command it depends on (0 if full)
+	failed        bool   // the command's payload can't be decoded, see decode()
 	buttons       uint64 // buttonstate1
-	err           error  // the command's payload can't be decoded
 }
 
-// decode sets cmd to the buttons of a command from its payloads.
-func (cmd *userCmdButtons) decode(commandNumber, slot int32, data, deltaData []byte) {
+// decode sets cmd to the buttons of a command from its payloads, the error is why it failed.
+func (cmd *userCmdButtons) decode(commandNumber, slot int32, data, deltaData []byte) error {
 	if slot < 0 || len(data) == 0 && len(deltaData) == 0 {
 		*cmd = userCmdButtons{slot: -1}
 
-		return
+		return nil
 	}
 
 	*cmd = userCmdButtons{commandNumber: commandNumber, slot: slot, full: len(data) > 0}
 
-	cmd.err = mergeUserCmdButtons(data, cmd)
-	if cmd.err == nil {
-		cmd.err = mergeUserCmdButtons(deltaData, cmd)
+	err := mergeUserCmdButtons(data, cmd)
+	if err == nil {
+		err = mergeUserCmdButtons(deltaData, cmd)
 	}
+
+	cmd.failed = err != nil
+
+	return err
 }
 
-// userCmdButtonsOf decodes the buttons of cmd.
-func userCmdButtonsOf(cmd *msg.CMsgServerUserCmd) (buttons userCmdButtons) {
+// userCmdButtonsOf decodes the buttons of cmd, the error is why it failed.
+func userCmdButtonsOf(cmd *msg.CMsgServerUserCmd) (buttons userCmdButtons, err error) {
 	if cmd == nil || cmd.CmdNumber == nil {
-		return userCmdButtons{slot: -1}
+		return userCmdButtons{slot: -1}, nil
 	}
 
-	buttons.decode(cmd.GetCmdNumber(), cmd.GetPlayerSlot(), cmd.GetData(), cmd.GetDeltaData())
+	err = buttons.decode(cmd.GetCmdNumber(), cmd.GetPlayerSlot(), cmd.GetData(), cmd.GetDeltaData())
 
-	return buttons
+	return buttons, err
 }
 
 // Field numbers of CSVCMsg_UserCommands and its CMsgServerUserCmd.
@@ -62,19 +65,20 @@ const (
 )
 
 // readUserCmdButtons sets cmd like userCmdButtonsOf() for the command of the encoded CSVCMsg_UserCommands buf,
-// without unmarshalling it. It's false if buf is malformed or isn't exactly one command, which is what the game sends.
+// without unmarshalling it, and returns its error. It's !ok if buf is malformed or isn't exactly one command,
+// which is what the game sends.
 // Like mergeUserCmdButtons() it's inline for the usual fields.
 //
 //nolint:gocognit,funlen
-func readUserCmdButtons(buf []byte, cmd *userCmdButtons) bool {
+func readUserCmdButtons(buf []byte, cmd *userCmdButtons) (ok bool, err error) {
 	num, typ, tagLen := consumeTag(buf)
 	if tagLen < 0 || num != userCmdsFieldCommands || typ != protowire.BytesType {
-		return false
+		return false, nil
 	}
 
 	fields, cmdLen := protowire.ConsumeBytes(buf[tagLen:])
 	if cmdLen < 0 || tagLen+cmdLen != len(buf) {
-		return false
+		return false, nil
 	}
 
 	var (
@@ -88,7 +92,7 @@ func readUserCmdButtons(buf []byte, cmd *userCmdButtons) bool {
 		num, typ, tagLen := protowire.Number(fields[0]>>3), protowire.Type(fields[0]&7), 1
 		if fields[0] < 1<<3 || fields[0] >= 1<<7 {
 			if num, typ, tagLen = protowire.ConsumeTag(fields); tagLen < 0 || num > protowire.MaxValidNumber {
-				return false
+				return false, nil
 			}
 		}
 
@@ -113,7 +117,7 @@ func readUserCmdButtons(buf []byte, cmd *userCmdButtons) bool {
 			fallthrough
 		default:
 			if valueLen = consumeFieldValue(num, typ, value); valueLen < 0 {
-				return false
+				return false, nil
 			}
 
 			if typ == protowire.BytesType {
@@ -141,9 +145,7 @@ func readUserCmdButtons(buf []byte, cmd *userCmdButtons) bool {
 		slot = -1
 	}
 
-	cmd.decode(commandNumber, slot, data, deltaData)
-
-	return true
+	return true, cmd.decode(commandNumber, slot, data, deltaData)
 }
 
 // queuedUserCmds are consecutive svc_UserCmds of a packet, of which the parser only needs the buttons.
@@ -151,12 +153,11 @@ func readUserCmdButtons(buf []byte, cmd *userCmdButtons) bool {
 type queuedUserCmds struct {
 	buttons []userCmdButtons // one per message
 	encoded [][]byte         // the messages, for net-message handlers registered after they were read
+	errs    []error          // why the failed buttons failed, in their order (most commands decode)
 }
 
 // maxPooledUserCmds is the capacity up to which queuedUserCmds are reused.
 const maxPooledUserCmds = 1024
-
-var queuedUserCmdsPool = sync.Pool{New: func() any { return new(queuedUserCmds) }}
 
 // queueUserCmdButtons adds the live svc_UserCmds buf, which is in the arena of b, to b without unmarshalling it.
 // It's false if buf has to be unmarshalled, because more than its buttons are needed or it isn't what the game sends.
@@ -172,16 +173,18 @@ func (p *Parser) queueUserCmdButtons(b *frameBatch, buf []byte) bool {
 
 	added := queued == nil
 	if added {
-		queued = queuedUserCmdsPool.Get().(*queuedUserCmds)
+		queued = b.allocUserCmds()
 	}
 
 	// read in place, as the buttons are most of what's queued
 	queued.buttons = append(queued.buttons, userCmdButtons{})
-	if !readUserCmdButtons(buf, &queued.buttons[len(queued.buttons)-1]) {
+
+	ok, err := readUserCmdButtons(buf, &queued.buttons[len(queued.buttons)-1])
+	if !ok {
 		queued.buttons = queued.buttons[:len(queued.buttons)-1]
 
 		if added {
-			queuedUserCmdsPool.Put(queued)
+			b.numUserCmds--
 		}
 
 		return false
@@ -193,13 +196,26 @@ func (p *Parser) queueUserCmdButtons(b *frameBatch, buf []byte) bool {
 
 	queued.encoded = append(queued.encoded, buf)
 
+	if err != nil {
+		queued.errs = append(queued.errs, err)
+	}
+
 	return true
 }
 
 func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
-	for i, cmd := range queued.buttons {
+	errs := queued.errs
+
+	for i := range queued.buttons {
 		if p.aborted() {
 			break
+		}
+
+		cmd := &queued.buttons[i]
+
+		var err error
+		if cmd.failed {
+			err, errs = errs[0], errs[1:]
 		}
 
 		if p.userCmdsHandled.Load() {
@@ -215,15 +231,12 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 			continue
 		}
 
-		p.hasUserCmdMessages = true
-		p.applyUserCmdButtons(cmd)
-	}
+		// only written once: the parsing goroutine reads userCmdsHandled, which shares its cache line
+		if !p.hasUserCmdMessages {
+			p.hasUserCmdMessages = true
+		}
 
-	if cap(queued.buttons) <= maxPooledUserCmds {
-		clear(queued.buttons) // errors
-		clear(queued.encoded)
-		queued.buttons, queued.encoded = queued.buttons[:0], queued.encoded[:0]
-		queuedUserCmdsPool.Put(queued)
+		p.applyUserCmdButtons(cmd, err)
 	}
 }
 
@@ -235,6 +248,40 @@ type userCmdButtonPlayerState struct {
 	seeded               bool // decoding is based on a full packet's command, see handleFullPacketUserCommands()
 }
 
+// userCmdButtonStates are the button decoders by player slot, see Parser.userCmdButtonState().
+type userCmdButtonStates struct {
+	dense  []userCmdButtonPlayerState          // up to the highest slot below maxDenseEntityID
+	sparse map[int32]*userCmdButtonPlayerState // the others, only in corrupt demos
+}
+
+// userCmdButtonState returns the button decoder of the player in slot, which is non-negative.
+func (p *Parser) userCmdButtonState(slot int32) *userCmdButtonPlayerState {
+	states := &p.userCmdButtonStates
+
+	if int(slot) < len(states.dense) {
+		return &states.dense[slot]
+	}
+
+	// player slot N is controller entity N+1, see applyUserCmdButtons()
+	if int(slot) < maxDenseEntityID-1 {
+		states.dense = append(states.dense, make([]userCmdButtonPlayerState, int(slot)+1-len(states.dense))...)
+
+		return &states.dense[slot]
+	}
+
+	state := states.sparse[slot]
+	if state == nil {
+		if states.sparse == nil {
+			states.sparse = make(map[int32]*userCmdButtonPlayerState)
+		}
+
+		state = new(userCmdButtonPlayerState)
+		states.sparse[slot] = state
+	}
+
+	return state
+}
+
 // dropSeed is userCmdPlayerState.dropSeed() for the button decoder.
 func (s *userCmdButtonPlayerState) dropSeed() {
 	if s.seeded {
@@ -244,7 +291,7 @@ func (s *userCmdButtonPlayerState) dropSeed() {
 }
 
 // setCommand makes cmd the current command.
-func (s *userCmdButtonPlayerState) setCommand(cmd userCmdButtons) {
+func (s *userCmdButtonPlayerState) setCommand(cmd *userCmdButtons) {
 	if cmd.full || cmd.set {
 		s.buttons = cmd.buttons
 	}
@@ -372,21 +419,18 @@ func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
 	p.hasUserCmdMessages = true
 
 	for _, cmd := range m.Commands {
-		p.applyUserCmdButtons(userCmdButtonsOf(cmd))
+		buttons, err := userCmdButtonsOf(cmd)
+		p.applyUserCmdButtons(&buttons, err)
 	}
 }
 
-// applyUserCmdButtons updates the buttons of the player cmd belongs to.
-func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
+// applyUserCmdButtons updates the buttons of the player cmd belongs to, err is why cmd failed.
+func (p *Parser) applyUserCmdButtons(cmd *userCmdButtons, err error) {
 	if cmd.slot < 0 {
 		return
 	}
 
-	state := p.userCmdButtonStates[cmd.slot]
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[cmd.slot] = state
-	}
+	state := p.userCmdButtonState(cmd.slot)
 
 	if !cmd.full && !state.hasCurrentCommand {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
@@ -408,9 +452,9 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 		return
 	}
 
-	if cmd.err != nil {
+	if cmd.failed {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: cmd.err.Error(),
+			Message: err.Error(),
 			Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
 		})
 
@@ -443,21 +487,16 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 func (p *Parser) seedUserCmdButtons(cmd *msg.CMsgServerUserCmd) {
 	slot := cmd.GetPlayerSlot()
 
-	state := p.userCmdButtonStates[slot]
-	if state != nil && state.hasCurrentCommand {
+	state := p.userCmdButtonState(slot)
+	if state.hasCurrentCommand {
 		return
 	}
 
-	seed := userCmdButtonsOf(cmd)
-	if seed.err != nil {
+	seed, err := userCmdButtonsOf(cmd)
+	if err != nil {
 		return
 	}
 
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[slot] = state
-	}
-
-	state.setCommand(seed)
+	state.setCommand(&seed)
 	state.seeded = true
 }
