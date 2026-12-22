@@ -1,6 +1,7 @@
 package demoinfocs
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -123,6 +124,89 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 	assert.Equal(t, expectedAll, ptcps.Connected())
 	assert.Equal(t, expectedAll, ptcps.Playing())
 	assert.Equal(t, expectedAll, ptcps.TeamMembers(cs.TeamTerrorists))
+}
+
+// Participants keeps All()'s order between calls: its results must stay those of one that sorts on every call while,
+// within a frame, players connect, disconnect, change team, user-ID or SteamID, and changing them mustn't change later
+// results.
+func TestParticipants_KeptOrderMatchesUncached(t *testing.T) {
+	p := newParser()
+	gs := p.gameState
+	kept, uncached := gs.Participants(), Participants{playersByUserID: gs.playersByUserID}
+
+	add := func(userID, entityID int, steamID uint64, team cs.Team) *cs.Player {
+		pl := newPlayerWithController(p, entityID, stfake.P("m_iTeamNum", uint64(team)))
+		csPlayer(pl).UserID, csPlayer(pl).SteamID64 = userID, steamID
+		gs.playersByUserID[userID] = pl
+
+		return pl
+	}
+
+	results := func(ptcp Participants) [][]*cs.Player {
+		return [][]*cs.Player{ptcp.All(), ptcp.Connected(), ptcp.Playing(), ptcp.TeamMembers(cs.TeamCounterTerrorists)}
+	}
+
+	assertUncached := func(step string) {
+		t.Helper()
+
+		for range 2 { // the second call reads what the first kept
+			want, got := results(uncached), results(kept)
+			for i := range want {
+				assert.True(t, slices.Equal(want[i], got[i]), "%s, result %d: %v, want %v", step, i, got[i], want[i])
+				assert.NotNil(t, got[i], step)
+			}
+		}
+	}
+
+	assertUncached("no players")
+
+	a := add(5, 1, 300, cs.TeamTerrorists)
+	b := add(3, 2, 100, cs.TeamCounterTerrorists)
+	c := add(9, 3, 0, cs.TeamSpectators)
+	add(7, 4, 0, cs.TeamTerrorists)
+	assertUncached("connected")
+
+	stfake.Set(a.Entity(), stfake.P("m_iTeamNum", uint64(cs.TeamCounterTerrorists)))
+	assertUncached("team change")
+
+	stfake.Set(b.Entity(), stfake.P("m_iConnected", uint32(8)))
+	assertUncached("disconnect")
+
+	gs.deleteEntity(c.EntityID())
+	assertUncached("controller destroyed")
+
+	d := add(1, 5, 200, cs.TeamTerrorists)
+	assertUncached("connect")
+
+	delete(gs.playersByUserID, 7)
+	assertUncached("player removed")
+
+	e := add(5, 6, 50, cs.TeamCounterTerrorists)
+	assertUncached("other player under the same user-ID")
+
+	csPlayer(d).UserID = 11
+	assertUncached("user-ID changed")
+
+	bot := add(13, 7, 0, cs.TeamTerrorists) // sorted after c, the other one with SteamID 0
+	assertUncached("bot connected")
+
+	csPlayer(bot).UserID = 2
+	assertUncached("user-ID changed the order")
+
+	csPlayer(e).SteamID64 = 500
+	assertUncached("SteamID changed")
+
+	changed, unchanged := results(kept), results(kept)
+	for _, res := range changed {
+		clear(res)
+	}
+
+	want := results(uncached)
+	for i := range want {
+		assert.True(t, slices.Equal(want[i], unchanged[i]), "result %d changed with another: %v, want %v", i, unchanged[i], want[i])
+	}
+
+	assertUncached("results changed")
 }
 
 // With several players on one pawn (e.g. a stale player after a reconnect), the first one of All() wins.

@@ -2,6 +2,7 @@ package cs
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -116,29 +117,24 @@ func TestPlayer_IsBot(t *testing.T) {
 func TestPlayer_IsConnected(t *testing.T) {
 	const id = 2
 
-	connected := func(state uint32) *Player {
-		ctl := stfake.NewEntity(id, stfake.P("m_iConnected", state))
-
+	withController := func(ctl *st.Entity) *Player {
 		return &Player{
 			state:            csbridge.PlayerState{Entity: ctl, EntityID: id},
 			demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: ctl}},
 		}
 	}
+	connected := func(state any) *Player { return withController(stfake.NewEntity(id, stfake.P("m_iConnected", state))) }
 
-	assert.True(t, connected(0).IsConnected())
-	assert.False(t, connected(8).IsConnected(), "disconnected")
+	assert.True(t, connected(uint32(0)).IsConnected())
+	assert.False(t, connected(uint32(8)).IsConnected(), "disconnected")
+	assert.False(t, connected(nil).IsConnected(), "controller without m_iConnected value")
 
-	destroyed := connected(0)
+	destroyed := connected(uint32(0))
 	destroyed.demoInfoProvider = demoInfoProviderMock{}
 	assert.False(t, destroyed.IsConnected(), "controller destroyed")
 
 	assert.False(t, newPlayer(demoInfoProviderMock{}).IsConnected(), "no controller")
-
-	noProp := stfake.NewEntity(id)
-	assert.False(t, (&Player{
-		state:            csbridge.PlayerState{Entity: noProp, EntityID: id},
-		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: noProp}},
-	}).IsConnected(), "controller without m_iConnected")
+	assert.False(t, withController(stfake.NewEntity(id)).IsConnected(), "controller without m_iConnected")
 }
 
 func TestPlayer_IsDefusing(t *testing.T) {
@@ -1377,4 +1373,75 @@ func playerWithPawnPositionAndProperties(pos r3.Vector, props []fakeProp) *Playe
 			},
 		},
 	}
+}
+
+// The getters that keep their property (see propRef) read its current value, also after the player's pawn changed.
+func TestPlayer_KeptGetters(t *testing.T) {
+	pawnProps := func(on bool, n int) []stfake.Prop {
+		return []stfake.Prop{
+			stfake.P("m_bIsWalking", on),
+			stfake.P("m_bIsScoped", on),
+			stfake.P("m_pItemServices.m_bHasHelmet", on),
+			stfake.P("m_pItemServices.m_bHasDefuser", on),
+			stfake.P("m_fFlags", uint64(n)),
+			stfake.P("m_angEyeAngles", [3]float32{float32(n), float32(2 * n)}),
+			stfake.P("m_szLastPlaceName", strconv.Itoa(n)),
+			stfake.P("m_vecVelocity.m_vecX", float32(n)),
+			stfake.P("m_vecVelocity.m_vecY", float32(2*n)),
+			stfake.P("m_vecVelocity.m_vecZ", float32(3*n)),
+			stfake.P(constants.ActiveWeaponProp, uint64(n)),
+		}
+	}
+	pawnA, pawnB := stfake.NewPawn(1, pawnProps(true, 1)...), stfake.NewPawn(2, pawnProps(false, 2)...)
+	controller := stfake.NewEntity(3,
+		stfake.P("m_hPawn", uint64(1)),
+		stfake.P("m_hPlayerPawn", uint64(1)),
+		stfake.P("m_pInGameMoneyServices.m_iAccount", int32(800)),
+	)
+
+	weapons := map[int]*Equipment{}
+	for id := 1; id <= 4; id++ {
+		weapons[id] = newEquipment(nil, nil, EqAK47, UniqueID(id))
+	}
+
+	pl := &Player{
+		state: csbridge.PlayerState{Entity: controller},
+		demoInfoProvider: demoInfoProviderMock{
+			entitiesByHandle: map[uint64]*st.Entity{1: pawnA, 2: pawnB},
+			weapons:          weapons,
+		},
+	}
+
+	assertReads := func(step string, on bool, n, money int) {
+		t.Helper()
+
+		for range 2 { // the second call reads through the kept properties
+			assert.Equal(t, on, pl.IsWalking(), step)
+			assert.Equal(t, on, pl.IsScoped(), step)
+			assert.Equal(t, on, pl.HasHelmet(), step)
+			assert.Equal(t, on, pl.HasDefuseKit(), step)
+			assert.Equal(t, PlayerFlags(n), pl.Flags(), step)
+			assert.Equal(t, float32(n), pl.ViewDirectionY(), step)
+			assert.Equal(t, float32(2*n), pl.ViewDirectionX(), step)
+			assert.Equal(t, strconv.Itoa(n), pl.LastPlaceName(), step)
+			assert.Equal(t, r3.Vector{X: float64(n), Y: float64(2 * n), Z: float64(3 * n)}, pl.Velocity(), step)
+			assert.Same(t, weapons[n], pl.ActiveWeapon(), step)
+			assert.Equal(t, money, pl.Money(), step)
+		}
+	}
+
+	assertReads("pawn A", true, 1, 800)
+
+	stfake.Set(pawnA, pawnProps(false, 3)...)
+	stfake.Set(controller, stfake.P("m_pInGameMoneyServices.m_iAccount", int32(1000)))
+	assertReads("pawn A changed", false, 3, 1000)
+
+	stfake.Set(controller, stfake.P("m_hPawn", uint64(2)), stfake.P("m_hPlayerPawn", uint64(2)))
+	assertReads("pawn B", false, 2, 1000)
+
+	stfake.Set(pawnB, pawnProps(true, 4)...)
+	assertReads("pawn B changed", true, 4, 1000)
+
+	stfake.Set(controller, stfake.P("m_hPawn", uint64(1)), stfake.P("m_hPlayerPawn", uint64(1)))
+	assertReads("pawn A again", false, 3, 1000)
 }

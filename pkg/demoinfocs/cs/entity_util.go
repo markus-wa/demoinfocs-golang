@@ -218,11 +218,18 @@ func getFloat(dip demoInfoProvider, entity *st.Entity, propName string) float32 
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
+	var ref propRef
+
+	return getFloatIfExistsKept(&ref, entity, propName)
+}
+
+// getFloatIfExistsKept is getFloatIfExists() reading the property through ref.
+func getFloatIfExistsKept(ref *propRef, entity *st.Entity, propName string) (float32, bool) {
 	if entity == nil {
 		return 0, false
 	}
 
-	prop := entity.Property(propName)
+	prop := ref.property(entity, propName)
 	if prop == nil {
 		return 0, false
 	}
