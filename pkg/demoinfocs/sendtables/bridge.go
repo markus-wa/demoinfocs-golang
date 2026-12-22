@@ -60,7 +60,6 @@ func init() {
 var numberKinds = [...]valueKind{
 	stbridge.NumberBool:    kindBool,
 	stbridge.NumberInt32:   kindInt32,
-	stbridge.NumberUint32:  kindUint32,
 	stbridge.NumberUint64:  kindUint64,
 	stbridge.NumberFloat32: kindFloat32,
 }

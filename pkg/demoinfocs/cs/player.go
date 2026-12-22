@@ -223,10 +223,6 @@ func (p *Player) IsConnected() bool {
 		return false
 	}
 
-	if bits, ok := stbridge.Number(prop, stbridge.NumberUint32); ok {
-		return bits == 0
-	}
-
 	connected, ok := prop.Value().Any.(uint32)
 
 	return ok && connected == 0
