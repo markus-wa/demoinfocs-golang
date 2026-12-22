@@ -96,6 +96,7 @@ type NumberKind uint8
 const (
 	NumberBool NumberKind = iota
 	NumberInt32
+	NumberUint32
 	NumberUint64
 	NumberFloat32
 )

@@ -117,29 +117,24 @@ func TestPlayer_IsBot(t *testing.T) {
 func TestPlayer_IsConnected(t *testing.T) {
 	const id = 2
 
-	connected := func(state uint32) *Player {
-		ctl := stfake.NewEntity(id, stfake.P("m_iConnected", state))
-
+	withController := func(ctl *st.Entity) *Player {
 		return &Player{
 			state:            csbridge.PlayerState{Entity: ctl, EntityID: id},
 			demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: ctl}},
 		}
 	}
+	connected := func(state any) *Player { return withController(stfake.NewEntity(id, stfake.P("m_iConnected", state))) }
 
-	assert.True(t, connected(0).IsConnected())
-	assert.False(t, connected(8).IsConnected(), "disconnected")
+	assert.True(t, connected(uint32(0)).IsConnected())
+	assert.False(t, connected(uint32(8)).IsConnected(), "disconnected")
+	assert.False(t, connected(nil).IsConnected(), "controller without m_iConnected value")
 
-	destroyed := connected(0)
+	destroyed := connected(uint32(0))
 	destroyed.demoInfoProvider = demoInfoProviderMock{}
 	assert.False(t, destroyed.IsConnected(), "controller destroyed")
 
 	assert.False(t, newPlayer(demoInfoProviderMock{}).IsConnected(), "no controller")
-
-	noProp := stfake.NewEntity(id)
-	assert.False(t, (&Player{
-		state:            csbridge.PlayerState{Entity: noProp, EntityID: id},
-		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{id: noProp}},
-	}).IsConnected(), "controller without m_iConnected")
+	assert.False(t, withController(stfake.NewEntity(id)).IsConnected(), "controller without m_iConnected")
 }
 
 func TestPlayer_IsDefusing(t *testing.T) {
