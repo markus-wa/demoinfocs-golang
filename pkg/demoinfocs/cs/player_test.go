@@ -213,6 +213,20 @@ func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
 	assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
 }
 
+// The controller's handles can be declared but not set yet.
+func TestPlayer_PlayerPawnEntity_HandleNotSet(t *testing.T) {
+	for name, props := range map[string][]stfake.Prop{
+		"m_hPawn":       {stfake.P("m_hPawn", nil), stfake.P("m_hPlayerPawn", uint64(1))},
+		"m_hPlayerPawn": {stfake.P("m_hPawn", uint64(1)), stfake.P("m_hPlayerPawn", nil)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pl := &Player{state: csbridge.PlayerState{Entity: stfake.NewEntity(2, props...)}}
+
+			assert.Nil(t, pl.PlayerPawnEntity())
+		})
+	}
+}
+
 // flashedPlayer returns a player at the given in-game tick whose pawn's m_flFlashDuration is duration,
 // flashed at flashTick.
 func flashedPlayer(tickRate float64, tick int, duration float32, flashTick int) *Player {

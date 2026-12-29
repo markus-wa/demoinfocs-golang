@@ -85,15 +85,15 @@ func interpolationFrame(pawnEntity *st.Entity) any {
 // PlayerPawnEntity returns the player's own pawn (m_hPlayerPawn of the controller), also while the player is dead or
 // controls a bot: the pawn the player acts through is the bot's then, see ControlledBot().
 //
-// Returns nil if there's no controller entity (see Entity()), if the controller has no pawn at all (m_hPawn is invalid)
-// or if the pawn entity doesn't exist.
+// Returns nil if there's no controller entity (see Entity()), if the controller has no pawn at all (m_hPawn is invalid
+// or has no value yet) or if the pawn entity doesn't exist.
 func (p *Player) PlayerPawnEntity() *st.Entity {
 	if p == nil || p.state.Entity == nil {
 		return nil
 	}
 
 	pawn, exists := p.props.pawn.value(p.state.Entity, "m_hPawn")
-	if !exists {
+	if !exists || pawn.Any == nil {
 		return nil
 	}
 
@@ -102,7 +102,7 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 	}
 
 	playerPawn, exists := p.props.playerPawn.value(p.state.Entity, "m_hPlayerPawn")
-	if !exists {
+	if !exists || playerPawn.Any == nil {
 		return nil
 	}
 
