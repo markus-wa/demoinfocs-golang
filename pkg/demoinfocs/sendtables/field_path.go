@@ -327,9 +327,9 @@ func readFieldPaths(r *reader, paths *[]*fieldPath) int {
 	node := int16(0) // root is always index 0 in fpHuffNodes
 
 	for !fp.done {
-		lut := &fpHuffLUT[r.peekBits(fpHuffBits)]
+		lut := &fpHuffLUT[r.peek()&(1<<fpHuffBits-1)]
 		node = lut.node
-		r.skipBits(lut.consumed)
+		r.skip(uint(lut.consumed))
 
 		op := int16(-1)
 		for op < 0 {

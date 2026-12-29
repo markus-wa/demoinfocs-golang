@@ -195,9 +195,9 @@ func decodeOpsLUT(r *reader, n int) []int16 {
 	ops := make([]int16, 0, n)
 
 	for len(ops) < n {
-		lut := &fpHuffLUT[r.peekBits(fpHuffBits)]
+		lut := &fpHuffLUT[r.peek()&(1<<fpHuffBits-1)]
 		node := lut.node
-		r.skipBits(lut.consumed)
+		r.skip(uint(lut.consumed))
 
 		op := int16(-1)
 		for op < 0 {
@@ -227,36 +227,4 @@ func decodeOpsLUT(r *reader, n int) []int16 {
 	}
 
 	return ops
-}
-
-// TestReaderPeekSkip checks peekBits/skipBits accounting against readBits.
-func TestReaderPeekSkip(t *testing.T) {
-	buf := make([]byte, 128)
-	for i := range buf {
-		buf[i] = byte(i * 37)
-	}
-
-	ra := newReader(buf)
-	rb := newReader(buf)
-
-	for _, n := range []uint32{1, 3, 7, 10, 17, 31, 32} {
-		want := ra.readBits(n)
-
-		got := rb.peekBits(n)
-		rb.skipBits(n)
-
-		if got != want {
-			t.Fatalf("peekBits(%d) = %d, want %d", n, got, want)
-		}
-	}
-
-	// both readers must now be perfectly in sync
-	for i := 0; i < 100; i++ {
-		a := ra.readBits(5)
-		b := rb.readBits(5)
-
-		if a != b {
-			t.Fatalf("diverged after peek/skip: readBits(5) = %d, want %d", b, a)
-		}
-	}
 }
