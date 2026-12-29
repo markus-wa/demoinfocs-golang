@@ -252,6 +252,37 @@ func TestParticipants_Connected_SuppressNotConnected(t *testing.T) {
 	assert.ElementsMatch(t, []*cs.Player{pl}, allPlayers)
 }
 
+// Players who left must not come back into the filtered slices, even if they were on a playing team.
+func TestParticipants_Filtered_OnlyConnected(t *testing.T) {
+	p := newParser()
+	add := func(userID int, team cs.Team) *cs.Player {
+		pl := newPlayerWithController(p, userID+1, stfake.P("m_iTeamNum", uint64(team)))
+		csPlayer(pl).UserID = userID
+		p.gameState.playersByUserID[userID] = pl
+
+		return pl
+	}
+
+	ct := add(5, cs.TeamCounterTerrorists)
+	terrorist := add(4, cs.TeamTerrorists)
+	spectator := add(3, cs.TeamSpectators)
+	unassigned := add(2, cs.TeamUnassigned)
+	destroyed := add(1, cs.TeamTerrorists)
+	replaced := add(0, cs.TeamTerrorists)
+
+	delete(p.gameState.entities, destroyed.EntityID())
+	p.gameState.entities[replaced.EntityID()] = stfake.NewEntity(replaced.EntityID())
+	p.gameState.playersByUserID[6] = new(cs.Player) // never had an entity
+
+	ptcp := p.gameState.Participants()
+
+	assert.Equal(t, map[int]*cs.Player{2: unassigned, 3: spectator, 4: terrorist, 5: ct}, ptcp.ByUserID())
+	assert.Equal(t, []*cs.Player{unassigned, spectator, terrorist, ct}, ptcp.Connected())
+	assert.Equal(t, []*cs.Player{terrorist, ct}, ptcp.Playing())
+	assert.Equal(t, []*cs.Player{terrorist}, ptcp.TeamMembers(cs.TeamTerrorists))
+	assert.Equal(t, []*cs.Player{unassigned}, ptcp.TeamMembers(cs.TeamUnassigned))
+}
+
 func TestGameRules_ConVars(t *testing.T) {
 	cvars := make(map[string]string)
 	gr := GameRules{conVars: cvars}
