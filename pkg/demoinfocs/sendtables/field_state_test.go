@@ -9,12 +9,12 @@ import (
 func TestFieldStateSetGetRoundTrip(t *testing.T) {
 	s := newFieldState()
 
-	leaf := &fieldPath{path: []int{45}, last: 0}
+	leaf := pathOf(45)
 	s.set(leaf, "leaf")
 
 	assert.Equal(t, "leaf", s.get(leaf))
 
-	nested := &fieldPath{path: []int{3, 129, 7}, last: 2}
+	nested := pathOf(3, 129, 7)
 	s.set(nested, 42)
 
 	assert.Equal(t, 42, s.get(nested))
@@ -31,10 +31,18 @@ func TestFieldStateSetRejectsCorruptIndex(t *testing.T) {
 	}
 
 	for _, path := range paths {
-		fp := &fieldPath{path: path, last: len(path) - 1}
+		fp := pathOf(path...)
 
 		assert.Panics(t, func() {
 			newFieldState().set(fp, "x")
 		}, "set(%v) should panic", path)
 	}
+}
+
+// pathOf returns the field path with the given components.
+func pathOf(path ...int) *fieldPath {
+	fp := &fieldPath{last: len(path) - 1}
+	copy(fp.path[:], path)
+
+	return fp
 }

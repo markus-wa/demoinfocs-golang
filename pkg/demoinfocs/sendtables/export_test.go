@@ -53,7 +53,6 @@ func (p *PolyPawn) Reenter(t *testing.T) {
 	defer r.release()
 
 	budget := newEntityBudget()
-	paths := []*fieldPath(nil)
 
-	p.reenter(r, nil, &paths, &budget)
+	p.reenter(r, nil, &fieldUpdates{}, &budget)
 }

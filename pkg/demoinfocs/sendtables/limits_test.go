@@ -18,13 +18,13 @@ func TestFieldStateSet_MaxFieldIndex(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range [][]int{{maxFieldIndex}, {1, maxFieldIndex}} {
-		fp := &fieldPath{path: path, last: len(path) - 1}
+		fp := pathOf(path...)
 
 		assert.NotPanics(t, func() { newFieldState().set(fp, "x") }, "set(%v)", path)
 	}
 
 	for _, path := range [][]int{{maxFieldIndex + 1}, {1, maxFieldIndex + 1}} {
-		fp := &fieldPath{path: path, last: len(path) - 1}
+		fp := pathOf(path...)
 
 		assert.Panics(t, func() { newFieldState().set(fp, "x") }, "set(%v)", path)
 	}
@@ -36,7 +36,7 @@ func TestFieldStateSet_Allocated(t *testing.T) {
 	s := &fieldState{}
 
 	set := func(path ...int) [2]int {
-		allocated, freed := s.set(&fieldPath{path: path, last: len(path) - 1}, 1)
+		allocated, freed := s.set(pathOf(path...), 1)
 
 		return [2]int{allocated, freed}
 	}
@@ -58,7 +58,7 @@ func TestFieldStateSet_AmortisedGrowth(t *testing.T) {
 	reallocs := 0
 
 	for i := range maxFieldIndex + 1 {
-		if allocated, _ := s.set(&fieldPath{path: []int{i}}, 1); allocated > 0 {
+		if allocated, _ := s.set(pathOf(i), 1); allocated > 0 {
 			reallocs++
 		}
 	}
@@ -74,7 +74,7 @@ func TestFieldStateSet_AmortisedGrowth(t *testing.T) {
 func TestEntityBudget(t *testing.T) {
 	t.Parallel()
 
-	fp := &fieldPath{path: []int{1}}
+	fp := pathOf(1)
 	e := &Entity{class: &ServerClass{classId: 7}}
 
 	b := newEntityBudget()
@@ -184,7 +184,7 @@ func (w *bitWriter) fieldPathOp(t *testing.T, name string) {
 func fieldPathOpCode(t *testing.T, name string) (code uint64, n int) {
 	t.Helper()
 
-	op := slices.IndexFunc(fieldPathTable, func(o fieldPathOp) bool { return o.name == name })
+	op := slices.IndexFunc(fieldPathTable[:], func(o fieldPathOp) bool { return o.name == name })
 	require.GreaterOrEqual(t, op, 0, name)
 
 	var find func(node int16, code uint64, n int) (uint64, int)
@@ -444,7 +444,7 @@ func TestEntityGrowsPolySerializers(t *testing.T) {
 
 	budget := newEntityBudget()
 	r := newReader(w.buf)
-	e.readFields(r, &[]*fieldPath{}, &budget)
+	e.readFields(r, &fieldUpdates{}, &budget)
 	r.release()
 
 	assert.Len(t, e.polySerializers, 3)
@@ -762,7 +762,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 	require.Equal(t, heldSlots(e), e.budgetSlots)
 
 	var (
-		paths   []*fieldPath
+		updates fieldUpdates
 		maxHeld int64
 	)
 
@@ -773,10 +773,10 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		n := sizes[round%len(sizes)]
 
 		r := newReader(vecUpdate(t, n))
-		e.readFields(r, &paths, &budget)
+		e.readFields(r, &updates, &budget)
 		r.release()
 
-		vec, ok := e.state.get(&fieldPath{path: []int{0}}).(*fieldState)
+		vec, ok := e.state.get(pathOf(0)).(*fieldState)
 		require.True(t, ok)
 		require.Len(t, vec.state, n)
 
@@ -802,7 +802,7 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 	budget.credit(1 << 20)
 	budget.spendEntity(e, 0)
 
-	var paths []*fieldPath
+	var updates fieldUpdates
 
 	const n = 10_000
 
@@ -811,7 +811,7 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 		w.arrayFieldUpdate(t, uint64(i))
 
 		r := newReader(append(w.buf, make([]byte, 8)...))
-		e.readFields(r, &paths, &budget)
+		e.readFields(r, &updates, &budget)
 		r.release()
 	}
 
