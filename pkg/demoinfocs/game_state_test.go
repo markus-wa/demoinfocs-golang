@@ -468,3 +468,36 @@ func TestGameState_Entity(t *testing.T) {
 	assert.Nil(t, gs.entity(maxDenseEntityID))
 	assert.Equal(t, map[int]*st.Entity{1: a, -1: c}, gs.Entities())
 }
+
+// entity() follows the entities a parse creates, replaces, and deletes, as the entities map does.
+func TestGameState_Entity_ParserOps(t *testing.T) {
+	h := newBinderHarness("CWorld")
+	gs := h.gameState
+
+	newEntity := func() *st.Entity {
+		return stfake.New(stfake.Spec{Class: "CWorld", ID: 5, Parser: h.stParser})
+	}
+	assertEntity := func(want *st.Entity) {
+		t.Helper()
+		assert.Same(t, want, gs.entity(5))
+		assert.Same(t, want, gs.Entities()[5])
+	}
+
+	old, replacement := newEntity(), newEntity()
+
+	stfake.Create(old)
+	assertEntity(old)
+
+	stfake.Leave(old)
+	assertEntity(old)
+
+	stfake.Replace(old)
+	assertEntity(nil)
+
+	stfake.Create(replacement)
+	assertEntity(replacement)
+
+	stfake.Destroy(replacement)
+	assertEntity(nil)
+	assert.Empty(t, gs.Entities())
+}

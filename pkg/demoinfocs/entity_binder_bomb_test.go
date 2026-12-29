@@ -21,7 +21,6 @@ import (
 func TestBindBomb_NilEntityChecks(t *testing.T) {
 	t.Run("nil pawn entity should not panic", func(t *testing.T) {
 		p := newParser()
-		p.gameState.entities = make(map[int]*st.Entity)
 
 		// Simulate the scenario where pawnEntity lookup returns nil
 		// Handle.EntityID with a valid handle but no entity in the map
@@ -29,13 +28,12 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 		_ = pawnEntityID // Entity not added to map - simulates missing entity
 
 		// This should not panic - the nil check should prevent it
-		pawnEntity := p.gameState.entities[pawnEntityID]
+		pawnEntity := p.gameState.entity(pawnEntityID)
 		assert.Nil(t, pawnEntity, "pawnEntity should be nil when not in entities map")
 	})
 
 	t.Run("nil controller entity should not panic", func(t *testing.T) {
 		p := newParser()
-		p.gameState.entities = make(map[int]*st.Entity)
 
 		// Add pawn entity but not controller entity
 		ctlHandle := uint64(0x12345678) // Some handle value
@@ -44,13 +42,12 @@ func TestBindBomb_NilEntityChecks(t *testing.T) {
 
 		// Controller entity lookup should return nil
 		ctlEntityID := 99 // Not in map
-		ctlEntity := p.gameState.entities[ctlEntityID]
+		ctlEntity := p.gameState.entity(ctlEntityID)
 		assert.Nil(t, ctlEntity, "ctlEntity should be nil when not in entities map")
 	})
 
 	t.Run("nil player should not panic", func(t *testing.T) {
 		p := newParser()
-		p.gameState.entities = make(map[int]*st.Entity)
 		p.gameState.playersByEntityID = make(map[int]*cs.Player)
 
 		// Add pawn entity and controller entity but not player

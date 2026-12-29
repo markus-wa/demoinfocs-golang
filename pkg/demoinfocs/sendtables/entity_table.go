@@ -1,8 +1,10 @@
 package sendtables
 
-// maxDenseIndex bounds the indexes entityTable keeps in a slice. Entity handles have 14 bits for the index,
-// so only corrupt data has larger ones (or negative ones).
-const maxDenseIndex = 1 << 14
+import "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+
+// maxDenseIndex bounds the indexes entityTable keeps in a slice. Entity handles have
+// constants.MaxEdictBitsSource2 bits for the index, so only corrupt data has larger ones (or negative ones).
+const maxDenseIndex = 1 << constants.MaxEdictBitsSource2
 
 // entityTable holds the entities by index. The zero value is empty.
 type entityTable struct {
