@@ -70,7 +70,7 @@ type parser struct {
 	classesById       map[int32]*ServerClass //nolint:revive
 	classesByName     map[string]*ServerClass
 	entityFullPackets int
-	entities          map[int32]*Entity
+	entities          entityTable
 	entityHandlers    []func(*Entity, stbridge.EntityOp) error
 	updatesCache      fieldUpdates
 	tuplesCache       []tuple
@@ -160,7 +160,6 @@ func newParser() *parser {
 		classBaselines: make(map[int32][]byte),
 		classesById:    make(map[int32]*ServerClass),
 		classesByName:  make(map[string]*ServerClass),
-		entities:       make(map[int32]*Entity),
 		polyMaxCache:   make(map[*serializer]int),
 		entityBudget:   newEntityBudget(),
 	}
