@@ -143,6 +143,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
+- `FlashExplode` on demos with `flashbang_detonate` game-events: twice per flashbang → once; with `WithDisableMimicSource1Events(true)`: never → once per `flashbang_detonate`.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
 - `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → the networked value cut to whole ns.
 - `p.CurrentTime()`, `p.TickTime()`, `PlayerSound.Duration`: rounded by `float32` maths (`CurrentTime()` to steps of 262 µs around one hour of game time) → computed in `float64`.

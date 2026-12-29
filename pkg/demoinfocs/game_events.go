@@ -668,11 +668,14 @@ func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1Le
 
 	geh.gameState().lastFlash.player = nadeEvent.Thrower
 
+	// mimicked when the projectile is destroyed (see bindGrenadeProjectiles), also for demos without this event
 	if !geh.parser.disableMimicSource1GameEvents {
-		geh.dispatch(events.FlashExplode{
-			GrenadeEventBase: nadeEvent,
-		})
+		return
 	}
+
+	geh.dispatch(events.FlashExplode{
+		GrenadeEventBase: nadeEvent,
+	})
 }
 
 func (geh gameEventHandler) heGrenadeDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
