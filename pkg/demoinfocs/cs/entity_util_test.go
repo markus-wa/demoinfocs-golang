@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -88,4 +89,42 @@ func TestGet_NilValue(t *testing.T) {
 	assert.Zero(t, getInt(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"))
 	assert.Empty(t, getString(dip, entityWithProperty("m_x", st.PropertyValue{}), "m_x"), "not fmt's <nil>")
 	assert.Empty(t, missing)
+}
+
+// A propRef reads the property of the entity it's given: the kept one's current value, another entity's after a switch.
+func TestPropRef(t *testing.T) {
+	var (
+		missing []string
+		ref     propRef
+	)
+
+	dip := demoInfoProviderMock{missingProps: &missing}
+	health := func(entity *st.Entity) int { return getKept(dip, &ref, entity, "m_iHealth", st.PropertyValue.Int) }
+	a := stfake.NewEntity(1, stfake.P("m_iHealth", nil))
+	b := stfake.NewEntity(1, stfake.P("m_iHealth", int32(50)))
+
+	assert.Zero(t, health(a), "no value yet")
+	assert.Zero(t, health(a), "no value yet, kept")
+
+	stfake.Set(a, stfake.P("m_iHealth", int32(100)))
+	assert.Equal(t, 100, health(a))
+
+	stfake.Leave(a)
+	assert.Equal(t, 100, health(a), "left the PVS")
+
+	stfake.Set(a, stfake.P("m_iHealth", int32(90)))
+	assert.Equal(t, 90, health(a), "back in the PVS")
+
+	assert.Equal(t, 50, health(b), "another entity with the same ID")
+	assert.Equal(t, 90, health(a))
+	assert.Zero(t, health(nil))
+	assert.Empty(t, missing)
+
+	noHealth := entityWithoutProperty("m_iHealth")
+	assert.Zero(t, health(noHealth))
+	assert.Zero(t, health(noHealth))
+	assert.Equal(t, []string{"m_iHealth", "m_iHealth"}, missing, "every read of a missing property is reported")
+	assert.Equal(t, 90, health(a))
+
+	assert.Panics(t, func() { health(entityWithProperty("m_iHealth", st.PropertyValue{Any: uint64(1)})) }, "wrong type")
 }
