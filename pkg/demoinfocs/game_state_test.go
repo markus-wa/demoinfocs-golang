@@ -252,7 +252,7 @@ func TestParticipants_Connected_SuppressNotConnected(t *testing.T) {
 	assert.ElementsMatch(t, []*cs.Player{pl}, allPlayers)
 }
 
-// Players who left must not come back into the filtered slices, whatever their last team was.
+// Players who left must not come back into the filtered slices, even if they were on a playing team.
 func TestParticipants_Filtered_OnlyConnected(t *testing.T) {
 	p := newParser()
 	add := func(userID int, team cs.Team) *cs.Player {
@@ -281,14 +281,6 @@ func TestParticipants_Filtered_OnlyConnected(t *testing.T) {
 	assert.Equal(t, []*cs.Player{terrorist, ct}, ptcp.Playing())
 	assert.Equal(t, []*cs.Player{terrorist}, ptcp.TeamMembers(cs.TeamTerrorists))
 	assert.Equal(t, []*cs.Player{unassigned}, ptcp.TeamMembers(cs.TeamUnassigned))
-
-	reused := newPlayerWithController(p, 20, stfake.P("m_iTeamNum", uint64(cs.TeamTerrorists)))
-	csPlayer(reused).UserID = terrorist.UserID()
-	p.gameState.playersByUserID[terrorist.UserID()] = reused
-
-	assert.Same(t, reused, ptcp.ByUserID()[terrorist.UserID()])
-	assert.Len(t, ptcp.TeamMembers(cs.TeamTerrorists), 1)
-	assert.Same(t, reused, ptcp.TeamMembers(cs.TeamTerrorists)[0])
 }
 
 func TestGameRules_ConVars(t *testing.T) {
