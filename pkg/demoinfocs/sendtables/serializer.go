@@ -72,8 +72,8 @@ func (s *serializer) getFieldPathForName(fp *fieldPath, name string, ps []*seria
 	return false
 }
 
-func (s *serializer) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []*fieldPath {
-	results := make([]*fieldPath, 0, 4)
+func (s *serializer) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []fieldPath {
+	results := make([]fieldPath, 0, 4)
 
 	for i, f := range s.fields {
 		fp.path[fp.last] = i

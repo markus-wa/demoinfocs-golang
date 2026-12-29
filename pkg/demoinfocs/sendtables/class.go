@@ -200,6 +200,6 @@ func (c *ServerClass) getFieldPathForName(fp *fieldPath, name string, ps []*seri
 	return c.serializer.getFieldPathForName(fp, name, ps)
 }
 
-func (c *ServerClass) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []*fieldPath {
+func (c *ServerClass) getFieldPaths(fp *fieldPath, state *fieldState, ps []*serializer) []fieldPath {
 	return c.serializer.getFieldPaths(fp, state, ps)
 }

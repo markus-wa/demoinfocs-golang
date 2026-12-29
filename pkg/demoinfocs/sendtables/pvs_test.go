@@ -335,9 +335,8 @@ func TestPVS_ReentryResetsPolymorphicTypes(t *testing.T) {
 	defer r.release()
 
 	budget := newEntityBudget()
-	paths := []*fieldPath(nil)
 
-	e.reenter(r, nil, &paths, &budget)
+	e.reenter(r, nil, &fieldUpdates{}, &budget)
 
 	assert.Nil(t, e.polySerializers[0])
 	assert.Nil(t, e.Property("m_pMode.m_aField"))
