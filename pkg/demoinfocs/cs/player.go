@@ -30,6 +30,17 @@ type Player struct {
 	// recordedTick is the SnapshotTick() recordFramePosition() last ran in full for, reset to -1 when tracking
 	// starts so the next snapshot is recorded.
 	recordedTick int
+
+	// props keeps the properties the getters read most often, see propRef.
+	props struct {
+		// of the controller
+		pawn, playerPawn, connected, team, money propRef
+		// of PlayerPawnEntity()
+		health, armor, lifeState, helmet, defuseKit, walking, scoped, flags, eyeAngles, lastPlace propRef
+		velocityX, velocityY, velocityZ                                                           propRef
+		// of actingPawn()
+		activeWeapon propRef
+	}
 }
 
 // positionSample is a pawn position recorded at the end of a frame.
@@ -81,7 +92,7 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	pawn, exists := p.state.Entity.PropertyValue("m_hPawn")
+	pawn, exists := p.props.pawn.value(p.state.Entity, "m_hPawn")
 	if !exists {
 		return nil
 	}
@@ -90,7 +101,7 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	playerPawn, exists := p.state.Entity.PropertyValue("m_hPlayerPawn")
+	playerPawn, exists := p.props.playerPawn.value(p.state.Entity, "m_hPlayerPawn")
 	if !exists {
 		return nil
 	}
@@ -108,7 +119,7 @@ func (p *Player) actingPawn() *st.Entity {
 		return nil
 	}
 
-	if pawn, exists := p.state.Entity.PropertyValue("m_hPawn"); exists && pawn.Any != nil {
+	if pawn, exists := p.props.pawn.value(p.state.Entity, "m_hPawn"); exists && pawn.Any != nil {
 		if pawnEntity := p.pawnByHandle(pawn.Handle()); pawnEntity != nil {
 			return pawnEntity
 		}
@@ -182,7 +193,7 @@ func (p *Player) IsConnected() bool {
 		return false
 	}
 
-	v, ok := ctl.PropertyValue("m_iConnected")
+	v, ok := p.props.connected.value(ctl, "m_iConnected")
 	connected, _ := v.Any.(uint32)
 
 	return ok && v.Any != nil && connected == 0
@@ -192,7 +203,7 @@ func (p *Player) IsConnected() bool {
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getUint64(p.demoInfoProvider, p.state.Entity, "m_iTeamNum"))
+	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", st.PropertyValue.Uint64))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -230,7 +241,7 @@ func (p *Player) ButtonsPressedState() ButtonBitMask {
 
 // activeWeaponEntity returns the entity of the player's active weapon, nil if there is none.
 func (p *Player) activeWeaponEntity() *st.Entity {
-	handle, ok := activeWeaponHandle(p.actingPawn())
+	handle, ok := p.activeWeaponHandle()
 	if !ok {
 		return nil
 	}
@@ -238,13 +249,14 @@ func (p *Player) activeWeaponEntity() *st.Entity {
 	return p.demoInfoProvider.FindEntityByHandle(handle)
 }
 
-// activeWeaponHandle returns the handle of the pawn's active weapon, false if the pawn is nil or has none.
-func activeWeaponHandle(pawn *st.Entity) (st.Handle, bool) {
+// activeWeaponHandle returns the handle of actingPawn()'s active weapon, false if there's no pawn or it has none.
+func (p *Player) activeWeaponHandle() (st.Handle, bool) {
+	pawn := p.actingPawn()
 	if pawn == nil {
 		return 0, false
 	}
 
-	handle, ok := pawn.PropertyValue(constants.ActiveWeaponProp)
+	handle, ok := p.props.activeWeapon.value(pawn, constants.ActiveWeaponProp)
 	if !ok || handle.Any == nil || handle.Handle() == constants.InvalidEntityHandleSource2 {
 		return 0, false
 	}
@@ -276,7 +288,7 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return getUint64(p.demoInfoProvider, pawnEntity, "m_lifeState") == 0
+		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", st.PropertyValue.Uint64) == 0
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
@@ -350,7 +362,7 @@ This isn't very conclusive but it looks like IsFlashed isn't super reliable curr
 
 // activeWeaponID returns the entity ID of the player's active weapon, 0 if there is none.
 func (p *Player) activeWeaponID() int {
-	handle, ok := activeWeaponHandle(p.actingPawn())
+	handle, ok := p.activeWeaponHandle()
 	if !ok {
 		return 0
 	}
@@ -470,12 +482,12 @@ func (p *Player) IsInBuyZone() bool {
 //
 // See https://github.com/markus-wa/demoinfocs-golang/issues/318
 func (p *Player) IsWalking() bool {
-	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bIsWalking")
+	return getKept(p.demoInfoProvider, &p.props.walking, p.PlayerPawnEntity(), "m_bIsWalking", st.PropertyValue.Bool)
 }
 
 // IsScoped returns whether the player is currently scoped in or not.
 func (p *Player) IsScoped() bool {
-	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_bIsScoped")
+	return getKept(p.demoInfoProvider, &p.props.scoped, p.PlayerPawnEntity(), "m_bIsScoped", st.PropertyValue.Bool)
 }
 
 // IsDucking returns true if the player is currently fully crouching.
@@ -520,12 +532,12 @@ func (p *Player) IsStanding() bool {
 
 // HasDefuseKit returns true if the player currently has a defuse kit in his inventory.
 func (p *Player) HasDefuseKit() bool {
-	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser")
+	return getKept(p.demoInfoProvider, &p.props.defuseKit, p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser", st.PropertyValue.Bool)
 }
 
 // HasHelmet returns true if the player is currently wearing head armor.
 func (p *Player) HasHelmet() bool {
-	return getBool(p.demoInfoProvider, p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet")
+	return getKept(p.demoInfoProvider, &p.props.helmet, p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet", st.PropertyValue.Bool)
 }
 
 // IsControllingBot returns true if the player is currently controlling a bot.
@@ -548,12 +560,12 @@ func (p *Player) ControlledBot() *Player {
 
 // Health returns the player's health points, normally 0-100.
 func (p *Player) Health() int {
-	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_iHealth")
+	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", st.PropertyValue.Int)
 }
 
 // Armor returns the player's armor points, normally 0-100.
 func (p *Player) Armor() int {
-	return getInt(p.demoInfoProvider, p.PlayerPawnEntity(), "m_ArmorValue")
+	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", st.PropertyValue.Int)
 }
 
 // RankType returns the current rank type that the player is playing for.
@@ -588,7 +600,7 @@ func (p *Player) CompetitiveWins() int {
 
 // Money returns the amount of money in the player's bank.
 func (p *Player) Money() int {
-	return getInt(p.demoInfoProvider, p.state.Entity, "m_pInGameMoneyServices.m_iAccount")
+	return getKept(p.demoInfoProvider, &p.props.money, p.state.Entity, "m_pInGameMoneyServices.m_iAccount", st.PropertyValue.Int)
 }
 
 // EquipmentValueCurrent returns the current value of equipment in the player's inventory.
@@ -610,12 +622,12 @@ func (p *Player) EquipmentValueFreezeTimeEnd() int {
 
 // ViewDirectionX returns the Yaw value in degrees, 0 to 360.
 func (p *Player) ViewDirectionX() float32 {
-	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).Y)
+	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).Y)
 }
 
 // ViewDirectionY returns the Pitch value in degrees, 270 to 90 (270=-90).
 func (p *Player) ViewDirectionY() float32 {
-	return float32(get(p.demoInfoProvider, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).X)
+	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).X)
 }
 
 // Velocity returns the player's velocity in game units per second.
@@ -661,9 +673,9 @@ func (p *Player) Velocity() r3.Vector {
 		return p.positionDeltaVelocity(pawnEntity)
 	}
 
-	x, _ := getFloatIfExists(pawnEntity, "m_vecVelocity.m_vecX")
-	y, _ := getFloatIfExists(pawnEntity, "m_vecVelocity.m_vecY")
-	z, _ := getFloatIfExists(pawnEntity, "m_vecVelocity.m_vecZ")
+	x, _ := getFloatIfExistsKept(&p.props.velocityX, pawnEntity, "m_vecVelocity.m_vecX")
+	y, _ := getFloatIfExistsKept(&p.props.velocityY, pawnEntity, "m_vecVelocity.m_vecY")
+	z, _ := getFloatIfExistsKept(&p.props.velocityZ, pawnEntity, "m_vecVelocity.m_vecZ")
 
 	return r3.Vector{
 		X: float64(x),
@@ -686,7 +698,7 @@ func (p *Player) isVelocityNetworked(pawnEntity *st.Entity) bool {
 		return false
 	}
 
-	_, ok := getFloatIfExists(pawnEntity, "m_vecVelocity.m_vecX")
+	_, ok := getFloatIfExistsKept(&p.props.velocityX, pawnEntity, "m_vecVelocity.m_vecX")
 
 	return ok
 }
@@ -927,7 +939,7 @@ func (pf PlayerFlags) DuckingKeyPressed() bool {
 
 // Flags returns flags currently set on m_fFlags.
 func (p *Player) Flags() PlayerFlags {
-	return PlayerFlags(getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), "m_fFlags"))
+	return PlayerFlags(getKept(p.demoInfoProvider, &p.props.flags, p.PlayerPawnEntity(), "m_fFlags", st.PropertyValue.Uint64))
 }
 
 // ///////////////////
@@ -1101,7 +1113,7 @@ func (p *Player) Purchases() map[EquipmentType]int {
 
 // LastPlaceName returns the string value of the player's position.
 func (p *Player) LastPlaceName() string {
-	return getString(p.demoInfoProvider, p.PlayerPawnEntity(), "m_szLastPlaceName")
+	return getKept(p.demoInfoProvider, &p.props.lastPlace, p.PlayerPawnEntity(), "m_szLastPlaceName", st.PropertyValue.String)
 }
 
 // IsGrabbingHostage returns true if the player is currently grabbing a hostage.

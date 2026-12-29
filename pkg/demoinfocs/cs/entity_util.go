@@ -11,13 +11,20 @@ import (
 // game update or be newer than the demo.
 // Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
 func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+	var ref propRef
+
+	return getKept(dip, &ref, entity, propName, as)
+}
+
+// getKept is get() reading the property through ref.
+func getKept[T any](dip demoInfoProvider, ref *propRef, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
 	var zero T
 
 	if entity == nil {
 		return zero
 	}
 
-	value, ok := entity.PropertyValue(propName)
+	value, ok := ref.value(entity, propName)
 	if !ok {
 		if dip != nil { // nil e.g. for a hostage built without a provider in tests
 			dip.PropertyMissing(entity, propName)
@@ -31,6 +38,31 @@ func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as fun
 	}
 
 	return as(value)
+}
+
+// propRef keeps the property last read through it, so reading it again from the same entity doesn't look its name up.
+// The zero value is ready to use. Like the entity reads, it isn't safe for concurrent use.
+type propRef struct {
+	entity *st.Entity
+	prop   *st.Property // nil if the entity lacked it, it's looked up again then
+}
+
+// value is entity.PropertyValue(name), name must be the same on every call.
+func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool) {
+	if r.entity == entity && r.prop != nil {
+		if v := r.prop.Value(); v.Any != nil {
+			return v, true
+		}
+	}
+
+	// No value also means that the name doesn't resolve under the entity's active polymorphic types, see
+	// Property.Value(): only a lookup tells whether the property is missing.
+	r.entity, r.prop = entity, entity.Property(name)
+	if r.prop == nil {
+		return st.PropertyValue{}, false
+	}
+
+	return r.prop.Value(), true
 }
 
 // getArrayLen returns the length of the array property propName, -1 if the entity lacks it or it has no value.
@@ -69,11 +101,18 @@ func getFloat(dip demoInfoProvider, entity *st.Entity, propName string) float32 
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
+	var ref propRef
+
+	return getFloatIfExistsKept(&ref, entity, propName)
+}
+
+// getFloatIfExistsKept is getFloatIfExists() reading the property through ref.
+func getFloatIfExistsKept(ref *propRef, entity *st.Entity, propName string) (float32, bool) {
 	if entity == nil {
 		return 0, false
 	}
 
-	value, ok := entity.PropertyValue(propName)
+	value, ok := ref.value(entity, propName)
 	if !ok || value.Any == nil {
 		return 0, false
 	}
