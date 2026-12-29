@@ -2,6 +2,7 @@ package cs
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -1365,4 +1366,108 @@ func playerWithPawnPositionAndProperties(pos r3.Vector, props []fakeProp) *Playe
 			},
 		},
 	}
+}
+
+// The getters that keep their property (see propRef) read its current value, also after the player got another
+// pawn (respawn), acts through a bot's pawn (take-over) or got another controller (reconnect).
+func TestPlayer_KeptGetters(t *testing.T) {
+	pawnProps := func(n int) []stfake.Prop {
+		return []stfake.Prop{
+			stfake.P("m_iHealth", int32(n)),
+			stfake.P("m_ArmorValue", int32(2*n)),
+			stfake.P("m_bIsWalking", n&1 != 0),
+			stfake.P("m_bIsScoped", n&2 != 0),
+			stfake.P("m_pItemServices.m_bHasHelmet", n&4 != 0),
+			stfake.P("m_pItemServices.m_bHasDefuser", n == 1),
+			stfake.P("m_fFlags", uint64(n)),
+			stfake.P("m_angEyeAngles", [3]float32{float32(n), float32(2 * n)}),
+			stfake.P("m_szLastPlaceName", strconv.Itoa(n)),
+			stfake.P("m_vecVelocity.m_vecX", float32(n)),
+			stfake.P("m_vecVelocity.m_vecY", float32(2*n)),
+			stfake.P("m_vecVelocity.m_vecZ", float32(3*n)),
+			stfake.P(constants.ActiveWeaponProp, uint64(n)),
+		}
+	}
+	controllerProps := func(pawn, playerPawn uint64, n int) []stfake.Prop {
+		return []stfake.Prop{
+			stfake.P("m_hPawn", pawn),
+			stfake.P("m_hPlayerPawn", playerPawn),
+			stfake.P("m_iConnected", uint32(n%2)),
+			stfake.P("m_iTeamNum", uint64(n)),
+			stfake.P("m_pInGameMoneyServices.m_iAccount", int32(n)),
+		}
+	}
+
+	const controllerID = 10
+
+	pawnA, pawnB := stfake.NewPawn(1, pawnProps(1)...), stfake.NewPawn(2, pawnProps(2)...)
+	controller := stfake.NewEntity(controllerID, controllerProps(1, 1, 2)...)
+	entities := map[uint64]*st.Entity{1: pawnA, 2: pawnB, controllerID: controller}
+	weapons := map[int]*Equipment{}
+
+	for id := range 10 {
+		weapons[id] = newEquipment(nil, nil, EqAK47, UniqueID(id))
+	}
+
+	pl := &Player{
+		state:            csbridge.PlayerState{Entity: controller},
+		demoInfoProvider: demoInfoProviderMock{entitiesByHandle: entities, weapons: weapons},
+	}
+
+	assertReads := func(step string, controllerN, pawnN, weapon int) {
+		t.Helper()
+
+		for range 2 { // the second call reads through the kept properties
+			assert.Equal(t, controllerN%2 == 0, pl.IsConnected(), step)
+			assert.Equal(t, Team(controllerN), pl.Team(), step)
+			assert.Equal(t, controllerN, pl.Money(), step)
+			assert.Equal(t, pawnN, pl.Health(), step)
+			assert.Equal(t, 2*pawnN, pl.Armor(), step)
+			assert.Equal(t, pawnN&1 != 0, pl.IsWalking(), step)
+			assert.Equal(t, pawnN&2 != 0, pl.IsScoped(), step)
+			assert.Equal(t, pawnN&4 != 0, pl.HasHelmet(), step)
+			assert.Equal(t, pawnN == 1, pl.HasDefuseKit(), step)
+			assert.Equal(t, PlayerFlags(pawnN), pl.Flags(), step)
+			assert.InDelta(t, pawnN, pl.ViewDirectionY(), 0, step)
+			assert.InDelta(t, 2*pawnN, pl.ViewDirectionX(), 0, step)
+			assert.Equal(t, strconv.Itoa(pawnN), pl.LastPlaceName(), step)
+			assert.Equal(t, r3.Vector{X: float64(pawnN), Y: float64(2 * pawnN), Z: float64(3 * pawnN)}, pl.Velocity(), step)
+			assert.Same(t, weapons[weapon], pl.ActiveWeapon(), step)
+		}
+	}
+
+	assertReads("pawn A", 2, 1, 1)
+
+	stfake.Set(pawnA, pawnProps(4)...)
+	stfake.Set(controller, controllerProps(1, 1, 3)...)
+	assertReads("values changed", 3, 4, 4)
+
+	stfake.Set(controller, controllerProps(2, 1, 3)...)
+	assertReads("acting through the bot's pawn B", 3, 4, 2)
+
+	stfake.Set(controller, controllerProps(2, 2, 3)...)
+	assertReads("own pawn is pawn B", 3, 2, 2)
+
+	entities[2] = stfake.NewPawn(2, pawnProps(5)...)
+	assertReads("pawn B re-created with the same handle", 3, 5, 5)
+
+	pl.state.Entity = stfake.NewEntity(controllerID, controllerProps(1, 1, 6)...)
+	entities[controllerID] = pl.state.Entity
+	assertReads("another controller with the same ID", 6, 4, 4)
+
+	pl.state.Entity = nil
+	assert.Zero(t, pl.Health(), "no controller")
+	assert.Zero(t, pl.Team(), "no controller")
+}
+
+// IsAlive() falls back to the pawn's m_lifeState at 0 health, which it keeps too.
+func TestPlayer_IsAlive_KeptLifeState(t *testing.T) {
+	pl := playerWithPawnProperties([]fakeProp{
+		{propName: "m_iHealth", value: st.PropertyValue{Any: int32(0)}},
+		{propName: "m_lifeState", value: st.PropertyValue{Any: uint64(0)}},
+	})
+	assert.True(t, pl.IsAlive())
+
+	stfake.Set(pl.PlayerPawnEntity(), stfake.P("m_lifeState", uint64(2)))
+	assert.False(t, pl.IsAlive())
 }
