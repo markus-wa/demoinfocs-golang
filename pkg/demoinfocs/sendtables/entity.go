@@ -3,6 +3,7 @@ package sendtables
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -196,6 +197,16 @@ func (p *Property) Name() string {
 // Other slices (the []float32 of Vector2D, Vector4D, Quaternion and CTransform properties, the []byte of binary blobs)
 // are the parser's own and must not be modified. Updates replace them instead of changing them, so they may be kept.
 func (p *Property) Value() PropertyValue {
+	c := p.cell()
+	if c == nil {
+		return PropertyValue{}
+	}
+
+	return PropertyValue{Any: c.value()}
+}
+
+// cell returns the cell with the property's current value, nil if there is none.
+func (p *Property) cell() *cell {
 	e := p.entity
 
 	// The field path of the name is kept, and resolved anew only after the active polymorphic types changed
@@ -206,12 +217,10 @@ func (p *Property) Value() PropertyValue {
 	}
 
 	if p.fp == nil {
-		return PropertyValue{}
+		return nil
 	}
 
-	return PropertyValue{
-		Any: e.state.get(p.fp),
-	}
+	return e.state.cell(p.fp)
 }
 
 // arrayLen returns the length of the array property name without copying it, and whether the property exists.
@@ -589,6 +598,29 @@ func (e *Entity) Position() r3.Vector {
 		return r3.Vector{}
 	}
 
+	var bits [len(positionProps)]uint64
+
+	for i, prop := range props {
+		kind := kindUint64 // the cells
+		if i >= 3 {
+			kind = kindFloat32 // the offsets
+		}
+
+		var ok bool
+		if bits[i], ok = prop.cell().numberBits(kind); !ok {
+			return positionFromValues(props)
+		}
+	}
+
+	return r3.Vector{
+		X: coordFromCell(bits[0], math.Float32frombits(uint32(bits[3]))),
+		Y: coordFromCell(bits[1], math.Float32frombits(uint32(bits[4]))),
+		Z: coordFromCell(bits[2], math.Float32frombits(uint32(bits[5]))),
+	}
+}
+
+// positionFromValues is Position() for values that aren't all numbers of the usual types, or are missing.
+func positionFromValues(props *[len(positionProps)]*Property) r3.Vector {
 	cellXVal := props[0].Value()
 	cellYVal := props[1].Value()
 	cellZVal := props[2].Value()

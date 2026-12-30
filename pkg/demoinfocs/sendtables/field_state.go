@@ -82,6 +82,16 @@ func (c cell) value() any {
 	return nil
 }
 
+// numberBits returns the bits of the value without boxing it, false unless it's a number of the given kind
+// (also if c is nil).
+func (c *cell) numberBits(kind valueKind) (uint64, bool) {
+	if c == nil || c.ref != numberTypes[kind] {
+		return 0, false
+	}
+
+	return c.bits, true
+}
+
 // values returns the values of the fields in s, see cell.value().
 func (s *fieldState) values() []any {
 	values := make([]any, len(s.state))

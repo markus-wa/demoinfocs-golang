@@ -1,43 +1,104 @@
 package cs
 
 import (
+	"math"
+
+	"github.com/golang/geo/r3"
+
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// get returns as(value) of the entity's property, the zero value if the entity is nil, the property has no value
-// or the entity doesn't have it. A missing property is reported to dip (if set), it may have been renamed in a
-// game update or be newer than the demo.
+// get returns what read returns for the entity's property, the zero value if the entity is nil, the
+// property has no value or the entity doesn't have it. A missing property is reported to dip (if set), it may have
+// been renamed in a game update or be newer than the demo.
 // Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
-func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, read func(*st.Property) (T, bool)) T {
 	var ref propRef
 
-	return getKept(dip, &ref, entity, propName, as)
+	return getKept(dip, &ref, entity, propName, read)
 }
 
 // getKept is get() reading the property through ref.
-func getKept[T any](dip demoInfoProvider, ref *propRef, entity *st.Entity, propName string, as func(st.PropertyValue) T) T {
+func getKept[T any](
+	dip demoInfoProvider, ref *propRef, entity *st.Entity, propName string, read func(*st.Property) (T, bool),
+) T {
 	var zero T
 
 	if entity == nil {
 		return zero
 	}
 
-	value, ok := ref.value(entity, propName)
-	if !ok {
-		if dip != nil { // nil e.g. for a hostage built without a provider in tests
-			dip.PropertyMissing(entity, propName)
+	if prop := ref.property(entity, propName); prop != nil {
+		if v, ok := read(prop); ok {
+			return v
 		}
-
-		return zero
 	}
 
+	// A kept property has no value, only a lookup tells whether it's missing.
+	if entity.Property(propName) == nil && dip != nil { // nil e.g. for a hostage built without a provider in tests
+		dip.PropertyMissing(entity, propName)
+	}
+
+	return zero
+}
+
+// valueAs returns as(value) of prop, false if it has no value.
+// The read*() functions use it for the values they don't read unboxed, it panics if as doesn't take their type.
+func valueAs[T any](prop *st.Property, as func(st.PropertyValue) T) (T, bool) {
+	value := prop.Value()
 	if value.Any == nil {
-		return zero
+		var zero T
+
+		return zero, false
 	}
 
-	return as(value)
+	return as(value), true
+}
+
+func readInt(prop *st.Property) (int, bool) {
+	if bits, ok := stbridge.Number(prop, stbridge.NumberInt32); ok {
+		return int(int32(bits)), true
+	}
+
+	return valueAs(prop, st.PropertyValue.Int)
+}
+
+func readUint64(prop *st.Property) (uint64, bool) {
+	if bits, ok := stbridge.Number(prop, stbridge.NumberUint64); ok {
+		return bits, true
+	}
+
+	return valueAs(prop, st.PropertyValue.Uint64)
+}
+
+func readFloat(prop *st.Property) (float32, bool) {
+	if bits, ok := stbridge.Number(prop, stbridge.NumberFloat32); ok {
+		return math.Float32frombits(uint32(bits)), true
+	}
+
+	return valueAs(prop, st.PropertyValue.Float)
+}
+
+func readBool(prop *st.Property) (bool, bool) {
+	if bits, ok := stbridge.Number(prop, stbridge.NumberBool); ok {
+		return bits != 0, true
+	}
+
+	return valueAs(prop, st.PropertyValue.Bool)
+}
+
+func readR3Vec(prop *st.Property) (r3.Vector, bool) {
+	if v, ok := stbridge.Vector(prop); ok {
+		return r3.Vector{X: float64(v[0]), Y: float64(v[1]), Z: float64(v[2])}, true
+	}
+
+	return valueAs(prop, st.PropertyValue.R3Vec)
+}
+
+func readString(prop *st.Property) (string, bool) {
+	return valueAs(prop, st.PropertyValue.String)
 }
 
 // propRef keeps the property last read through it, so reading it again from the same entity doesn't look its name up.
@@ -47,22 +108,15 @@ type propRef struct {
 	prop   *st.Property // nil if the entity lacked it, it's looked up again then
 }
 
-// value is entity.PropertyValue(name), name must be the same on every call.
-func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool) {
-	if r.entity == entity && r.prop != nil {
-		if v := r.prop.Value(); v.Any != nil {
-			return v, true
-		}
+// property is entity.Property(name), name must be the same on every call.
+// It also returns the kept property while its name doesn't resolve under the entity's active polymorphic types,
+// it has no value then.
+func (r *propRef) property(entity *st.Entity, name string) *st.Property {
+	if r.entity != entity || r.prop == nil {
+		r.entity, r.prop = entity, entity.Property(name)
 	}
 
-	// No value also means that the name doesn't resolve under the entity's active polymorphic types, see
-	// Property.Value(): only a lookup tells whether the property is missing.
-	r.entity, r.prop = entity, entity.Property(name)
-	if r.prop == nil {
-		return st.PropertyValue{}, false
-	}
-
-	return r.prop.Value(), true
+	return r.prop
 }
 
 // handleRef is a propRef for a handle property that also keeps the handle: it's read again only after the entity
@@ -83,12 +137,17 @@ func (r *handleRef) value(entity *st.Entity, name string) (st.Handle, bool) {
 
 	r.version = 0
 
-	v, ok := r.prop.value(entity, name)
-	if !ok || v.Any == nil {
+	prop := r.prop.property(entity, name)
+	if prop == nil {
 		return 0, false
 	}
 
-	r.handle = v.Handle()
+	handle, ok := readUint64(prop)
+	if !ok {
+		return 0, false
+	}
+
+	r.handle = st.Handle(handle)
 	r.version = version
 
 	return r.handle, true
@@ -114,19 +173,19 @@ func getArrayLen(dip demoInfoProvider, entity *st.Entity, propName string) int {
 }
 
 func getInt(dip demoInfoProvider, entity *st.Entity, propName string) int {
-	return get(dip, entity, propName, st.PropertyValue.Int)
+	return get(dip, entity, propName, readInt)
 }
 
 func getUint64(dip demoInfoProvider, entity *st.Entity, propName string) uint64 {
-	return get(dip, entity, propName, st.PropertyValue.Uint64)
+	return get(dip, entity, propName, readUint64)
 }
 
 func getHandle(dip demoInfoProvider, entity *st.Entity, propName string) st.Handle {
-	return get(dip, entity, propName, st.PropertyValue.Handle)
+	return st.Handle(getUint64(dip, entity, propName))
 }
 
 func getFloat(dip demoInfoProvider, entity *st.Entity, propName string) float32 {
-	return get(dip, entity, propName, st.PropertyValue.Float)
+	return get(dip, entity, propName, readFloat)
 }
 
 func getFloatIfExists(entity *st.Entity, propName string) (float32, bool) {
@@ -141,25 +200,22 @@ func getFloatIfExistsKept(ref *propRef, entity *st.Entity, propName string) (flo
 		return 0, false
 	}
 
-	value, ok := ref.value(entity, propName)
-	if !ok || value.Any == nil {
+	prop := ref.property(entity, propName)
+	if prop == nil {
 		return 0, false
 	}
 
-	floatVal, ok := value.Any.(float32)
-	if !ok {
-		return 0, false
-	}
+	bits, ok := stbridge.Number(prop, stbridge.NumberFloat32)
 
-	return floatVal, true
+	return math.Float32frombits(uint32(bits)), ok
 }
 
 func getString(dip demoInfoProvider, entity *st.Entity, propName string) string {
-	return get(dip, entity, propName, st.PropertyValue.String)
+	return get(dip, entity, propName, readString)
 }
 
 func getBool(dip demoInfoProvider, entity *st.Entity, propName string) bool {
-	return get(dip, entity, propName, st.PropertyValue.Bool)
+	return get(dip, entity, propName, readBool)
 }
 
 // getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).
