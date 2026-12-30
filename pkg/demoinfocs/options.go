@@ -29,6 +29,7 @@ type config struct {
 	Format                          demoFormat
 	UserCmdParsing                  UserCmdParsingMode
 	EagerVelocityTracking           bool
+	sections                        int // the most sections of ParseSections(), 0 for its default, set by tests
 }
 
 // newConfig returns the default configuration with opts applied in order.
