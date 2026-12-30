@@ -117,14 +117,13 @@ type Parser struct {
 	stringTables         []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
 	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
 	pendingMessagesCache []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
-	pendingMsgBufs       []*[]byte                                                // Pool entries backing pendingMessagesCache's buffers, returned to msgBufPool when the packet is done
-	pendingMsgs          []any                                                    // The frame message, decoded net-messages and warnings of the current packet, see decodeDemoPacket()
+	netMsgTypes          map[int32]*msgType                                       // The types of the net-messages read so far, see netMsgType()
 	snappyScratch        []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
 	largeFrameBuf        []byte                                                   // Reusable buffer for frame payloads larger than maxPooledBuffer, see readLargePayload()
 	largestPayload       int                                                      // Largest frame payload (raw or decoded) read completely so far, see retainLimit()
 	userCmdStates        map[int32]*userCmdPlayerState                            // Per-player command-number ring reconstructed from full + delta updates
 	userCmdButtonStates  map[int32]*userCmdButtonPlayerState                      // Per-player buttonstate1 of the current command, see UserCmdParsingButtonsOnly
-	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see pendUserCmdButtons()
+	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see queueUserCmdButtons()
 	hasUserCmdMessages   bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
 	lastUniqueID         uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
 }
@@ -455,6 +454,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 	p.decryptionKey = cfg.NetMessageDecryptionKey
 
 	p.msgDispatcher = new(dispatch.Dispatcher)
+	p.netMsgTypes = make(map[int32]*msgType)
 	p.eventDispatcher = new(dispatch.Dispatcher)
 	p.abort.onStop = p.unregisterAllHandlers
 

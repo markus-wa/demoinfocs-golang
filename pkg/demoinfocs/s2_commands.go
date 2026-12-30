@@ -1,7 +1,6 @@
 package demoinfocs
 
 import (
-	"bytes"
 	"embed"
 	"fmt"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
@@ -357,80 +355,80 @@ func remainingBits(r *bitread.BitReader, totalBits uint64) uint64 {
 	return totalBits - pos
 }
 
-// decodeDemoPacket decodes the net-messages of pack, the packet of frame (a DEM_Packet or DEM_FullPacket),
-// it's called on the parsing goroutine.
-// If the packet can be decoded completely, frame, the string tables of full packets and the net-messages
-// (and warnings) are queued. Otherwise nothing is queued, so the caller can skip the frame as a whole.
-//
-// It has its own recover boundary because it reads pack.Data with a nested bit reader:
-// if that runs out of data (corrupt sizes), it panics with io.EOF / io.ErrUnexpectedEOF, which must not be
-// mistaken for the end of the demo stream. Such failures are returned as error.
-//
-//nolint:funlen
-func (p *Parser) decodeDemoPacket(tick ingameTickNumber, frame proto.Message, pack *msg.CDemoPacket, isFullPacket bool) (err error) {
-	defer panics.RecoverDecode(&err)
+// queueDemoPacket queues a DEM_Packet (or DEM_SignonPacket) with its net-messages, see queueNetMessages().
+func (p *Parser) queueDemoPacket(tick ingameTickNumber, payload []byte, compressed, isCSTVBroadcast bool) error {
+	b := p.queue.begin()
+	defer p.queue.publish()
+	defer b.dropFrame() // in case of an error
 
-	p.pendingMessagesCache = p.pendingMessagesCache[:0]
-	p.pendingMsgBufs = p.pendingMsgBufs[:0]
-	p.pendingMsgs = append(p.pendingMsgs[:0], frame)
+	var encoded []byte
 
-	// All buffers are consumed by the unmarshal loop below, and the decoded messages are queued (or dropped)
-	// by the time it returns: make sure the buffers go back to the pool and nothing keeps the messages
-	// no matter how the function ends (incl. recovered panics).
-	defer func() {
-		for _, bp := range p.pendingMsgBufs {
-			putMsgBuf(bp)
+	if compressed {
+		n, err := decodedSnappyLen(payload, maxFramePayload)
+		if err != nil {
+			return err
 		}
 
-		clear(p.pendingMessagesCache)
-		clear(p.pendingMsgs)
-	}()
-
-	if m, ok := frame.(*msg.CDemoFullPacket); ok {
-		p.pendingMsgs = append(p.pendingMsgs, m.StringTable)
+		encoded, err = decodeSnappy(b.alloc(n), payload, maxFramePayload)
+		if err != nil {
+			return err
+		}
+	} else {
+		encoded = b.alloc(len(payload))
+		copy(encoded, payload)
 	}
 
-	b := pack.GetData()
+	if isCSTVBroadcast {
+		b.msgs = append(b.msgs, queuedMsg{typ: cstvPacketType, encoded: encoded})
 
-	if len(b) == 0 {
-		p.queueFrame(tick, true, p.pendingMsgs...)
-
-		return nil
+		return p.queueNetMessages(b, tick, encoded, false)
 	}
 
-	r := bitread.NewSmallBitReader(bytes.NewReader(b))
+	data, err := demoPacketData(encoded)
+	if err != nil {
+		return err
+	}
 
-	defer poolBitReader(r)
+	b.msgs = append(b.msgs, queuedMsg{typ: packetType, encoded: encoded})
 
-	totalBits := uint64(len(b)) << 3
+	return p.queueNetMessages(b, tick, data, false)
+}
 
-	for uint64(r.ActualPosition())+7 < totalBits {
-		t := int32(r.ReadUBitInt())
-		size := r.ReadVarInt32()
+// queueFullPacket queues a DEM_FullPacket with its string tables and net-messages, see queueNetMessages().
+func (p *Parser) queueFullPacket(tick ingameTickNumber, m *msg.CDemoFullPacket) error {
+	b := p.queue.begin()
+	defer p.queue.publish()
+	defer b.dropFrame() // in case of an error
 
-		// Checked before allocating, so a corrupt size can't make it allocate more than the packet's size.
-		// The bit reader doesn't always panic right away when it reads past the end of b, the position can exceed totalBits.
-		if remainingBits := remainingBits(r, totalBits); uint64(size)<<3 > remainingBits {
-			return fmt.Errorf("size %d of net-message of type %d exceeds the remaining %d bytes of the packet", size, t, remainingBits>>3) //nolint:err113 // only used as cause of a DecodeError
+	b.msgs = append(b.msgs, queuedMsg{msg: m}, queuedMsg{msg: m.StringTable})
+
+	return p.queueNetMessages(b, tick, m.GetPacket().GetData(), true)
+}
+
+// queueNetMessages adds the net-messages of a packet's data to b and ends the frame.
+// It's called on the parsing goroutine.
+//
+// If it returns an error, the frame can't be decoded completely and has to be skipped as a whole, see frameBatch.dropFrame().
+func (p *Parser) queueNetMessages(b *frameBatch, tick ingameTickNumber, data []byte, isFullPacket bool) error {
+	p.pendingMessagesCache = p.pendingMessagesCache[:0]
+
+	for r := (netMsgReader{data: data}); r.more(); {
+		t, size, err := r.readHeader()
+		if err != nil {
+			return err
 		}
 
 		if t == int32(msg.SVC_Messages_svc_UserCmds) && p.config.UserCmdParsing == UserCmdParsingDisabled {
 			// The parser doesn't use them, and there are about 10 per tick: skip them without copying or decoding.
-			skipBitsInSteps(size, r.Skip)
+			r.skip(size)
 
 			continue
 		}
 
-		bp := getMsgBuf(int(size))
-		p.pendingMsgBufs = append(p.pendingMsgBufs, bp)
+		buf := b.alloc(int(size))
+		r.read(buf)
 
-		r.ReadBytesInto(bp, int(size))
-
-		if len(*bp) != int(size) {
-			return fmt.Errorf("net-message of type %d is truncated", t) //nolint:err113 // only used as cause of a DecodeError
-		}
-
-		p.pendingMessagesCache = append(p.pendingMessagesCache, pendingMessage{t, *bp})
+		p.pendingMessagesCache = append(p.pendingMessagesCache, pendingMessage{t, buf})
 	}
 
 	slices.SortStableFunc(p.pendingMessagesCache, func(a, b pendingMessage) int {
@@ -438,52 +436,88 @@ func (p *Parser) decodeDemoPacket(tick ingameTickNumber, frame proto.Message, pa
 	})
 
 	for _, m := range p.pendingMessagesCache {
-		if isFullPacket && m.t == int32(msg.SVC_Messages_svc_UserCmds) {
-			// Full packets are seek/checkpoint snapshots. Their embedded
-			// usercmds are not transports delivered to the command handler;
-			// replaying them would duplicate the following packet stream.
-			// They only seed the decoder of players that have no command yet, see handleFullPacketUserCommands().
-			// The seed is optional: if the message can't be decoded, the live stream re-establishes the baseline.
-			if p.config.UserCmdParsing.reconstructsUserCmds() {
-				commands := new(msg.CSVCMsg_UserCommands)
-
-				if proto.Unmarshal(m.buf, commands) == nil {
-					p.pendingMsgs = append(p.pendingMsgs, fullPacketUserCommands{commands})
-				}
-			}
-
-			continue
-		}
-
-		if m.t == int32(msg.SVC_Messages_svc_UserCmds) && p.pendUserCmdButtons(m.buf) {
-			continue
-		}
-
-		msgCreator := msgCreatorForType(m.t)
-
-		if msgCreator == nil {
-			// Queued in order with the net-messages, so it's only dispatched if the packet can be decoded completely.
-			p.pendingMsgs = append(p.pendingMsgs, queuedParserWarn{
-				Message: fmt.Sprintf("unknown message type: %d", m.t),
-				Type:    events.WarnTypeUnknownProtobufMessage,
-			})
-
-			continue
-		}
-
-		msg := msgCreator()
-
-		err := proto.Unmarshal(m.buf, msg)
+		err := p.queueNetMessage(b, m, isFullPacket)
 		if err != nil {
 			return fmt.Errorf("failed to unmarshal net-message of type %d: %w", m.t, err)
 		}
-
-		p.pendingMsgs = append(p.pendingMsgs, msg)
 	}
 
-	p.queueFrame(tick, true, p.pendingMsgs...)
+	p.endFrame(b, tick, true)
 
 	return nil
+}
+
+// queueNetMessage adds m to b. It's only decoded if it has a handler, see handleMsg(), otherwise it's only checked.
+func (p *Parser) queueNetMessage(b *frameBatch, m pendingMessage, isFullPacket bool) error {
+	if m.t == int32(msg.SVC_Messages_svc_UserCmds) {
+		if isFullPacket {
+			p.queueFullPacketUserCommands(b, m.buf)
+
+			return nil
+		}
+
+		if p.queueUserCmdButtons(b, m.buf) {
+			return nil
+		}
+	}
+
+	typ := p.netMsgType(m.t)
+
+	if typ == nil {
+		// Queued in order with the net-messages, so it's only dispatched if the packet can be decoded completely.
+		b.msgs = append(b.msgs, queuedMsg{msg: queuedParserWarn{
+			Message: fmt.Sprintf("unknown message type: %d", m.t),
+			Type:    events.WarnTypeUnknownProtobufMessage,
+		}})
+
+		return nil
+	}
+
+	switch {
+	case typ.goType == packetEntitiesType:
+		if p.msgDispatcher.HasUserHandlersOf(typ.goType) {
+			break
+		}
+
+		if entities := b.allocEntities(); entities.decode(m.buf, typ.descriptor) {
+			b.msgs = append(b.msgs, queuedMsg{msg: entities, typ: typ, encoded: m.buf})
+
+			return nil
+		}
+
+	case !p.msgDispatcher.HasHandlersOf(typ.goType) && validMessage(m.buf, typ.descriptor):
+		b.msgs = append(b.msgs, queuedMsg{typ: typ, encoded: m.buf})
+
+		return nil
+	}
+
+	decoded, err := typ.decode(m.buf)
+	if err != nil {
+		return err
+	}
+
+	b.msgs = append(b.msgs, queuedMsg{msg: decoded})
+
+	return nil
+}
+
+// queueFullPacketUserCommands adds the user commands of a DEM_FullPacket to b if they're used.
+//
+// Full packets are seek/checkpoint snapshots. Their embedded
+// usercmds are not transports delivered to the command handler;
+// replaying them would duplicate the following packet stream.
+// They only seed the decoder of players that have no command yet, see handleFullPacketUserCommands().
+// The seed is optional: if the message can't be decoded, the live stream re-establishes the baseline.
+func (p *Parser) queueFullPacketUserCommands(b *frameBatch, buf []byte) {
+	if !p.config.UserCmdParsing.reconstructsUserCmds() {
+		return
+	}
+
+	commands := new(msg.CSVCMsg_UserCommands)
+
+	if proto.Unmarshal(buf, commands) == nil {
+		b.msgs = append(b.msgs, queuedMsg{msg: fullPacketUserCommands{commands}})
+	}
 }
 
 func (p *Parser) handleFileInfo(msg *msg.CDemoFileInfo) {
