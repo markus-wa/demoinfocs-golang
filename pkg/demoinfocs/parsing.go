@@ -170,7 +170,7 @@ func (p *Parser) ParseToEnd(ctx context.Context) (err error) {
 
 	// Errors of the message-handling goroutine and the cancellation of ctx are collected by finishParsing().
 	for {
-		more, err := p.parseFrame()
+		more, err := p.parseNext()
 		if err != nil {
 			return err
 		}
@@ -524,10 +524,19 @@ func (p *Parser) handleQueuedParserWarn(w queuedParserWarn) {
 
 // queueFrameParsed queues the end of the current frame. readerFrame counts the frames like currentFrame
 // (see handleFrameParsed()), but on the parsing goroutine.
+// The sections of ParseSections() after the first handle the demo's signon frames uncounted: they're the first one's.
 func (p *Parser) queueFrameParsed() {
-	p.queueMsg(frameParsedToken)
+	s := p.section
+
+	if s == nil || p.readerFrame >= s.signonFrames {
+		p.queueMsg(frameParsedToken)
+	}
 
 	p.readerFrame++
+
+	if s != nil && p.readerFrame == s.start {
+		p.queueMsg(sectionWarmingUp(false))
+	}
 }
 
 // parseFrame reads the next frame and queues its messages.
@@ -703,7 +712,8 @@ func (p *Parser) handlePacketEntities(m *msg.CSVCMsg_PacketEntities) {
 
 		de := newDecodeError(err, p.CurrentFrame())
 
-		if !p.ignorePacketEntitiesPanic {
+		// a warm-up fails instead, so the section before parses the frames, see ParseSections()
+		if !p.ignorePacketEntitiesPanic || p.warmingUp {
 			p.processingSnapshot = false
 
 			p.setError(de)

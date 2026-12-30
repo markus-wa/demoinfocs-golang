@@ -357,6 +357,20 @@ func remainingBits(r *bitread.BitReader, totalBits uint64) uint64 {
 	return totalBits - pos
 }
 
+// readNetMsgHeader reads the type and size of the next net-message of a packet with totalBits bits.
+func readNetMsgHeader(r *bitread.BitReader, totalBits uint64) (t int32, size uint32, err error) {
+	t = int32(r.ReadUBitInt())
+	size = r.ReadVarInt32()
+
+	// Checked before allocating, so a corrupt size can't make it allocate more than the packet's size.
+	// The bit reader doesn't always panic right away when it reads past the end of the packet, the position can exceed totalBits.
+	if remainingBits := remainingBits(r, totalBits); uint64(size)<<3 > remainingBits {
+		return 0, 0, fmt.Errorf("size %d of net-message of type %d exceeds the remaining %d bytes of the packet", size, t, remainingBits>>3) //nolint:err113 // only used as cause of a DecodeError
+	}
+
+	return t, size, nil
+}
+
 // decodeDemoPacket decodes the net-messages of pack, the packet of frame (a DEM_Packet or DEM_FullPacket),
 // it's called on the parsing goroutine.
 // If the packet can be decoded completely, frame and the net-messages are queued (see queueFrame()).
@@ -401,13 +415,9 @@ func (p *Parser) decodeDemoPacket(frame proto.Message, pack *msg.CDemoPacket, is
 	totalBits := uint64(len(b)) << 3
 
 	for uint64(r.ActualPosition())+7 < totalBits {
-		t := int32(r.ReadUBitInt())
-		size := r.ReadVarInt32()
-
-		// Checked before allocating, so a corrupt size can't make it allocate more than the packet's size.
-		// The bit reader doesn't always panic right away when it reads past the end of b, the position can exceed totalBits.
-		if remainingBits := remainingBits(r, totalBits); uint64(size)<<3 > remainingBits {
-			return fmt.Errorf("size %d of net-message of type %d exceeds the remaining %d bytes of the packet", size, t, remainingBits>>3) //nolint:err113 // only used as cause of a DecodeError
+		t, size, err := readNetMsgHeader(r, totalBits)
+		if err != nil {
+			return err
 		}
 
 		if t == int32(msg.SVC_Messages_svc_UserCmds) && p.config.UserCmdParsing == UserCmdParsingDisabled {
