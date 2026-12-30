@@ -304,3 +304,34 @@ func TestNetMsgType_OnlyKeepsKnown(t *testing.T) {
 	assert.Len(t, p.netMsgTypes, 1)
 	assert.Contains(t, p.netMsgTypes, known)
 }
+
+// read() copies the same bits as a bit by bit copy, also if the message ends the packet: reading past its end panics.
+func TestNetMsgReader_Read(t *testing.T) {
+	t.Parallel()
+
+	r := rand.New(rand.NewPCG(1, 2))
+
+	for offset := range 8 {
+		for size := range 41 {
+			for after := range 3 {
+				data := make([]byte, (offset+8*size+7)/8+after)
+				for i := range data {
+					data[i] = byte(r.Uint32())
+				}
+
+				want := make([]byte, size)
+				for i := range 8 * size {
+					bit := data[(offset+i)/8] >> ((offset + i) % 8) & 1
+					want[i/8] |= bit << (i % 8)
+				}
+
+				reader := netMsgReader{data: data, pos: uint64(offset)}
+				got := make([]byte, size)
+				reader.read(got)
+
+				require.Equal(t, want, got, "offset %d, size %d, %d bytes after", offset, size, after)
+				require.Equal(t, uint64(offset+8*size), reader.pos)
+			}
+		}
+	}
+}
