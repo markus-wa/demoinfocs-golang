@@ -89,7 +89,7 @@ func TestVersion_RealData(t *testing.T) {
 	for _, m := range readPacketEntities(s2File(t, "packetentities.bin"))[:10] {
 		require.NoError(t, p.OnPacketEntities(m))
 
-		for _, e := range p.entities {
+		for _, e := range p.entities.all() {
 			c.read(e)
 		}
 	}
@@ -113,7 +113,7 @@ func TestVersion_EntityOps(t *testing.T) {
 		op.index = 5
 		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, op)))
 
-		e := p.entities[5]
+		e := p.entities.at(5)
 		c.read(e)
 
 		return e
@@ -154,12 +154,12 @@ func TestVersion_CorruptData(t *testing.T) {
 
 		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: 2})))
 
-		e := p.entities[5]
+		e := p.entities.at(5)
 		before := e.version
 
 		p.entityBudget.allocatedSlots = 1 << 60
 		require.Error(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: 2})))
-		require.Same(t, e, p.entities[5])
+		require.Same(t, e, p.entities.at(5))
 		assert.Nil(t, e.MustPropertyValue("m_arr").Any)
 		assert.Greater(t, e.version, before)
 	})

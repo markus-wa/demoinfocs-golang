@@ -172,20 +172,24 @@ func FuzzReadUserCmdButtons(f *testing.F) {
 	f.Add(bytesField(1, protowire.AppendTag(nil, protowire.MaxValidNumber+1, protowire.VarintType)))
 	f.Add(bytesField(1, protowire.AppendTag(nil, 1, protowire.EndGroupType)))
 
-	f.Fuzz(func(t *testing.T, data []byte) {
-		var m msg.CSVCMsg_UserCommands
+	f.Fuzz(requireReadLikeUnmarshal)
+}
 
-		err := proto.Unmarshal(data, &m)
+func requireReadLikeUnmarshal(t *testing.T, data []byte) {
+	t.Helper()
 
-		cmd, ok := readUserCmdButtons(data)
-		if !ok {
-			require.False(t, err == nil && len(m.Commands) == 1 && len(m.ProtoReflect().GetUnknown()) == 0, "rejected a valid message")
+	var m msg.CSVCMsg_UserCommands
 
-			return
-		}
+	err := proto.Unmarshal(data, &m)
 
-		require.NoError(t, err)
-		require.Len(t, m.Commands, 1)
-		require.Equal(t, userCmdButtonsOf(m.Commands[0]), cmd)
-	})
+	cmd, ok := readUserCmdButtons(data)
+	if !ok {
+		require.False(t, err == nil && len(m.Commands) == 1 && len(m.ProtoReflect().GetUnknown()) == 0, "rejected a valid message: %x", data)
+
+		return
+	}
+
+	require.NoError(t, err, "%x", data)
+	require.Len(t, m.Commands, 1, "%x", data)
+	require.Equal(t, userCmdButtonsOf(m.Commands[0]), cmd, "%x", data)
 }

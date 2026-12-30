@@ -37,6 +37,7 @@ type GameState struct {
 	weapons                      map[int]*cs.Equipment         // Maps entity IDs to weapons. Used to remember what a weapon is (p250 / cz etc.)
 	hostages                     map[int]*cs.Hostage           // Maps entity-IDs to hostages.
 	entities                     map[int]*st.Entity            // Maps entity IDs to entities
+	entitiesByID                 []*st.Entity                  // entities by ID up to the highest one below maxDenseEntityID, see entity()
 	entitiesVersion              uint64                        // counts the changes of entities, see onEntity()
 	bomb                         cs.Bomb
 	totalRoundsPlayed            int
@@ -307,11 +308,46 @@ func networkedHandleFromGameEvent(handle uint64) st.Handle {
 	return st.Handle(serial<<constants.MaxEdictBitsSource2 | index)
 }
 
+// maxDenseEntityID bounds the IDs entitiesByID holds. Entity handles have constants.MaxEdictBitsSource2 bits for the
+// index, so only corrupt data has larger ones.
+const maxDenseEntityID = 1 << constants.MaxEdictBitsSource2
+
+// entity is gs.entities[id], without hashing the ID unless it's beyond entitiesByID.
+func (gs *GameState) entity(id int) *st.Entity {
+	if uint(id) < uint(len(gs.entitiesByID)) {
+		return gs.entitiesByID[id]
+	}
+
+	return gs.entities[id]
+}
+
+// setEntity sets the entity with the given ID, see entity().
+func (gs *GameState) setEntity(id int, entity *st.Entity) {
+	gs.entities[id] = entity
+
+	if uint(id) < maxDenseEntityID {
+		if id >= len(gs.entitiesByID) {
+			gs.entitiesByID = append(gs.entitiesByID, make([]*st.Entity, id+1-len(gs.entitiesByID))...)
+		}
+
+		gs.entitiesByID[id] = entity
+	}
+}
+
+// deleteEntity deletes the entity with the given ID, see entity().
+func (gs *GameState) deleteEntity(id int) {
+	delete(gs.entities, id)
+
+	if uint(id) < uint(len(gs.entitiesByID)) {
+		gs.entitiesByID[id] = nil
+	}
+}
+
 // EntityByHandle returns the entity corresponding to the given handle.
 // Returns nil if the handle is invalid or its entity doesn't exist anymore
 // (the entity at the handle's index has a different serial number).
 func (gs *GameState) EntityByHandle(handle st.Handle) *st.Entity {
-	entity := gs.entities[handle.EntityID()]
+	entity := gs.entity(handle.EntityID())
 	if entity == nil || entity.SerialNum()&entityHandleSerialMask != handle.SerialNum() {
 		return nil
 	}
@@ -647,12 +683,15 @@ func (ptcp Participants) All() []*cs.Player {
 }
 
 // sortPlayers sorts players by a stable key so that slice accessors are deterministic across runs
-// (they are built by ranging maps, whose iteration order Go randomises). SteamID64 is stable across
-// demos; UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
+// (they are built by ranging maps, whose iteration order Go randomises).
 func sortPlayers(players []*cs.Player) {
-	slices.SortFunc(players, func(a, b *cs.Player) int {
-		return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
-	})
+	slices.SortFunc(players, comparePlayers)
+}
+
+// comparePlayers orders players by SteamID64, which is stable across demos;
+// UserID breaks ties (e.g. between bots, whose SteamID64 is 0).
+func comparePlayers(a, b *cs.Player) int {
+	return cmp.Or(cmp.Compare(a.SteamID64(), b.SteamID64()), cmp.Compare(a.UserID(), b.UserID()))
 }
 
 // valuesSortedByKey returns a snapshot of m's values in ascending key order,
@@ -715,21 +754,22 @@ func (ptcp Participants) connected(keep func(*cs.Player) bool) []*cs.Player {
 //
 // Returns nil if not found.
 func (ptcp Participants) FindByPawnHandle(handle st.Handle) *cs.Player {
-	entityID := handle.EntityID()
+	return ptcp.byPawnEntityID(handle.EntityID())
+}
 
-	for _, player := range ptcp.All() {
-		pawnEntity := player.PlayerPawnEntity()
+// byPawnEntityID returns the player whose PlayerPawnEntity() has the given ID, the first one in the order of All()
+// if there are several, nil if there is none.
+func (ptcp Participants) byPawnEntityID(entityID int) *cs.Player {
+	var found *cs.Player
 
-		if pawnEntity == nil {
-			continue
-		}
-
-		if pawnEntity.ID() == entityID {
-			return player
+	for _, player := range ptcp.playersByUserID {
+		pawn := player.PlayerPawnEntity()
+		if pawn != nil && pawn.ID() == entityID && (found == nil || comparePlayers(player, found) < 0) {
+			found = player
 		}
 	}
 
-	return nil
+	return found
 }
 
 // FindByControllerHandle attempts to find a player by the entity-handle of its player controller (see FindByPawnHandle for pawns).

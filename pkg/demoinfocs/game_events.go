@@ -1021,7 +1021,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 	killer := geh.playerByUserID32(data["attacker"].GetValShort())
 	otherType := data["othertype"].GetValString()
 	otherID := data["otherid"].GetValShort()
-	other := geh.gameState().entities[int(otherID)]
+	other := geh.gameState().entity(int(otherID))
 
 	var otherPosition r3.Vector
 
@@ -1055,7 +1055,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	killedID := int(data["entindex_killed"].GetValLong())
 
-	killed := geh.gameState().entities[killedID]
+	killed := geh.gameState().entity(killedID)
 	if killed == nil {
 		return
 	}
@@ -1066,32 +1066,17 @@ func (geh gameEventHandler) entityKilled(data map[string]*msg.CMsgSource1LegacyG
 	}
 
 	var inflictorType string
-	if inflictor := geh.gameState().entities[int(data["entindex_inflictor"].GetValLong())]; inflictor != nil {
+	if inflictor := geh.gameState().entity(int(data["entindex_inflictor"].GetValLong())); inflictor != nil {
 		inflictorType = inflictor.ServerClass().Name()
 	}
 
 	geh.dispatch(events.OtherDeath{
-		Killer:        geh.playerByPawnEntityID(int(data["entindex_attacker"].GetValLong())),
+		Killer:        geh.gameState().Participants().byPawnEntityID(int(data["entindex_attacker"].GetValLong())),
 		OtherType:     className,
 		OtherID:       int32(killedID),
 		OtherPosition: killed.Position(),
 		InflictorType: inflictorType,
 	})
-}
-
-// playerByPawnEntityID resolves a player from his pawn entity-ID (CS2). Returns nil if not found.
-func (geh gameEventHandler) playerByPawnEntityID(entityID int) *cs.Player {
-	if entityID <= 0 {
-		return nil
-	}
-
-	for _, player := range geh.gameState().Participants().All() {
-		if pawn := player.PlayerPawnEntity(); pawn != nil && pawn.ID() == entityID {
-			return player
-		}
-	}
-
-	return nil
 }
 
 func (geh gameEventHandler) itemEvent(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) (*cs.Player, *cs.Equipment) {
