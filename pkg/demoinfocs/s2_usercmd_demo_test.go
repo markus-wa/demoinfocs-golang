@@ -30,6 +30,10 @@ func TestUserCmdButtons_SameAsFullReconstruction(t *testing.T) {
 			t.Parallel()
 
 			demo, err := os.ReadFile(path)
+			if path == brokenDemPath && os.IsNotExist(err) {
+				t.Skipf("test data %q not available", path) // CI doesn't have it
+			}
+
 			require.NoError(t, err)
 
 			buttonsOnly := userCmdButtonUpdates(t, demo, false)
