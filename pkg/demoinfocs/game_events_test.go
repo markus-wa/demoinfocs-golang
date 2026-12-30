@@ -755,6 +755,9 @@ func TestEntityKilled_DispatchesOtherDeathForNonPlayerEntity(t *testing.T) {
 
 	p.gameState.setEntity(12, inflictor)
 
+	newTestPawn(p, 50)
+	killer := newTestPlayer(p, 1, 50, 1)
+
 	var got []events.OtherDeath
 	p.On(func(e events.OtherDeath) {
 		got = append(got, e)
@@ -763,10 +766,11 @@ func TestEntityKilled_DispatchesOtherDeathForNonPlayerEntity(t *testing.T) {
 	p.gameEventHandler.entityKilled(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
 		"entindex_killed":    {ValLong: proto.Int32(5)},
 		"entindex_inflictor": {ValLong: proto.Int32(12)},
-		"entindex_attacker":  {ValLong: proto.Int32(0)},
+		"entindex_attacker":  {ValLong: proto.Int32(50)},
 	})
 
 	assert.Len(t, got, 1)
+	assert.Same(t, killer, got[0].Killer)
 	assert.Equal(t, "CDynamicProp", got[0].OtherType)
 	assert.Equal(t, int32(5), got[0].OtherID)
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, got[0].OtherPosition)
