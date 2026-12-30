@@ -1,8 +1,9 @@
 package demoinfocs
 
 import (
-	"errors"
+	"encoding/binary"
 	"fmt"
+	"math/bits"
 	"sync"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -31,9 +32,9 @@ func newUserCmdButtons(commandNumber, slot int32, data, deltaData []byte) userCm
 
 	cmd := userCmdButtons{commandNumber: commandNumber, slot: slot, full: len(data) > 0}
 
-	cmd.err = mergeUserCmdButtons(data, 0, &cmd)
+	cmd.err = mergeUserCmdButtons(data, &cmd)
 	if cmd.err == nil {
-		cmd.err = mergeUserCmdButtons(deltaData, 0, &cmd)
+		cmd.err = mergeUserCmdButtons(deltaData, &cmd)
 	}
 
 	return cmd
@@ -58,8 +59,17 @@ const (
 	serverUserCmdFieldDeltaData  = 6
 )
 
+// shortVarintLen returns the length of the varint at the start of b, which has at least 8 bytes.
+// It's 9 for all varints of more than 8 bytes, valid or not.
+func shortVarintLen(b []byte) int {
+	// the first byte without the continuation bit ends the varint
+	return bits.TrailingZeros64(^binary.LittleEndian.Uint64(b)&0x8080808080808080)>>3 + 1
+}
+
 // readUserCmdButtons is userCmdButtonsOf() for the command of the encoded CSVCMsg_UserCommands buf,
 // without unmarshalling it. It's false if buf is malformed or isn't exactly one command, which is what the game sends.
+//
+//nolint:gocognit,funlen
 func readUserCmdButtons(buf []byte) (userCmdButtons, bool) {
 	num, typ, tagLen := protowire.ConsumeTag(buf)
 	if tagLen < 0 || num != userCmdsFieldCommands || typ != protowire.BytesType {
@@ -79,16 +89,31 @@ func readUserCmdButtons(buf []byte) (userCmdButtons, bool) {
 	)
 
 	for len(cmd) > 0 {
-		num, typ, tagLen := protowire.ConsumeTag(cmd)
-		if tagLen < 0 || num > protowire.MaxValidNumber {
-			return userCmdButtons{}, false
+		num, typ, tagLen := protowire.Number(cmd[0]>>3), protowire.Type(cmd[0]&7), 1
+		if cmd[0] < 1<<3 || cmd[0] >= 1<<7 {
+			num, typ, tagLen = protowire.ConsumeTag(cmd)
+			if tagLen < 0 || num > protowire.MaxValidNumber {
+				return userCmdButtons{}, false
+			}
 		}
 
 		value := cmd[tagLen:]
+		valueLen := 0
 
-		valueLen := protowire.ConsumeFieldValue(num, typ, value)
-		if valueLen < 0 {
-			return userCmdButtons{}, false
+		switch {
+		case typ == protowire.VarintType && len(value) >= 8:
+			if n := shortVarintLen(value); n <= 8 {
+				valueLen = n
+			}
+		case typ == protowire.BytesType && len(value) > 0 && int(value[0]) < min(len(value), 1<<7):
+			valueLen = 1 + int(value[0])
+		}
+
+		if valueLen == 0 {
+			valueLen = protowire.ConsumeFieldValue(num, typ, value)
+			if valueLen < 0 {
+				return userCmdButtons{}, false
+			}
 		}
 
 		cmd = value[valueLen:]
@@ -219,79 +244,96 @@ var userCmdButtonsPath = [...]protowire.Number{1, 3, 1}
 // It skips all other fields without proto.Unmarshal or allocation. Wire type 7
 // resets a target field to its protobuf default, including when the marker is on
 // base or buttons_pb.
+// It reads the messages on the path in one loop and the usual tags and values inline,
+// as there's a command per player and tick.
 //
 //nolint:gocognit,funlen
-func mergeUserCmdButtons(data []byte, level int, cmd *userCmdButtons) error {
-	if level >= len(userCmdButtonsPath) {
-		return errors.New("invalid user command button path")
-	}
+func mergeUserCmdButtons(data []byte, cmd *userCmdButtons) error {
+	var (
+		// ends has the end in data of the message being read at each level of userCmdButtonsPath.
+		ends       = [len(userCmdButtonsPath)]int{len(data)}
+		level, pos int
+	)
 
-	target := userCmdButtonsPath[level]
+	for {
+		for pos == ends[level] {
+			if level == 0 {
+				return nil
+			}
 
-	for len(data) > 0 {
-		num, typ, tagLen := protowire.ConsumeTag(data)
-		if tagLen < 0 {
-			return fmt.Errorf("failed to read user command button tag: %w", protowire.ParseError(tagLen))
+			level--
 		}
 
-		if num == 0 {
-			return errors.New("user command button field number must be non-zero")
+		end := ends[level]
+		tag, tagLen := uint64(data[pos]), 1
+
+		if tag >= 1<<7 && end-pos >= 2 && data[pos+1] < 1<<7 && data[pos+1] > 0 {
+			tag, tagLen = tag&(1<<7-1)|uint64(data[pos+1])<<7, 2
+		} else if tag < 1<<3 || tag >= 1<<7 {
+			num, typ, n := protowire.ConsumeTag(data[pos:end])
+			if n < 0 {
+				return fmt.Errorf("failed to read user command button tag: %w", protowire.ParseError(n))
+			}
+
+			tag, tagLen = protowire.EncodeTag(num, typ), n
 		}
 
-		if typ == wireTypeReset {
+		num, typ := protowire.DecodeTag(tag)
+		pos += tagLen
+
+		switch target := userCmdButtonsPath[level]; {
+		case typ == wireTypeReset:
 			if num == target {
 				cmd.buttons, cmd.set = 0, true
 			}
+		case num != target:
+			if typ == protowire.VarintType && len(data)-pos >= 8 {
+				// the 8 bytes can go beyond end, the varint can't
+				if n := shortVarintLen(data[pos:]); n <= min(end-pos, 8) {
+					pos += n
 
-			data = data[tagLen:]
+					continue
+				}
+			} else if typ == protowire.BytesType && pos < end && int(data[pos]) < min(end-pos, 1<<7) {
+				pos += 1 + int(data[pos])
 
-			continue
-		}
+				continue
+			}
 
-		if num != target {
-			valueLen := protowire.ConsumeFieldValue(num, typ, data[tagLen:])
+			valueLen := protowire.ConsumeFieldValue(num, typ, data[pos:end])
 			if valueLen < 0 {
 				return fmt.Errorf("failed to skip user command field: %w", protowire.ParseError(valueLen))
 			}
 
-			data = data[tagLen+valueLen:]
-
-			continue
-		}
-
-		if level == len(userCmdButtonsPath)-1 {
+			pos += valueLen
+		case level == len(userCmdButtonsPath)-1:
 			if typ != protowire.VarintType {
 				return fmt.Errorf("buttonstate1 uses unexpected wire type %d", typ)
 			}
 
-			value, valueLen := protowire.ConsumeVarint(data[tagLen:])
+			value, valueLen := protowire.ConsumeVarint(data[pos:end])
 			if valueLen < 0 {
 				return fmt.Errorf("failed to read buttonstate1: %w", protowire.ParseError(valueLen))
 			}
 
 			cmd.buttons, cmd.set = value, true
-			data = data[tagLen+valueLen:]
+			pos += valueLen
+		default:
+			if typ != protowire.BytesType {
+				return fmt.Errorf("user command button message uses unexpected wire type %d", typ)
+			}
 
-			continue
+			value, valueLen := protowire.ConsumeBytes(data[pos:end])
+			if valueLen < 0 {
+				return fmt.Errorf("failed to read user command button message: %w", protowire.ParseError(valueLen))
+			}
+
+			// its fields are read next, then the ones after it
+			level++
+			ends[level] = pos + valueLen
+			pos = ends[level] - len(value)
 		}
-
-		if typ != protowire.BytesType {
-			return fmt.Errorf("user command button message uses unexpected wire type %d", typ)
-		}
-
-		value, valueLen := protowire.ConsumeBytes(data[tagLen:])
-		if valueLen < 0 {
-			return fmt.Errorf("failed to read user command button message: %w", protowire.ParseError(valueLen))
-		}
-
-		if err := mergeUserCmdButtons(value, level+1, cmd); err != nil {
-			return err
-		}
-
-		data = data[tagLen+valueLen:]
 	}
-
-	return nil
 }
 
 func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
