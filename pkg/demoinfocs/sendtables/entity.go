@@ -64,6 +64,9 @@ type Entity struct {
 	handlerRoots uint64
 	hasHandlers  bool // cached: len(updateHandlers) > 0
 	propCache    map[string]*Property
+	// posProps are the positionProps once all were found, nil before, see positionProperties().
+	// Cleared with propCache.
+	posProps *[len(positionProps)]*Property
 }
 
 // handlerRegistration records a single update-handler registration so that
@@ -292,13 +295,14 @@ func (e *Entity) applyPolyUpdate(pu *polyUpdate) {
 
 // invalidateNameCaches drops everything the entity resolved from property names under its previous
 // active polymorphic types: the field paths of names (fpCache and fpNoop, and the paths held by
-// Property values, through fpGen), the property lookups (propCache) and the fp-keyed update handlers,
-// which are rebuilt from the name-keyed ones.
+// Property values, through fpGen), the property lookups (propCache and posProps) and the fp-keyed
+// update handlers, which are rebuilt from the name-keyed ones.
 func (e *Entity) invalidateNameCaches() {
 	clear(e.fpCache)
 	clear(e.fpNoop)
 	clear(e.propCache)
 
+	e.posProps = nil
 	e.fpGen++
 
 	e.rebuildHandlersByFP()
@@ -536,23 +540,33 @@ func coordFromCell(cell uint64, offset float32) float64 {
 	return cellCoord + float64(offset)
 }
 
-// positionProperties returns the entity's positionProps, ok is false if it lacks any of them.
-func (e *Entity) positionProperties() (props [len(positionProps)]*Property, ok bool) {
+// positionProperties returns the entity's positionProps, nil if it lacks any of them.
+// They're kept, so they must not be modified.
+func (e *Entity) positionProperties() *[len(positionProps)]*Property {
+	if e.posProps != nil {
+		return e.posProps
+	}
+
+	var props [len(positionProps)]*Property
+
 	for i, name := range positionProps {
 		props[i] = e.Property(name)
 		if props[i] == nil {
-			return props, false
+			return nil
 		}
 	}
 
-	return props, true
+	kept := props // only allocates if all were found
+	e.posProps = &kept
+
+	return e.posProps
 }
 
 // Position returns the entity's position in world coordinates.
 // It returns the zero vector for entities without a position, such as controllers.
 func (e *Entity) Position() r3.Vector {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return r3.Vector{}
 	}
 
@@ -590,8 +604,8 @@ func (e *Entity) Position() r3.Vector {
 //
 // See also Position()
 func (e *Entity) OnPositionUpdate(h func(pos r3.Vector)) (unregister func()) {
-	props, ok := e.positionProperties()
-	if !ok {
+	props := e.positionProperties()
+	if props == nil {
 		return func() {}
 	}
 
@@ -1305,7 +1319,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
 				// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
 				// (e.g. a weapon's unique id, #601).
-				old := p.entities[index]
+				old := p.entities.at(index)
 				if old != nil {
 					if old.active && old.serial != serial {
 						old.replaced = true
@@ -1334,7 +1348,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 					continue
 				}
 
-				e = p.entities[index]
+				e = p.entities.at(index)
 				if e == nil {
 					_panicf("unable to find existing entity %d", index)
 				}
@@ -1357,7 +1371,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				e.fireUpdateFinished()
 			}
 		} else {
-			e = p.entities[index]
+			e = p.entities.at(index)
 			if e == nil {
 				_panicf("unable to find existing entity %d", index)
 			}
@@ -1410,7 +1424,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
 func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
 	e := newEntity(index, serial, class)
-	p.entities[index] = e
+	p.entities.set(index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 

@@ -125,6 +125,52 @@ func TestParticipants_SortedDeterministically(t *testing.T) {
 	assert.Equal(t, expectedAll, ptcps.TeamMembers(cs.TeamTerrorists))
 }
 
+// With several players on one pawn (e.g. a stale player after a reconnect), the first one of All() wins.
+// The lookup runs on weapon and game events, so it mustn't allocate.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestParticipants_FindByPawnHandle(t *testing.T) {
+	const pawnID, sharedPawnID, missingPawnID = 50, 51, 52
+
+	p := newParser()
+	newTestPawn(p, pawnID)
+	newTestPawn(p, sharedPawnID)
+
+	pl := newTestPlayer(p, 1, pawnID, 1)
+
+	for userID := 10; userID > 1; userID-- {
+		csPlayer(newTestPlayer(p, userID, sharedPawnID, userID)).UserID = userID
+	}
+
+	ptcp := p.gameState.Participants()
+
+	assert.Same(t, pl, ptcp.FindByPawnHandle(pawnID))
+	assert.Same(t, p.gameState.playersByUserID[2], ptcp.FindByPawnHandle(sharedPawnID))
+	assert.Nil(t, ptcp.FindByPawnHandle(missingPawnID))
+	assert.Nil(t, ptcp.FindByPawnHandle(constants.InvalidEntityHandleSource2))
+
+	if !raceEnabled {
+		assert.Zero(t, testing.AllocsPerRun(100, func() { ptcp.FindByPawnHandle(sharedPawnID) }))
+	}
+}
+
+// A controller whose pawn handles have no value yet doesn't keep the other players from being found.
+func TestParticipants_FindByPawnHandle_ControllerWithoutPawnValue(t *testing.T) {
+	const pawnID = 50
+
+	p := newParser()
+	newTestPawn(p, pawnID)
+
+	for i, prop := range []string{"m_hPawn", "m_hPlayerPawn"} {
+		stfake.Set(newTestPlayer(p, 1+i, pawnID, 1+i).Entity(), stfake.P(prop, nil))
+	}
+
+	pl := newTestPlayer(p, 3, pawnID, 3)
+	csPlayer(pl).UserID = 3 // sorted after the others
+
+	assert.Same(t, pl, p.gameState.Participants().FindByPawnHandle(pawnID))
+}
+
 func TestParticipants_Playing(t *testing.T) {
 	terrorist := newPlayerOnTeam(cs.TeamTerrorists)
 	ct := newPlayerOnTeam(cs.TeamCounterTerrorists)
@@ -193,7 +239,7 @@ func TestGameState_EntityByHandle_Serial(t *testing.T) {
 
 	gs := newGameState(demoInfoProvider{})
 	entity := stfake.New(stfake.Spec{ID: id, Serial: 1029}) // handle serial 1029 & 1023 = 5
-	gs.entities[id] = entity
+	gs.setEntity(id, entity)
 
 	assert.Same(t, entity, gs.EntityByHandle(handle(5)))
 	assert.Nil(t, gs.EntityByHandle(handle(4)))
@@ -270,8 +316,8 @@ func TestParticipants_Filtered_OnlyConnected(t *testing.T) {
 	destroyed := add(1, cs.TeamTerrorists)
 	replaced := add(0, cs.TeamTerrorists)
 
-	delete(p.gameState.entities, destroyed.EntityID())
-	p.gameState.entities[replaced.EntityID()] = stfake.NewEntity(replaced.EntityID())
+	p.gameState.deleteEntity(destroyed.EntityID())
+	p.gameState.setEntity(replaced.EntityID(), stfake.NewEntity(replaced.EntityID()))
 	p.gameState.playersByUserID[6] = new(cs.Player) // never had an entity
 
 	ptcp := p.gameState.Participants()
@@ -368,7 +414,7 @@ func newPlayerOnTeam(team cs.Team) *cs.Player {
 // has the given properties.
 func newPlayerWithController(p *Parser, entityID int, props ...stfake.Prop) *cs.Player {
 	controller := stfake.NewEntity(entityID, append(props, stfake.P("m_iConnected", uint32(0)))...)
-	p.gameState.entities[entityID] = controller
+	p.gameState.setEntity(entityID, controller)
 
 	pl := csNewPlayer(p.demoInfoProvider)
 	state := csPlayer(pl)
@@ -410,7 +456,7 @@ func TestGameState_Hostages(t *testing.T) {
 func newSpottablePlayer(p *Parser, entityID int, steamID uint64, spottedByMask uint64) *cs.Player {
 	pawnID := entityID + 100
 
-	p.gameState.entities[pawnID] = stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask))
+	p.gameState.setEntity(pawnID, stfake.NewPawn(pawnID, stfake.P("m_bSpottedByMask.0000", spottedByMask)))
 
 	pl := newPlayerWithController(p, entityID,
 		stfake.P("m_hPawn", uint64(pawnID)),
@@ -442,4 +488,62 @@ func TestParticipants_SpottersOf_SpottedBy_Sorted(t *testing.T) {
 		assert.Equal(t, expected, ptcp.SpottersOf(spotter))
 		assert.Equal(t, expected, ptcp.SpottedBy(spotter))
 	}
+}
+
+// entity() reads what the entities map has, also for IDs beyond the dense ones.
+func TestGameState_Entity(t *testing.T) {
+	gs := newGameState(demoInfoProvider{})
+	a, b, c := stfake.NewEntity(1), stfake.NewEntity(5), stfake.NewEntity(maxDenseEntityID)
+
+	gs.setEntity(5, b)
+	gs.setEntity(1, a)
+	gs.setEntity(maxDenseEntityID, c)
+	gs.setEntity(-1, c)
+
+	assert.Same(t, a, gs.entity(1))
+	assert.Same(t, b, gs.entity(5))
+	assert.Same(t, c, gs.entity(maxDenseEntityID))
+	assert.Same(t, c, gs.entity(-1))
+	assert.Nil(t, gs.entity(3))
+	assert.Nil(t, gs.entity(6))
+
+	gs.deleteEntity(5)
+	gs.deleteEntity(maxDenseEntityID)
+
+	assert.Nil(t, gs.entity(5))
+	assert.Nil(t, gs.entity(maxDenseEntityID))
+	assert.Equal(t, map[int]*st.Entity{1: a, -1: c}, gs.Entities())
+}
+
+// entity() follows the entities a parse creates, replaces, and deletes, as the entities map does.
+func TestGameState_Entity_ParserOps(t *testing.T) {
+	h := newBinderHarness("CWorld")
+	gs := h.gameState
+
+	newEntity := func() *st.Entity {
+		return stfake.New(stfake.Spec{Class: "CWorld", ID: 5, Parser: h.stParser})
+	}
+	assertEntity := func(want *st.Entity) {
+		t.Helper()
+		assert.Same(t, want, gs.entity(5))
+		assert.Same(t, want, gs.Entities()[5])
+	}
+
+	old, replacement := newEntity(), newEntity()
+
+	stfake.Create(old)
+	assertEntity(old)
+
+	stfake.Leave(old)
+	assertEntity(old)
+
+	stfake.Replace(old)
+	assertEntity(nil)
+
+	stfake.Create(replacement)
+	assertEntity(replacement)
+
+	stfake.Destroy(replacement)
+	assertEntity(nil)
+	assert.Empty(t, gs.Entities())
 }
