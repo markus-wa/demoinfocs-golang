@@ -46,13 +46,7 @@ func (p *PolyPawn) SetHelmet(v bool) {
 func (p *PolyPawn) Reenter(t *testing.T) {
 	t.Helper()
 
-	w := &bitWriter{}
-	w.fieldPathOp(t, "FieldPathEncodeFinish")
-
-	r := newReader(w.buf)
-	defer r.release()
-
 	budget := newEntityBudget()
 
-	p.reenter(r, nil, &fieldUpdates{}, &budget)
+	p.reenter(&decodedPackets{}, &decodedEntity{}, &decodedCreate{}, &budget)
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -81,6 +82,10 @@ type Parser struct {
 	bitReader                       *bit.BitReader // nil until the demo stream is opened, see ensureOpen()
 	stParser                        sendTablesParser
 	queue                           *frameQueue          // Frames read from the demo, nil until parseHeader()
+	batch                           *frameBatch          // The frames that are being handled
+	canDecodeAhead                  bool                 // Whether entities can be decoded before the messages are handled, see parseHeader()
+	decodeAheadMu                   sync.Mutex           // Held while entities are decoded ahead, see resetDecoder()
+	decodeAheadStopped              bool                 // Whether applying entities failed, see resetDecoder(). Written with decodeAheadMu held
 	msgDispatcher                   *dispatch.Dispatcher // Net-message dispatcher
 	decryptionKey                   []byte               // Stored in `match730_*.dem.info` see MatchInfoDecryptionKey().
 	gameEventHandler                gameEventHandler

@@ -221,6 +221,30 @@ func (w *bitWriter) arrayFieldUpdate(t *testing.T, n uint64) {
 	w.varUint(n)
 }
 
+// arrayElementsUpdate writes an update of m_arr like arrayFieldUpdate() that also sets its n elements to 0.
+func (w *bitWriter) arrayElementsUpdate(t *testing.T, n uint64) {
+	t.Helper()
+
+	plusOne, plusOneBits := fieldPathOpCode(t, "PlusOne")
+
+	w.bits(plusOne, plusOneBits)                      // [0]
+	w.fieldPathOp(t, "PushOneLeftDeltaZeroRightZero") // [0 0]
+
+	for range n - 1 {
+		w.bits(plusOne, plusOneBits)
+	}
+
+	w.fieldPathOp(t, "FieldPathEncodeFinish")
+	w.varUint(n)
+
+	for range n {
+		w.varUint(0)
+	}
+}
+
+// testClassIDBits is the size of class IDs in the test parsers' messages, see entitiesMsg().
+const testClassIDBits = 7
+
 // budgetTestParser returns a parser with two classes (IDs 0 and 1) with one field each, the variable array m_arr.
 func budgetTestParser(t *testing.T) *parser {
 	t.Helper()
@@ -238,7 +262,7 @@ func budgetTestParser(t *testing.T) *parser {
 	ser.addField(arr)
 
 	p := newParser()
-	p.classIdSize = 1
+	p.classIdSize = testClassIDBits
 
 	for id, name := range []string{"CArr", "CArr2"} {
 		p.classesById[int32(id)] = &ServerClass{
@@ -262,6 +286,21 @@ type entityOp struct {
 	arrSize uint64
 	classID uint64 // of a create, see budgetTestParser()
 	noArr   bool   // create without fields (m_arr keeps its baseline value)
+	elems   bool   // also set the arrSize elements of m_arr to 0
+}
+
+// entityFields writes the fields of the update or create op.
+func (w *bitWriter) entityFields(t *testing.T, op entityOp) {
+	t.Helper()
+
+	switch {
+	case op.noArr:
+		w.fieldPathOp(t, "FieldPathEncodeFinish")
+	case op.elems:
+		w.arrayElementsUpdate(t, op.arrSize)
+	default:
+		w.arrayFieldUpdate(t, op.arrSize)
+	}
 }
 
 // entitiesMsg returns a delta PacketEntities message with the ops (in ascending index order),
@@ -283,18 +322,13 @@ func entitiesMsg(t *testing.T, size int, ops ...entityOp) *msg.CSVCMsg_PacketEnt
 			w.bits(1, 2)
 		case op.update:
 			w.bits(0, 2)
-			w.arrayFieldUpdate(t, op.arrSize)
+			w.entityFields(t, op)
 		default:
 			w.bits(2, 2) // create
-			w.bits(op.classID, 1)
+			w.bits(op.classID, testClassIDBits)
 			w.bits(op.serial, 17)
 			w.varUint(0)
-
-			if op.noArr {
-				w.fieldPathOp(t, "FieldPathEncodeFinish")
-			} else {
-				w.arrayFieldUpdate(t, op.arrSize)
-			}
+			w.entityFields(t, op)
 		}
 	}
 
@@ -389,10 +423,10 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 6, entityOp{index: 5, serial: uint64(i % 2)}))
+			err = p.OnPacketEntities(entitiesMsg(t, 7, entityOp{index: 5, serial: uint64(i % 2)}))
 		}
 
-		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget")
+		assertBudgetExceeded(t, err, "decoded instance baselines exceed the budget of 64 bytes")
 	})
 
 	t.Run("large state", func(t *testing.T) {
@@ -403,7 +437,7 @@ func TestEntityBudget_SameIndexRecreation(t *testing.T) {
 		var err error
 
 		for i := 0; i < 100_000 && err == nil; i++ {
-			err = p.OnPacketEntities(entitiesMsg(t, 8, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
+			err = p.OnPacketEntities(entitiesMsg(t, 9, entityOp{index: 5, serial: uint64(i % 2), arrSize: maxFieldIndex}))
 		}
 
 		assertBudgetExceeded(t, err, "entity state exceeds the budget of allocated slots per byte of entity data")
@@ -444,7 +478,7 @@ func TestEntityGrowsPolySerializers(t *testing.T) {
 
 	budget := newEntityBudget()
 	r := newReader(w.buf)
-	e.readFields(r, &fieldUpdates{}, &budget)
+	readFields(e, r, &fieldUpdates{}, &budget)
 	r.release()
 
 	assert.Len(t, e.polySerializers, 3)
@@ -773,7 +807,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		n := sizes[round%len(sizes)]
 
 		r := newReader(vecUpdate(t, n))
-		e.readFields(r, &updates, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 
 		vec := e.state.cell(pathOf(0)).fields()
@@ -810,7 +844,7 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 		w.arrayFieldUpdate(t, uint64(i))
 
 		r := newReader(append(w.buf, make([]byte, 8)...))
-		e.readFields(r, &updates, &budget)
+		readFields(e, r, &updates, &budget)
 		r.release()
 	}
 

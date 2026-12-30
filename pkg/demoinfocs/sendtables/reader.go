@@ -179,11 +179,17 @@ const uBitVarBits = 28<<24 | 8<<16 | 4<<8
 
 // readUBitVar reads a variable length uint32 with encoding in last to bits of 6 bit group
 func (r *reader) readUBitVar() uint32 {
-	x := r.peek()
-	n := uint(uBitVarBits >> (x >> 4 & 3 * 8) & 0xff)
-	r.skip(6 + n)
+	x, n := uBitVar(r.peek())
+	r.skip(n)
 
-	return uint32(x&15 | x>>6&(1<<n-1)<<4)
+	return x
+}
+
+// uBitVar decodes the value of readUBitVar at the start of x, it returns its value and size in bits.
+func uBitVar(x uint64) (v uint32, size uint) {
+	n := uint(uBitVarBits >> (x >> 4 & 3 * 8) & 0xff)
+
+	return uint32(x&15 | x>>6&(1<<n-1)<<4), 6 + n
 }
 
 // readUBitVarFP reads a variable length uint32 encoded using fieldpath encoding
