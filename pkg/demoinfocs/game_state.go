@@ -37,6 +37,7 @@ type GameState struct {
 	weapons                      map[int]*cs.Equipment         // Maps entity IDs to weapons. Used to remember what a weapon is (p250 / cz etc.)
 	hostages                     map[int]*cs.Hostage           // Maps entity-IDs to hostages.
 	entities                     map[int]*st.Entity            // Maps entity IDs to entities
+	entitiesVersion              uint64                        // counts the changes of entities, see onEntity()
 	bomb                         cs.Bomb
 	totalRoundsPlayed            int
 	gamePhase                    cs.GamePhase

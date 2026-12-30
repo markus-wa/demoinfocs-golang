@@ -11,6 +11,7 @@ import (
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/csbridge"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/steamid"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -42,6 +43,15 @@ type Player struct {
 		// of actingPawn()
 		activeWeapon handleRef
 	}
+	keptPawn keptPawn
+}
+
+// keptPawn is the pawn PlayerPawnEntity() found last. It's still the player's while the controller didn't
+// change and no entity was created or deleted.
+type keptPawn struct {
+	pawn, controller  *st.Entity // pawn is nil if none was found
+	controllerVersion uint64     // see stbridge.Version
+	entitiesVersion   uint64     // see demoInfoProvider.EntitiesVersion()
 }
 
 // positionSample is a pawn position recorded at the end of a frame.
@@ -93,17 +103,33 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	pawn, ok := p.props.pawn.value(p.state.Entity, "m_hPawn")
+	controller := p.state.Entity
+	controllerVersion := stbridge.Version(controller)
+
+	kept := &p.keptPawn
+	if kept.pawn != nil && kept.controller == controller && kept.controllerVersion == controllerVersion &&
+		kept.entitiesVersion == p.demoInfoProvider.EntitiesVersion() {
+		return kept.pawn
+	}
+
+	pawn, ok := p.props.pawn.value(controller, "m_hPawn")
 	if !ok || pawn == constants.InvalidEntityHandleSource2 {
 		return nil
 	}
 
-	playerPawn, ok := p.props.playerPawn.value(p.state.Entity, "m_hPlayerPawn")
+	playerPawn, ok := p.props.playerPawn.value(controller, "m_hPlayerPawn")
 	if !ok {
 		return nil
 	}
 
-	return p.pawnByHandle(playerPawn)
+	*kept = keptPawn{
+		pawn:              p.pawnByHandle(playerPawn),
+		controller:        controller,
+		controllerVersion: controllerVersion,
+		entitiesVersion:   p.demoInfoProvider.EntitiesVersion(),
+	}
+
+	return kept.pawn
 }
 
 // actingPawn returns the pawn the player acts through: the pawn the player controls (m_hPawn) if it's a player
@@ -1126,6 +1152,8 @@ type demoInfoProvider interface {
 	FindWeaponByEntityID(id int) *Equipment
 	FindEntityByHandle(handle st.Handle) *st.Entity
 	FindEntityByID(id int) *st.Entity
+	// EntitiesVersion returns a number that's different after the entities FindEntityByHandle() finds changed.
+	EntitiesVersion() uint64
 	NetworkProtocol() int     // demo network protocol (patch version), 0 if unknown, used for Player.Velocity()
 	RecordingPlayerSlot() int // player slot of the POV demo's recording player, -1 for GOTV demos
 	// EagerVelocityTracking returns whether demoinfocs.WithEagerVelocityTracking(true) is set.

@@ -19,6 +19,7 @@ type demoInfoProviderMock struct {
 
 func (p demoInfoProviderMock) FindEntityByHandle(st.Handle) *st.Entity           { return p.pawn }
 func (p demoInfoProviderMock) FindEntityByID(int) *st.Entity                     { return nil }
+func (p demoInfoProviderMock) EntitiesVersion() uint64                           { return 0 }
 func (p demoInfoProviderMock) PropertyMissing(*st.Entity, string)                { *p.missing++ }
 func (p demoInfoProviderMock) IngameTick() int                                   { return 0 }
 func (p demoInfoProviderMock) TickRate() float64                                 { return 64 }

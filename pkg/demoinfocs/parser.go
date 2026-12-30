@@ -617,6 +617,10 @@ func (p demoInfoProvider) FindEntityByID(id int) *st.Entity {
 	return p.parser.gameState.entities[id]
 }
 
+func (p demoInfoProvider) EntitiesVersion() uint64 {
+	return p.parser.gameState.entitiesVersion
+}
+
 func (p demoInfoProvider) FindWeaponByEntityID(entityID int) *cs.Equipment {
 	return p.parser.gameState.weapons[entityID]
 }

@@ -77,6 +77,10 @@ func (p demoInfoProviderMock) FindEntityByID(id int) *st.Entity {
 	panic("implement me")
 }
 
+func (p demoInfoProviderMock) EntitiesVersion() uint64 {
+	return 0
+}
+
 func (p demoInfoProviderMock) IngameTick() int {
 	return 0
 }

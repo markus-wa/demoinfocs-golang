@@ -130,6 +130,7 @@ func (d *demoInfo) TeamState(team cs.Team) *cs.TeamState {
 	}
 }
 
+func (*demoInfo) EntitiesVersion() uint64                           { return 0 } // they never change
 func (*demoInfo) IngameTick() int                                   { return 0 }
 func (*demoInfo) TickRate() float64                                 { return 0 }
 func (*demoInfo) FindPlayerByControllerHandle(st.Handle) *cs.Player { return nil }
