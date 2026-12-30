@@ -112,6 +112,10 @@ func (v PropertyValue) Str() string {
 
 // String returns a human readable representation of any value, "<nil>" if there is none. It never panics.
 func (v PropertyValue) String() string {
+	if s, ok := v.Any.(string); ok {
+		return s
+	}
+
 	return fmt.Sprint(v.Any)
 }
 

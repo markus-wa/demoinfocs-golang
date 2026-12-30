@@ -254,3 +254,26 @@ func TestOnUpdateFiresForHandledFieldsOnly(t *testing.T) {
 
 	assert.Equal(t, []string{"m_f001=1", "m_f065=65", "m_f100=100", "m_f129=129"}, fired)
 }
+
+func TestPropertyValueString(t *testing.T) {
+	t.Parallel()
+
+	for _, v := range []any{
+		nil, "", "BombsiteA", "100%d <nil>", []byte("ab"), true, int32(-5), uint32(7), uint64(1 << 40), float32(1.5),
+		[3]float32{1, 2, 3}, []float32{4, 5}, []any{"a", nil, uint64(1)},
+	} {
+		assert.Equal(t, fmt.Sprint(v), PropertyValue{Any: v}.String(), "%T", v)
+	}
+}
+
+// Player.LastPlaceName() etc. are read every frame.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestPropertyValueString_StringWithoutAllocating(t *testing.T) {
+	v := PropertyValue{Any: "BombsiteA"}
+
+	var s string
+
+	assert.Zero(t, testing.AllocsPerRun(100, func() { s = v.String() }))
+	assert.Equal(t, "BombsiteA", s)
+}
