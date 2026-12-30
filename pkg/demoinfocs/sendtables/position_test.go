@@ -132,6 +132,9 @@ func TestPosition_AcrossPolymorphicReentry(t *testing.T) {
 
 	assert.Zero(t, e.Position())
 
+	e.OnPositionUpdate(func(r3.Vector) {})
+	assert.Empty(t, e.handlerLog, "there are no properties to register the handler on")
+
 	e.applyPolyUpdate(&polyUpdate{id: 0, ser: body})
 	assert.Equal(t, r3.Vector{X: 4, Y: 5, Z: 6}, e.Position())
 }
