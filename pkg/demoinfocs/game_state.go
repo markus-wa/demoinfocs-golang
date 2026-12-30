@@ -38,6 +38,7 @@ type GameState struct {
 	hostages                     map[int]*cs.Hostage           // Maps entity-IDs to hostages.
 	entities                     map[int]*st.Entity            // Maps entity IDs to entities
 	entitiesByID                 []*st.Entity                  // entities by ID up to the highest one below maxDenseEntityID, see entity()
+	entitiesVersion              uint64                        // counts the changes of entities, see onEntity()
 	bomb                         cs.Bomb
 	totalRoundsPlayed            int
 	gamePhase                    cs.GamePhase

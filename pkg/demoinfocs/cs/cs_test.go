@@ -1,6 +1,7 @@
 package cs
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -266,6 +267,13 @@ func (p demoInfoProviderMock) FindEntityByHandle(handle st.Handle) *st.Entity {
 // FindEntityByID uses entitiesByHandle as well, handles of the fake entities have serial 0.
 func (p demoInfoProviderMock) FindEntityByID(id int) *st.Entity {
 	return p.entitiesByHandle[uint64(id)]
+}
+
+var entitiesVersion atomic.Uint64
+
+// EntitiesVersion is a new one on every call: the tests change entitiesByHandle directly.
+func (p demoInfoProviderMock) EntitiesVersion() uint64 {
+	return entitiesVersion.Add(1)
 }
 
 func (p demoInfoProviderMock) TickRate() float64 {
