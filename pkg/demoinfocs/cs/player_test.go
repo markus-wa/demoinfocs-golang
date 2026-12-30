@@ -213,6 +213,28 @@ func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
 	assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
 }
 
+// The controller may have the handles, but no value for one of them yet.
+func TestPlayer_PlayerPawnEntity_HandleWithoutValue(t *testing.T) {
+	const handle = uint64(1)
+
+	for _, missing := range []string{"m_hPawn", "m_hPlayerPawn"} {
+		t.Run(missing, func(t *testing.T) {
+			pawn := stfake.NewPawn(1)
+			controller := stfake.NewEntity(2, stfake.P("m_hPawn", handle), stfake.P("m_hPlayerPawn", handle))
+			pl := &Player{
+				state:            csbridge.PlayerState{Entity: controller},
+				demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{handle: pawn}},
+			}
+
+			stfake.Set(controller, stfake.P(missing, nil))
+			assert.Nil(t, pl.PlayerPawnEntity())
+
+			stfake.Set(controller, stfake.P(missing, handle))
+			assert.Same(t, pawn, pl.PlayerPawnEntity())
+		})
+	}
+}
+
 // flashedPlayer returns a player at the given in-game tick whose pawn's m_flFlashDuration is duration,
 // flashed at flashTick.
 func flashedPlayer(tickRate float64, tick int, duration float32, flashTick int) *Player {

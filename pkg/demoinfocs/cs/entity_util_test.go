@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/constants"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -127,4 +128,121 @@ func TestPropRef(t *testing.T) {
 	assert.Equal(t, 90, health(a))
 
 	assert.Panics(t, func() { health(entityWithProperty("m_iHealth", st.PropertyValue{Any: uint64(1)})) }, "wrong type")
+}
+
+// A handleRef returns what entity.PropertyValue() returns at that moment, after every change of the entity, also when an
+// update handler reads it in the middle of an update.
+func TestHandleRef(t *testing.T) {
+	const name = "m_hPawn"
+
+	var ref handleRef
+
+	e := stfake.NewEntity(1, stfake.P("m_iA", int32(0)), stfake.P(name, nil), stfake.P("m_iB", int32(0)))
+	read := func(entity *st.Entity) st.Handle {
+		t.Helper()
+
+		var got st.Handle
+
+		for range 2 { // the second read is of the kept handle
+			var ok bool
+
+			got, ok = ref.value(entity, name)
+
+			want, exists := entity.PropertyValue(name)
+			assert.Equal(t, exists && want.Any != nil, ok)
+
+			if ok {
+				assert.Equal(t, want.Handle(), got)
+			}
+		}
+
+		return got
+	}
+
+	assert.Zero(t, read(e), "no value yet")
+
+	stfake.Set(e, stfake.P(name, uint64(1)))
+	assert.Equal(t, st.Handle(1), read(e))
+
+	var inA, inB st.Handle
+
+	e.Property("m_iA").OnUpdate(func(st.PropertyValue) { inA = read(e) })
+	e.Property("m_iB").OnUpdate(func(st.PropertyValue) { inB = read(e) })
+
+	stfake.Update(e, stfake.P("m_iA", int32(1)), stfake.P(name, uint64(2)), stfake.P("m_iB", int32(1)))
+	assert.Equal(t, st.Handle(1), inA, "before the update reaches the handle")
+	assert.Equal(t, st.Handle(2), inB, "after")
+
+	stfake.Update(e, stfake.P("m_iA", int32(2)), stfake.P(name, uint64(3)))
+	assert.Equal(t, st.Handle(2), inA)
+	assert.Equal(t, st.Handle(3), read(e), "changed after the last handler")
+
+	stfake.Leave(e)
+	assert.Equal(t, st.Handle(3), read(e), "left the PVS")
+
+	stfake.Update(e, stfake.P(name, uint64(4)))
+	assert.Equal(t, st.Handle(4), read(e), "back in the PVS")
+
+	stfake.Set(e, stfake.P(name, nil))
+	assert.Zero(t, read(e), "no value anymore")
+}
+
+// A handleRef never returns the handle of the entity it read before, also if both entities have the same version.
+func TestHandleRef_OtherEntity(t *testing.T) {
+	const name = "m_hPawn"
+
+	entity := func(handle any) *st.Entity { return stfake.NewEntity(1, stfake.P(name, handle)) }
+
+	for _, tc := range []struct {
+		name  string
+		other *st.Entity
+		want  st.Handle
+		found bool
+	}{
+		{"another handle", entity(uint64(2)), 2, true},
+		{"no value", entity(nil), 0, false},
+		{"no property", entityWithProperty("m_hOther", st.PropertyValue{Any: uint64(2)}), 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ref handleRef
+
+			first := entity(uint64(1))
+			assert.Equal(t, stbridge.Version(first), stbridge.Version(tc.other))
+
+			for range 2 {
+				got, ok := ref.value(first, name)
+				assert.Equal(t, st.Handle(1), got)
+				assert.True(t, ok)
+
+				for range 2 {
+					got, ok = ref.value(tc.other, name)
+					assert.Equal(t, tc.want, got)
+					assert.Equal(t, tc.found, ok)
+				}
+			}
+		})
+	}
+
+	t.Run("never set", func(t *testing.T) {
+		var ref handleRef
+
+		_, _ = ref.value(entity(uint64(1)), name)
+
+		neverSet := stfake.NewEntity(1)
+		for range 2 {
+			_, ok := ref.value(neverSet, name)
+			assert.False(t, ok)
+		}
+	})
+
+	t.Run("wrong type", func(t *testing.T) {
+		var ref handleRef
+
+		_, _ = ref.value(entity(uint64(1)), name)
+
+		wrong := entity(int32(1))
+		for range 2 {
+			assert.Panics(t, func() { ref.value(wrong, name) })
+		}
+	})
 }

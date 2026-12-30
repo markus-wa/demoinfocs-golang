@@ -65,6 +65,35 @@ func (r *propRef) value(entity *st.Entity, name string) (st.PropertyValue, bool)
 	return r.prop.Value(), true
 }
 
+// handleRef is a propRef for a handle property that also keeps the handle: it's read again only after the entity
+// changed. The zero value is ready to use. Like propRef, it isn't safe for concurrent use.
+type handleRef struct {
+	prop    propRef
+	version uint64 // stbridge.Version of prop.entity when handle was read, 0 if none is kept
+	handle  st.Handle
+}
+
+// value returns the entity's handle property name, false if the entity lacks it or it has no value.
+// name must be the same on every call.
+func (r *handleRef) value(entity *st.Entity, name string) (st.Handle, bool) {
+	version := stbridge.Version(entity)
+	if r.prop.entity == entity && r.version == version {
+		return r.handle, true
+	}
+
+	r.version = 0
+
+	v, ok := r.prop.value(entity, name)
+	if !ok || v.Any == nil {
+		return 0, false
+	}
+
+	r.handle = v.Handle()
+	r.version = version
+
+	return r.handle, true
+}
+
 // getArrayLen returns the length of the array property propName, -1 if the entity lacks it or it has no value.
 // Unlike get() with PropertyValue.Array it doesn't copy the array.
 func getArrayLen(dip demoInfoProvider, entity *st.Entity, propName string) int {
