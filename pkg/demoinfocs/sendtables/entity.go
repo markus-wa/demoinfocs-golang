@@ -40,6 +40,9 @@ type Entity struct {
 	polySerializers []*serializer
 	// budgetSlots are the live slots charged for the entity, see entityBudget.
 	budgetSlots int64
+	// version counts the changes of state and polySerializers, see stbridge.Version. A change is counted before any
+	// code that may read the entity runs.
+	version uint64
 
 	onCreateFinished []*func()
 	onUpdateFinished []*func()
@@ -780,6 +783,7 @@ func (e *Entity) reenter(r *reader, baseline []byte, updates *fieldUpdates, budg
 	}
 
 	e.state = &fieldState{state: make([]any, 0, entityInitialStateSlots)}
+	e.version++
 
 	if e.class.polyCount > 0 {
 		// the active types are sent anew too, see applyPolyUpdate()
@@ -935,6 +939,7 @@ func newEntity(index, serial int32, class *ServerClass) *Entity {
 		fpCache:          make(map[string]*fieldPath),
 		fpNoop:           make(map[string]bool),
 		polySerializers:  polySerializers,
+		version:          1,
 		onCreateFinished: nil,
 		onDestroy:        nil,
 		updateHandlers:   make(map[string][]*PropertyUpdateHandler),
@@ -980,6 +985,8 @@ func (e *Entity) fieldPathFor(name string) *fieldPath {
 
 //nolint:gocognit,funlen
 func (e *Entity) readFields(r *reader, updates *fieldUpdates, budget *entityBudget) {
+	e.version++
+
 	if len(e.polySerializers) < e.class.polyCount {
 		e.growPolySerializers(budget)
 	}
@@ -1078,6 +1085,7 @@ func (e *Entity) readFields(r *reader, updates *fieldUpdates, budget *entityBudg
 
 		if e.hasHandlers {
 			e.dispatchUpdate(fp, val)
+			e.version++ // the handlers may have read the entity, the next fields change it again
 		}
 	}
 }

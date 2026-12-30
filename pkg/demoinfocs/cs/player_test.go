@@ -213,16 +213,24 @@ func TestPlayer_PlayerPawnEntity_NotAPawn(t *testing.T) {
 	assert.NotPanics(t, func() { assert.False(t, pl.IsAlive()) })
 }
 
-// The controller's handles can be declared but not set yet.
-func TestPlayer_PlayerPawnEntity_HandleNotSet(t *testing.T) {
-	for name, props := range map[string][]stfake.Prop{
-		"m_hPawn":       {stfake.P("m_hPawn", nil), stfake.P("m_hPlayerPawn", uint64(1))},
-		"m_hPlayerPawn": {stfake.P("m_hPawn", uint64(1)), stfake.P("m_hPlayerPawn", nil)},
-	} {
-		t.Run(name, func(t *testing.T) {
-			pl := &Player{state: csbridge.PlayerState{Entity: stfake.NewEntity(2, props...)}}
+// The controller may have the handles, but no value for one of them yet.
+func TestPlayer_PlayerPawnEntity_HandleWithoutValue(t *testing.T) {
+	const handle = uint64(1)
 
+	for _, missing := range []string{"m_hPawn", "m_hPlayerPawn"} {
+		t.Run(missing, func(t *testing.T) {
+			pawn := stfake.NewPawn(1)
+			controller := stfake.NewEntity(2, stfake.P("m_hPawn", handle), stfake.P("m_hPlayerPawn", handle))
+			pl := &Player{
+				state:            csbridge.PlayerState{Entity: controller},
+				demoInfoProvider: demoInfoProviderMock{entitiesByHandle: map[uint64]*st.Entity{handle: pawn}},
+			}
+
+			stfake.Set(controller, stfake.P(missing, nil))
 			assert.Nil(t, pl.PlayerPawnEntity())
+
+			stfake.Set(controller, stfake.P(missing, handle))
+			assert.Same(t, pawn, pl.PlayerPawnEntity())
 		})
 	}
 }

@@ -34,12 +34,13 @@ type Player struct {
 	// props keeps the properties the getters read most often, see propRef.
 	props struct {
 		// of the controller
-		pawn, playerPawn, connected, team, money propRef
+		pawn, playerPawn       handleRef
+		connected, team, money propRef
 		// of PlayerPawnEntity()
 		health, armor, lifeState, helmet, defuseKit, walking, scoped, flags, eyeAngles, lastPlace propRef
 		velocityX, velocityY, velocityZ                                                           propRef
 		// of actingPawn()
-		activeWeapon propRef
+		activeWeapon handleRef
 	}
 }
 
@@ -92,21 +93,17 @@ func (p *Player) PlayerPawnEntity() *st.Entity {
 		return nil
 	}
 
-	pawn, exists := p.props.pawn.value(p.state.Entity, "m_hPawn")
-	if !exists || pawn.Any == nil {
+	pawn, ok := p.props.pawn.value(p.state.Entity, "m_hPawn")
+	if !ok || pawn == constants.InvalidEntityHandleSource2 {
 		return nil
 	}
 
-	if pawn.Handle() == constants.InvalidEntityHandleSource2 {
+	playerPawn, ok := p.props.playerPawn.value(p.state.Entity, "m_hPlayerPawn")
+	if !ok {
 		return nil
 	}
 
-	playerPawn, exists := p.props.playerPawn.value(p.state.Entity, "m_hPlayerPawn")
-	if !exists || playerPawn.Any == nil {
-		return nil
-	}
-
-	return p.pawnByHandle(playerPawn.Handle())
+	return p.pawnByHandle(playerPawn)
 }
 
 // actingPawn returns the pawn the player acts through: the pawn the player controls (m_hPawn) if it's a player
@@ -119,8 +116,8 @@ func (p *Player) actingPawn() *st.Entity {
 		return nil
 	}
 
-	if pawn, exists := p.props.pawn.value(p.state.Entity, "m_hPawn"); exists && pawn.Any != nil {
-		if pawnEntity := p.pawnByHandle(pawn.Handle()); pawnEntity != nil {
+	if pawn, ok := p.props.pawn.value(p.state.Entity, "m_hPawn"); ok {
+		if pawnEntity := p.pawnByHandle(pawn); pawnEntity != nil {
 			return pawnEntity
 		}
 	}
@@ -257,11 +254,11 @@ func (p *Player) activeWeaponHandle() (st.Handle, bool) {
 	}
 
 	handle, ok := p.props.activeWeapon.value(pawn, constants.ActiveWeaponProp)
-	if !ok || handle.Any == nil || handle.Handle() == constants.InvalidEntityHandleSource2 {
+	if !ok || handle == constants.InvalidEntityHandleSource2 {
 		return 0, false
 	}
 
-	return handle.Handle(), true
+	return handle, true
 }
 
 // String returns the player's name.

@@ -24,6 +24,9 @@ func init() {
 	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
 		return entity.(*Entity).arrayLen(prop)
 	}
+	stbridge.Version = func(entity any) uint64 {
+		return entity.(*Entity).version
+	}
 	stbridge.OnDestroy = func(entity any, delegate func()) {
 		entity.(*Entity).addOnDestroy(delegate)
 	}
