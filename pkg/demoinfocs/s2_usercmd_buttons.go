@@ -68,9 +68,8 @@ func shortVarintLen(b []byte) int {
 
 // readUserCmdButtons is userCmdButtonsOf() for the command of the encoded CSVCMsg_UserCommands buf,
 // without unmarshalling it. It's false if buf is malformed or isn't exactly one command, which is what the game sends.
-// Like mergeUserCmdButtons() it reads the usual fields inline.
 //
-//nolint:gocognit
+//nolint:gocognit,funlen
 func readUserCmdButtons(buf []byte) (userCmdButtons, bool) {
 	num, typ, tagLen := protowire.ConsumeTag(buf)
 	if tagLen < 0 || num != userCmdsFieldCommands || typ != protowire.BytesType {

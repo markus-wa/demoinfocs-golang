@@ -60,6 +60,8 @@ func FuzzMergeUserCmdButtons(f *testing.F) {
 	f.Add([]byte{1<<3 | byte(protowire.BytesType), 5, 1})                                   // a message cut short
 	f.Add(protowire.AppendFixed32(protowire.AppendTag(nil, 2, protowire.Fixed32Type), 1))   // a field not skipped inline
 
+	f.Add(append(bytesField(1, []byte{3<<3 | byte(protowire.BytesType), 3}), varintField(1, 512)...)) // a message longer than the one it's in
+
 	f.Fuzz(requireMergeLikeRecursive)
 }
 
@@ -97,7 +99,7 @@ func TestUserCmdButtons_InlineEdges(t *testing.T) {
 
 	values = append(values,
 		[]byte{0, 0}, []byte{0x80, 0, 0}, []byte{0x88, 0, 7}, // field 0 and an over-long tag of field 1
-		protowire.AppendTag(nil, protowire.MaxValidNumber+1, protowire.VarintType),
+		varintField(protowire.MaxValidNumber+1, 1),
 	)
 
 	buttons := varintField(1, 512)
