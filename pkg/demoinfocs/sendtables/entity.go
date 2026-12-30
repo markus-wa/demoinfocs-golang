@@ -1297,7 +1297,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				// a delete for the old one first (e.g. on round restarts). The old entity is gone either way -
 				// destroy it so its OnDestroy handlers run and consumers don't keep using state bound to it
 				// (e.g. a weapon's unique id, #601).
-				old := p.entities[index]
+				old := p.entities.at(index)
 				if old != nil {
 					if old.active && old.serial != serial {
 						old.replaced = true
@@ -1326,7 +1326,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 					continue
 				}
 
-				e = p.entities[index]
+				e = p.entities.at(index)
 				if e == nil {
 					_panicf("unable to find existing entity %d", index)
 				}
@@ -1349,7 +1349,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 				e.fireUpdateFinished()
 			}
 		} else {
-			e = p.entities[index]
+			e = p.entities.at(index)
 			if e == nil {
 				_panicf("unable to find existing entity %d", index)
 			}
@@ -1402,7 +1402,7 @@ func (p *parser) OnPacketEntities(m *msg.CSVCMsg_PacketEntities) (err error) {
 // and the entity's OnCreateFinished delegates. The caller refunded the live budget of the entity it replaces.
 func (p *parser) createEntity(r *reader, index, serial int32, class *ServerClass, baseline []byte) *Entity {
 	e := newEntity(index, serial, class)
-	p.entities[index] = e
+	p.entities.set(index, e)
 
 	p.entityBudget.spendEntity(e, len(e.polySerializers))
 

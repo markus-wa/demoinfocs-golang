@@ -18,9 +18,9 @@ import (
 
 func (p *Parser) onEntity(e *sendtables.Entity, op stbridge.EntityOp) error {
 	if op&stbridge.EntityOpCreated > 0 {
-		p.gameState.entities[e.ID()] = e
+		p.gameState.setEntity(e.ID(), e)
 	} else if op&stbridge.EntityOpDeleted > 0 {
-		delete(p.gameState.entities, e.ID())
+		p.gameState.deleteEntity(e.ID())
 	}
 
 	if op != stbridge.EntityOpUpdated {
