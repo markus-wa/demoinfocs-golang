@@ -18,8 +18,12 @@ func init() {
 	stbridge.BindProperty = func(entity any, prop string, variable any, t stbridge.PropertyValueType) {
 		entity.(*Entity).bindProperty(prop, variable, t)
 	}
-	stbridge.ArrayElements = func(entity any, prop string) []any {
-		return entity.(*Entity).arrayElements(prop)
+	stbridge.ArrayElements = func(entity any, prop string) stbridge.Array {
+		if arr := entity.(*Entity).arrayElements(prop); arr != nil {
+			return arr
+		}
+
+		return nil
 	}
 	stbridge.ArrayLen = func(entity any, prop string) (int, bool) {
 		return entity.(*Entity).arrayLen(prop)

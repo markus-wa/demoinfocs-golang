@@ -75,7 +75,7 @@ func TestEntityBudget(t *testing.T) {
 	t.Parallel()
 
 	fp := pathOf(1)
-	e := &Entity{class: &ServerClass{classId: 7}}
+	e := &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 
 	b := newEntityBudget()
 	b.spendState(e, entityBudgetBaseLiveSlots, 0, fp)
@@ -89,7 +89,7 @@ func TestEntityBudget(t *testing.T) {
 	})
 
 	// refunds release the live slots of the entity, but not the allocated slots
-	e = &Entity{class: &ServerClass{classId: 7}}
+	e = &Entity{class: &ServerClass{classId: 7}, state: newFieldState()}
 	b = newEntityBudget()
 	b.credit(10)
 	b.spendState(e, 1000, 0, fp)
@@ -746,7 +746,7 @@ func vecUpdate(t *testing.T, n int) []byte {
 
 // heldSlots returns the slots e holds, see entityBudget.
 func heldSlots(e *Entity) int64 {
-	return int64(entityFixedSlots - entityInitialStateSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
+	return int64(entityFixedSlots + e.state.slots() + polySerializersSlots(len(e.polySerializers)))
 }
 
 // The live charge of an entity is what it holds: replaced slices and dropped nested states are credited back,
@@ -776,8 +776,7 @@ func TestEntityBudget_LiveChargeMatchesHeld(t *testing.T) {
 		e.readFields(r, &updates, &budget)
 		r.release()
 
-		vec, ok := e.state.get(pathOf(0)).(*fieldState)
-		require.True(t, ok)
+		vec := e.state.cell(pathOf(0)).fields()
 		require.Len(t, vec.state, n)
 
 		require.Equal(t, heldSlots(e), e.budgetSlots, "round %d", round)
@@ -817,4 +816,41 @@ func TestReadFields_AmortisedCollectionGrowth(t *testing.T) {
 
 	assert.Less(t, budget.allocatedSlots, int64(entityFixedSlots+4*n))
 	assert.Equal(t, heldSlots(e), e.budgetSlots)
+}
+
+// Update handlers of a collection get a copy of its elements for each update of its size, even if that stays the same.
+func TestEntityBudget_CopiesForHandlers(t *testing.T) {
+	t.Parallel()
+
+	update := func(withHandler bool) (p *parser, err error) {
+		p = budgetTestParser(t)
+
+		if withHandler {
+			p.classesById[0].OnEntityCreated(func(e *Entity) { e.Property("m_arr").OnUpdate(func(PropertyValue) {}) })
+		}
+
+		require.NoError(t, p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, serial: 1, arrSize: maxFieldIndex})))
+
+		for range 1000 {
+			if err := p.OnPacketEntities(entitiesMsg(t, 16, entityOp{index: 5, update: true, arrSize: maxFieldIndex})); err != nil {
+				return p, err
+			}
+		}
+
+		return p, nil
+	}
+
+	_, err := update(false)
+	require.NoError(t, err)
+
+	p, err := update(true)
+	assertBudgetExceeded(t, err, "allocated slots")
+	assert.Equal(t, heldSlots(p.entities.at(5)), p.entities.at(5).budgetSlots, "the copies aren't live")
+}
+
+// A class can be without serializer, see parser.OnDemoClassInfo().
+func TestNewEntity_NoSerializer(t *testing.T) {
+	t.Parallel()
+
+	assert.NotPanics(t, func() { newEntity(1, 1, &ServerClass{name: "CTest"}) })
 }
