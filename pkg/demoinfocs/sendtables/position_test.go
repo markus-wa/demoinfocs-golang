@@ -152,7 +152,7 @@ func TestPosition_AcrossPVSAndRecreation(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
 
-	e := p.entities[5]
+	e := p.entities.at(5)
 	setStatePosition(t, e, 1, 2, 3)
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, e.Position())
 
@@ -160,7 +160,7 @@ func TestPosition_AcrossPVSAndRecreation(t *testing.T) {
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, e.Position())
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 1})
-	require.Same(t, e, p.entities[5])
+	require.Same(t, e, p.entities.at(5))
 	assert.Zero(t, e.Position(), "the state is read anew, without a position")
 
 	setStatePosition(t, e, 4, 5, 6)
@@ -168,7 +168,7 @@ func TestPosition_AcrossPVSAndRecreation(t *testing.T) {
 
 	pvsPacket(t, p, log, entityOp{index: 5, serial: 2})
 
-	recreated := p.entities[5]
+	recreated := p.entities.at(5)
 	require.NotSame(t, e, recreated)
 	assert.Zero(t, recreated.Position())
 
