@@ -1,8 +1,6 @@
 package demoinfocs
 
 import (
-	dp "github.com/markus-wa/godispatch"
-
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stbridge"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
@@ -14,9 +12,9 @@ import (
 
 // registerInternal registers one of the parser's own net-message handlers.
 //
-// Its panics propagate unwrapped (not as dispatch.ConsumerCodePanic), so they aren't mistaken for user-code panics.
+// Its panics aren't tagged as user-code panics.
 func registerInternal[T any](p *Parser, h func(T)) {
-	p.msgDispatcher.RegisterHandlerWithOptions(h, dp.HandlerOptions{UnwrappedPanics: true})
+	p.msgDispatcher.RegisterInternalHandler(h)
 }
 
 // stNewParser returns a new send-tables parser.

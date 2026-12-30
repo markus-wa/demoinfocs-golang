@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	dp "github.com/markus-wa/godispatch"
-
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
@@ -23,7 +22,7 @@ import (
 // reach into each other while binding.
 type entityBinder struct {
 	gameState       *GameState
-	eventDispatcher *dp.Dispatcher
+	eventDispatcher *dispatch.Dispatcher
 
 	// serverClasses is read when a family binds rather than snapshotted up front: the send-tables
 	// parser fills its class maps while frames parse, and tests replace the parser on the Parser.

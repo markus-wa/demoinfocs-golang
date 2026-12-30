@@ -47,7 +47,7 @@ linters:
         # (see pkg/demoinfocs/internal/panics). The parser registers its own handlers via the helpers in
         # pkg/demoinfocs/internal_handlers.go (registerInternal, st* helpers).
         - pattern: ^dispatch\.Dispatcher\.RegisterHandler$
-          pkg: ^github\.com/markus-wa/godispatch$
+          pkg: ^github\.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch$
           msg: handlers registered this way are treated as user code, use registerInternal() for the parser's own net-message handlers
         - pattern: ^demoinfocs\.Parser\.On(NetMessage)?$
           pkg: ^github\.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs$
