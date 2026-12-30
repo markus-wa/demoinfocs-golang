@@ -117,7 +117,7 @@ func TestPlayer_IsBot(t *testing.T) {
 func TestPlayer_IsConnected(t *testing.T) {
 	const id = 2
 
-	connected := func(state uint32) *Player {
+	connected := func(state any) *Player {
 		ctl := stfake.NewEntity(id, stfake.P("m_iConnected", state))
 
 		return &Player{
@@ -126,10 +126,11 @@ func TestPlayer_IsConnected(t *testing.T) {
 		}
 	}
 
-	assert.True(t, connected(0).IsConnected())
-	assert.False(t, connected(8).IsConnected(), "disconnected")
+	assert.True(t, connected(uint32(0)).IsConnected())
+	assert.False(t, connected(uint32(8)).IsConnected(), "disconnected")
+	assert.False(t, connected(nil).IsConnected(), "no value yet")
 
-	destroyed := connected(0)
+	destroyed := connected(uint32(0))
 	destroyed.demoInfoProvider = demoInfoProviderMock{}
 	assert.False(t, destroyed.IsConnected(), "controller destroyed")
 
