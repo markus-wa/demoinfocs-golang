@@ -1,6 +1,6 @@
 #!/bin/bash
 
-bin_dir=$(dirname "$0")/../../bin
+scripts_dir=$(dirname "$0")/../../scripts
 
 if [[ "$(git diff --ignore-submodules)" != "" ]]; then
 	echo 'stashing unstaged changes for checks'
@@ -9,7 +9,7 @@ if [[ "$(git diff --ignore-submodules)" != "" ]]; then
 fi
 
 echo 'running regression tests'
-TEST_OUTPUT=$($bin_dir/regression-tests.sh 2>&1)
+TEST_OUTPUT=$($scripts_dir/regression-tests.sh 2>&1)
 retVal=$?
 
 if [ $retVal -eq 0 ]; then
