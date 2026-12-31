@@ -111,6 +111,18 @@ jobs:
           cd cs-demo-analyzer
           ./download-demos.sh
 
+      # CSDA computes the time to damage/kill of CS2 demos with it; the script pins its version
+      - name: Restore map geometry cache
+        uses: actions/cache@v4
+        with:
+          path: cs-demo-analyzer/cs2-map-geometry
+          key: csda-map-geometry-${{ hashFiles('cs-demo-analyzer/download-map-geometry.sh') }}
+
+      - name: Download map geometry
+        run: |
+          cd cs-demo-analyzer
+          ./download-map-geometry.sh
+
       - name: Test
         run: |
           cd cs-demo-analyzer
