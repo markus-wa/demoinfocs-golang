@@ -217,13 +217,12 @@ type GrenadeEventBase struct {
 	// Grenade is the weapon that was thrown - a per-throw copy of the inventory item, so it's not the same pointer
 	// as the one in Player.Weapons() (but has the same UniqueID()).
 	// If Projectile is known this is Projectile.WeaponInstance(), otherwise it's the last grenade of
-	// GrenadeType thrown by Thrower, which may be wrong if they have multiple of them in flight / active.
+	// GrenadeType thrown by Thrower whose projectile, or the inferno it spawned, still exists (nil if there is none).
+	// That may be the wrong one if they have multiple of them in flight / active.
 	//
 	// Note that Grenade.UniqueID() identifies the weapon entity, not the throw - multiple grenades
 	// thrown from the same inventory slot (e.g. two flashbangs) can share it.
 	// Use Projectile.UniqueID() to track an individual grenade.
-	//
-	// May be nil for FireGrenadeStart & FireGrenadeExpired if Projectile is nil and the thrower is unknown.
 	Grenade *cs.Equipment
 	// Projectile is the projectile of the grenade this event is about,
 	// i.e. the same instance as in GrenadeProjectileThrow / GrenadeProjectileDestroy and GameState().GrenadeProjectiles().
