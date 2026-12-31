@@ -37,6 +37,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `ServerClass.PropertyEntries()` → `ServerClass.PropertyNames()`.
 - `sendtables.EntityOp`, `EntityOp*`, `EntityHandler` → removed (only the parser's `OnEntity` used them); use `ServerClass.OnEntityCreated`, `Entity.OnDestroy`, `OnEnterPVS`, `OnLeavePVS`.
 - `Equipment.UniqueID2()` (ULID), `GrenadeProjectile.UniqueID()` / `Inferno.UniqueID()` (`int64`) → `UniqueID()` returning `cs.UniqueID` (`uint64`) on all three, `uint64(id)` for the number. IDs stored from v5 won't match.
+- (v6 pre-releases: `UniqueID.Uint64()`) → `uint64(id)`.
 - `msg.File_<x>_proto` → `msg.File_v6_<x>_proto`.
 - `msg.E_*` option extensions → removed.
 - `p.RegisterEventHandler(func(e events.Kill) {…})` → `p.On(func(e events.Kill) {…})`. Events are delivered by value; `On` panics at registration for a pointer type like `func(*events.Kill)`, which never fired before.
@@ -103,6 +104,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 ## Results change
 
 - Handlers during `ParseNextFrame()`: on a goroutine of the parser → on the calling goroutine (`ParseToEnd()` unchanged).
+- `WithMsgQueueBufferSize` (v5: `ParserConfig.MsgQueueBufferSize`): default 50000, only messages and frame markers count → default 20000, each net-message and each KB of their data count as one, each frame as two; consecutive user commands of a packet count as one message if only their buttons are read. Re-check a size you tuned for v5.
 - `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).
 - A panic in a handler: returned as an error string → re-panicked on the caller's goroutine as `*PanicError` by `ParseToEnd`/`ParseNextFrame`; later calls return `ErrParserStopped`.
@@ -121,6 +123,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - `PropertyValue.Array()`, `Value().Any` of an array or struct property, and the value an update handler gets (v5: the parser's own slice, with `*fieldState` elements you couldn't name) → a copy: structs and nested arrays are `[]any`, and writing to it doesn't change the parser. Re-read it to see later updates.
+- `[]byte` / `[]float32` property values: each entity had its own → entities created from the same instance baseline share them (#942). Don't write to them, copy first.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
 - Your `PacketEntities` / `ServerInfo` net-message handlers: ran before the parser applied the message if registered before parsing, after it if registered later (e.g. in `DataTablesParsed`) → always after, so `GameState().Entities()` includes the message's changes; changing the message in a handler no longer affects the parser.
@@ -138,8 +141,10 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - PVS re-entry with the same serial: new `*Entity`, `ServerClass.OnEntityCreated` → same `*Entity`, no `OnEntityCreated`, `Entity.OnEnterPVS`.
 - PVS re-entry with the same serial: property handlers fire for every value of the re-created entity → only for values that changed.
 - `GameState().EntityByHandle(h)` for a stale handle: the entity that re-used the index → nil.
+- `Entity.Position()` / `OnPositionUpdate(h)` of an entity without a position, e.g. a player controller: panic → the zero vector / `h` is never called.
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
+- `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `FlashExplode` on demos with `flashbang_detonate` game-events: twice per flashbang → once; with `WithDisableMimicSource1Events(true)`: never → once per `flashbang_detonate`.
