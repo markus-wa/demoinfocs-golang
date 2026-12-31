@@ -1,6 +1,6 @@
 # demoinfocs-golang
 
-A CS2 demo parser for Go. This replay parser for Counter-Strike 2 turns demos and live broadcasts into game events and game state.
+A CS2 demo and replay parser for Go: turns Counter-Strike 2 demos and live broadcasts into game events and game state.
 
 [![go.dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white&style=flat-square)](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/ci.yml?branch=main&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions)
@@ -203,7 +203,6 @@ Using it in your project? Open a PR or tell us on [Discord](https://discord.gg/e
 - [API documentation](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs) on pkg.go.dev
 - [Raw game events](docs/game-events.md): which ones appear in GOTV and POV demos
 - [Migrating from v5 to v6](MIGRATING_v6.md): one line per breaking change
-- Questions and ideas: [Discord](https://discord.gg/eTVBgKeHnh) or [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions)
 - Business inquiries: see the contact information on the [GitHub profile](https://github.com/markus-wa)
 
 ## Versions
