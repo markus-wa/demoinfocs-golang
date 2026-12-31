@@ -172,9 +172,13 @@ func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 	})
 
 	t.Run("undecoded count", func(t *testing.T) {
-		entity := stfake.NewEntity(1, stfake.P("m_fireCount", nil))
+		var missing []string
 
-		assert.Empty(t, newInferno(nil, entity, nil, UniqueID(1)).Fires().List())
+		entity := stfake.NewEntity(1, stfake.P("m_fireCount", nil))
+		inf := newInferno(demoInfoProviderMock{missingProps: &missing}, entity, nil, UniqueID(1))
+
+		assert.Empty(t, inf.Fires().List())
+		assert.Empty(t, missing)
 	})
 
 	t.Run("undecoded fire properties", func(t *testing.T) {

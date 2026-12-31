@@ -443,6 +443,16 @@ func TestPlayer_NoValueOrMissing(t *testing.T) {
 		"m_pWeaponServices.m_iAmmo.0014", "m_bSpottedByMask.0000", "m_bSpottedByMask.0001", "m_bInReload")
 }
 
+// Events can have nil players.
+func TestPlayer_NilPlayer(t *testing.T) {
+	var pl *Player
+
+	assert.Zero(t, pl.FlashbangCount())
+	assert.False(t, pl.IsPlanting())
+	assert.False(t, pl.IsReloading())
+	assert.False(t, new(Player).IsSpottedBy(nil))
+}
+
 func TestPlayer_IsSpottedBy_EntityNull(t *testing.T) {
 	pl := new(Player)
 	pl.state.EntityID = 1
@@ -888,7 +898,7 @@ func TestPlayer_Velocity_PositionDelta_NoValueOrMissing(t *testing.T) {
 
 	v, missing = velocity(nil, nil)
 	assertVectorInDelta(t, r3.Vector{X: 128}, v)
-	assert.Subset(t, missing, []string{"m_lifeState", "m_ubInterpolationFrame"})
+	assert.Equal(t, []string{"m_lifeState", "m_ubInterpolationFrame", "m_ubInterpolationFrame"}, missing)
 }
 
 func TestPlayer_Velocity_PositionDelta_Teleport(t *testing.T) {

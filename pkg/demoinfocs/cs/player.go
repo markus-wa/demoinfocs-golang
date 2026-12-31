@@ -228,7 +228,12 @@ func (p *Player) IsPlanting() bool {
 // It's set one tick after events.WeaponReload, so it's still false in its handlers,
 // and it ends with the animation, not when the clip is refilled.
 func (p *Player) IsReloading() bool {
-	return getBool(p.demoInfoProvider, p.activeWeaponEntity(), "m_bInReload")
+	weapon := p.activeWeaponEntity()
+	if weapon == nil {
+		return false
+	}
+
+	return getBool(p.demoInfoProvider, weapon, "m_bInReload")
 }
 
 // ButtonsPressedState returns the bitmask of the buttons the player is pressing.
@@ -414,22 +419,32 @@ func (p *Player) Weapons() []*Equipment {
 
 // FlashbangCount returns the amount of flashbangs the player currently has in his inventory.
 func (p *Player) FlashbangCount() int {
-	return int(getUint64(p.demoInfoProvider, p.actingPawn(), "m_pWeaponServices.m_iAmmo.0014"))
+	pawn := p.actingPawn()
+	if pawn == nil {
+		return 0
+	}
+
+	return int(getUint64(p.demoInfoProvider, pawn, "m_pWeaponServices.m_iAmmo.0014"))
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 func (p *Player) IsSpottedBy(other *Player) bool {
+	pawn := p.PlayerPawnEntity()
+	if pawn == nil {
+		return false
+	}
+
 	bit := uint(other.state.EntityID - 1)
-	mask := "m_bSpottedByMask.0000"
+	maskProp := "m_bSpottedByMask.0000"
 
 	if bit >= 32 {
 		bit -= 32
-		mask = "m_bSpottedByMask.0001"
+		maskProp = "m_bSpottedByMask.0001"
 	}
 
-	return getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), mask)&(1<<bit) != 0
+	return getUint64(p.demoInfoProvider, pawn, maskProp)&(1<<bit) != 0
 }
 
 // HasSpotted returns true if the player has spotted the other player.

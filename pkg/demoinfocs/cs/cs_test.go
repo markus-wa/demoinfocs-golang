@@ -199,7 +199,6 @@ func TestTeamState_MoneySpentTotal(t *testing.T) {
 type fakeProp struct {
 	propName string
 	value    st.PropertyValue
-	isNil    bool
 }
 
 type demoInfoProviderMock struct {
@@ -315,7 +314,7 @@ func entityWithProperty(propName string, value st.PropertyValue) *st.Entity {
 	return stfake.NewEntity(1, stfake.P(propName, value))
 }
 
-// entityWithProperties returns an entity that has the given properties, except for the ones marked isNil.
+// entityWithProperties returns an entity that has the given properties.
 func entityWithProperties(properties []fakeProp) *st.Entity {
 	return stfake.NewEntity(1, stfakeProps(properties)...)
 }
@@ -329,10 +328,6 @@ func stfakeProps(properties []fakeProp) []stfake.Prop {
 	props := make([]stfake.Prop, 0, len(properties))
 
 	for _, prop := range properties {
-		if prop.isNil {
-			continue
-		}
-
 		props = append(props, stfake.P(prop.propName, prop.value))
 	}
 

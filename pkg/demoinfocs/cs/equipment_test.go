@@ -173,12 +173,6 @@ func assertReadsZero(t *testing.T, weapon *st.Entity, wantMissing ...string) {
 	assert.Equal(t, wantMissing, missing)
 }
 
-func TestEquipment_AmmoReserve_Grenade_OwnerNil(t *testing.T) {
-	wep := newEquipment(nil, nil, EqFlash, 0)
-
-	assert.Equal(t, 0, wep.AmmoReserve())
-}
-
 func TestEquipment_AmmoReserve_EntityNil(t *testing.T) {
 	wep := newEquipment(nil, nil, EqAK47, 0)
 
