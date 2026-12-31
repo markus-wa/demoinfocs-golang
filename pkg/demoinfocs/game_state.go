@@ -46,7 +46,7 @@ type GameState struct {
 	isFreezetime                 bool
 	isMatchStarted               bool
 	overtimeCount                int
-	lastFlash                    lastFlash                                         // Information about the last flash that exploded, used to find the attacker and projectile for player_blind events
+	lastFlash                    events.GrenadeEventBase                           // The last flashbang_detonate game event, used to find the attacker and projectile for player_blind events
 	currentDefuser               *cs.Player                                        // Player currently defusing the bomb, if any
 	currentPlanter               *cs.Player                                        // Player currently planting the bomb, if any
 	pendingGrenadeThrows         map[pendingThrowKey]pendingThrow                  // Grenade weapons about to be thrown per pawn & type, see primeGrenadeThrow
@@ -103,11 +103,6 @@ type pendingInfernoLink struct {
 	ownerHandle     st.Handle
 	projectile      *cs.GrenadeProjectile
 	infernoEntityID int
-}
-
-type lastFlash struct {
-	player             *cs.Player
-	projectileByPlayer map[*cs.Player]*cs.GrenadeProjectile
 }
 
 type ingameTickNumber int
@@ -535,9 +530,6 @@ func newGameState(demoInfo demoInfoProvider) *GameState {
 		pendingGrenadeThrows:     make(map[pendingThrowKey]pendingThrow),
 		lastKnownGrenadeWeapons:  make(map[*cs.Player]map[cs.EquipmentType]*cs.Equipment),
 		flyingFlashbangs:         make([]*flyingFlashbang, 0),
-		lastFlash: lastFlash{
-			projectileByPlayer: make(map[*cs.Player]*cs.GrenadeProjectile),
-		},
 		rules: GameRules{
 			conVars: make(map[string]string),
 		},

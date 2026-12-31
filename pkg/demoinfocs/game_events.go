@@ -611,8 +611,8 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 		return
 	}
 
-	attacker := geh.gameState().lastFlash.player
-	projectile := geh.gameState().lastFlash.projectileByPlayer[attacker]
+	attacker := geh.gameState().lastFlash.Thrower
+	projectile := geh.gameState().lastFlash.Projectile
 	unassert.NotNilf(projectile, "PlayerFlashed.Projectile should never be nil")
 
 	if projectile != nil {
@@ -632,14 +632,13 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 }
 
 func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	nadeEvent := geh.nadeEvent(data, cs.EqFlash)
-
-	geh.gameState().lastFlash.player = nadeEvent.Thrower
-
 	// mimicked when the projectile is destroyed (see bindGrenadeProjectiles), also for demos without this event
 	if !geh.parser.disableMimicSource1GameEvents {
 		return
 	}
+
+	nadeEvent := geh.nadeEvent(data, cs.EqFlash)
+	geh.gameState().lastFlash = nadeEvent
 
 	geh.dispatch(events.FlashExplode{
 		GrenadeEventBase: nadeEvent,

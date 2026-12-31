@@ -138,7 +138,7 @@ func (b *entityBinder) bindGrenadeProjectiles(entity *st.Entity) {
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
-		if proj.WeaponInstance().Type() == cs.EqFlash {
+		if proj.WeaponInstance().Type() == cs.EqFlash && !b.disableMimicSource1GameEvents {
 			b.gameState.flyingFlashbangs = append(b.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
 			})
@@ -278,16 +278,8 @@ func (b *entityBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 
 	delete(b.gameState.grenadeProjectiles, proj.Entity().ID())
 
-	// A replaced projectile (its index was re-used, e.g. on a round restart) didn't detonate - it won't flash
-	// anybody, spawn an inferno or expire.
-	replaced := isEntityReplaced(proj.Entity())
-	wepType := proj.WeaponInstance().Type()
-
-	if wepType == cs.EqFlash && !replaced {
-		b.gameState.lastFlash.projectileByPlayer[proj.Thrower()] = proj
-	}
-
-	if isFireGrenade(wepType) && !replaced {
+	// A replaced projectile (its index was re-used, e.g. on a round restart) didn't detonate - it won't spawn an inferno.
+	if isFireGrenade(proj.WeaponInstance().Type()) && !isEntityReplaced(proj.Entity()) {
 		if ownerVal := proj.Entity().MustPropertyValue("m_hOwnerEntity"); ownerVal.Any != nil {
 			b.linkInfernoProjectile(pendingInfernoLink{
 				frame:       b.currentFrame(),
