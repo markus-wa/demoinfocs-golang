@@ -1134,29 +1134,33 @@ func TestGameEventHandler_PlayerSound_Duration(t *testing.T) {
 
 // The thrown grenade is the OtherDeath weapon, not one the killer still carries (#958).
 func TestOtherDeath_GrenadeWeaponIsThrownGrenade(t *testing.T) {
-	p := NewParser(rand.Reader)
+	const carriedID = 300
 
-	const userID = 42
+	gt := newThrownGrenadeTest(t)
+	p := gt.p
 
-	killer := csNewPlayer(demoInfoProvider{parser: p})
-	csPlayer(killer).UserID = userID
-	p.gameState.playersByUserID[userID] = killer
+	carried := cstest.Equipment(cs.EqHE)
+	p.gameState.weapons[carriedID] = carried
+	gt.setSlot(0, carriedID)
+	require.Same(t, carried, gt.weapon(carriedID))
 
 	thrown := cstest.Equipment(cs.EqHE)
-	p.gameState.addThrownGrenade(killer, thrown)
+	p.gameState.grenadeProjectiles[testProjectileID] = newTestProjectile(testProjectileID, gt.pl, thrown)
 
 	var got []events.OtherDeath
+
 	p.On(func(e events.OtherDeath) {
 		got = append(got, e)
 	})
 
 	p.gameEventHandler.otherDeath(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-		"attacker":  {ValShort: proto.Int32(userID)},
+		"attacker":  {ValShort: proto.Int32(1)},
 		"othertype": {ValString: proto.String("chicken")},
 		"otherid":   {ValShort: proto.Int32(5)},
 		"weapon":    {ValString: proto.String("hegrenade")},
 	})
 
-	assert.Len(t, got, 1)
+	require.Len(t, got, 1)
+	assert.Same(t, gt.pl, got[0].Killer)
 	assert.Same(t, thrown, got[0].Weapon)
 }
