@@ -216,17 +216,22 @@ func (p *Player) IsConnected() bool {
 		return false
 	}
 
-	v, ok := p.props.connected.value(ctl, "m_iConnected")
+	prop := p.props.connected.property(ctl, "m_iConnected")
+	if prop == nil {
+		return false
+	}
+
+	v := prop.Value()
 	connected, _ := v.Any.(uint32)
 
-	return ok && v.Any != nil && connected == 0
+	return v.Any != nil && connected == 0
 }
 
 // Team returns the player's team (the player controller's m_iTeamNum),
 // e.g. TeamTerrorists, TeamCounterTerrorists or TeamSpectators.
 // It's TeamUnassigned without a controller, i.e. once a different person took it over in place, see Entity().
 func (p *Player) Team() Team {
-	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", st.PropertyValue.Uint64))
+	return Team(getKept(p.demoInfoProvider, &p.props.team, p.state.Entity, "m_iTeamNum", readUint64))
 }
 
 // TeamState returns the state of the player's team, nil unless Team() is TeamTerrorists or TeamCounterTerrorists.
@@ -311,7 +316,7 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", st.PropertyValue.Uint64) == 0
+		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", readUint64) == 0
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
@@ -505,12 +510,12 @@ func (p *Player) IsInBuyZone() bool {
 //
 // See https://github.com/markus-wa/demoinfocs-golang/issues/318
 func (p *Player) IsWalking() bool {
-	return getKept(p.demoInfoProvider, &p.props.walking, p.PlayerPawnEntity(), "m_bIsWalking", st.PropertyValue.Bool)
+	return getKept(p.demoInfoProvider, &p.props.walking, p.PlayerPawnEntity(), "m_bIsWalking", readBool)
 }
 
 // IsScoped returns whether the player is currently scoped in or not.
 func (p *Player) IsScoped() bool {
-	return getKept(p.demoInfoProvider, &p.props.scoped, p.PlayerPawnEntity(), "m_bIsScoped", st.PropertyValue.Bool)
+	return getKept(p.demoInfoProvider, &p.props.scoped, p.PlayerPawnEntity(), "m_bIsScoped", readBool)
 }
 
 // IsDucking returns true if the player is currently fully crouching.
@@ -555,12 +560,12 @@ func (p *Player) IsStanding() bool {
 
 // HasDefuseKit returns true if the player currently has a defuse kit in his inventory.
 func (p *Player) HasDefuseKit() bool {
-	return getKept(p.demoInfoProvider, &p.props.defuseKit, p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser", st.PropertyValue.Bool)
+	return getKept(p.demoInfoProvider, &p.props.defuseKit, p.PlayerPawnEntity(), "m_pItemServices.m_bHasDefuser", readBool)
 }
 
 // HasHelmet returns true if the player is currently wearing head armor.
 func (p *Player) HasHelmet() bool {
-	return getKept(p.demoInfoProvider, &p.props.helmet, p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet", st.PropertyValue.Bool)
+	return getKept(p.demoInfoProvider, &p.props.helmet, p.PlayerPawnEntity(), "m_pItemServices.m_bHasHelmet", readBool)
 }
 
 // IsControllingBot returns true if the player is currently controlling a bot.
@@ -583,12 +588,12 @@ func (p *Player) ControlledBot() *Player {
 
 // Health returns the player's health points, normally 0-100.
 func (p *Player) Health() int {
-	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", st.PropertyValue.Int)
+	return getKept(p.demoInfoProvider, &p.props.health, p.PlayerPawnEntity(), "m_iHealth", readInt)
 }
 
 // Armor returns the player's armor points, normally 0-100.
 func (p *Player) Armor() int {
-	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", st.PropertyValue.Int)
+	return getKept(p.demoInfoProvider, &p.props.armor, p.PlayerPawnEntity(), "m_ArmorValue", readInt)
 }
 
 // RankType returns the current rank type that the player is playing for.
@@ -623,7 +628,7 @@ func (p *Player) CompetitiveWins() int {
 
 // Money returns the amount of money in the player's bank.
 func (p *Player) Money() int {
-	return getKept(p.demoInfoProvider, &p.props.money, p.state.Entity, "m_pInGameMoneyServices.m_iAccount", st.PropertyValue.Int)
+	return getKept(p.demoInfoProvider, &p.props.money, p.state.Entity, "m_pInGameMoneyServices.m_iAccount", readInt)
 }
 
 // EquipmentValueCurrent returns the current value of equipment in the player's inventory.
@@ -645,12 +650,12 @@ func (p *Player) EquipmentValueFreezeTimeEnd() int {
 
 // ViewDirectionX returns the Yaw value in degrees, 0 to 360.
 func (p *Player) ViewDirectionX() float32 {
-	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).Y)
+	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", readR3Vec).Y)
 }
 
 // ViewDirectionY returns the Pitch value in degrees, 270 to 90 (270=-90).
 func (p *Player) ViewDirectionY() float32 {
-	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", st.PropertyValue.R3Vec).X)
+	return float32(getKept(p.demoInfoProvider, &p.props.eyeAngles, p.PlayerPawnEntity(), "m_angEyeAngles", readR3Vec).X)
 }
 
 // Velocity returns the player's velocity in game units per second.
@@ -962,7 +967,7 @@ func (pf PlayerFlags) DuckingKeyPressed() bool {
 
 // Flags returns flags currently set on m_fFlags.
 func (p *Player) Flags() PlayerFlags {
-	return PlayerFlags(getKept(p.demoInfoProvider, &p.props.flags, p.PlayerPawnEntity(), "m_fFlags", st.PropertyValue.Uint64))
+	return PlayerFlags(getKept(p.demoInfoProvider, &p.props.flags, p.PlayerPawnEntity(), "m_fFlags", readUint64))
 }
 
 // ///////////////////
@@ -1136,7 +1141,7 @@ func (p *Player) Purchases() map[EquipmentType]int {
 
 // LastPlaceName returns the string value of the player's position.
 func (p *Player) LastPlaceName() string {
-	return getKept(p.demoInfoProvider, &p.props.lastPlace, p.PlayerPawnEntity(), "m_szLastPlaceName", st.PropertyValue.String)
+	return getKept(p.demoInfoProvider, &p.props.lastPlace, p.PlayerPawnEntity(), "m_szLastPlaceName", readString)
 }
 
 // IsGrabbingHostage returns true if the player is currently grabbing a hostage.

@@ -210,6 +210,13 @@ func TestPosition_ValueOfAnotherType(t *testing.T) {
 	assert.Equal(t, r3.Vector{X: 1, Y: 2, Z: 3}, e.Position())
 }
 
+//nolint:paralleltest // AllocsPerRun
+func TestPosition_WithoutAllocating(t *testing.T) {
+	e := newSyntheticEntity(nil, "CEnt", 1, 1, positionProps[:], positionValues(1, 2, 3))
+
+	assert.Zero(t, testing.AllocsPerRun(100, func() { e.Position() }))
+}
+
 func BenchmarkPosition(b *testing.B) {
 	b.Run("found", func(b *testing.B) {
 		e := newSyntheticEntity(nil, "CBench", 1, 1, positionProps[:], positionValues(1, 2, 3))

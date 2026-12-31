@@ -100,7 +100,7 @@ func TestPropRef(t *testing.T) {
 	)
 
 	dip := demoInfoProviderMock{missingProps: &missing}
-	health := func(entity *st.Entity) int { return getKept(dip, &ref, entity, "m_iHealth", st.PropertyValue.Int) }
+	health := func(entity *st.Entity) int { return getKept(dip, &ref, entity, "m_iHealth", readInt) }
 	a := stfake.NewEntity(1, stfake.P("m_iHealth", nil))
 	b := stfake.NewEntity(1, stfake.P("m_iHealth", int32(50)))
 
@@ -245,4 +245,55 @@ func TestHandleRef_OtherEntity(t *testing.T) {
 			assert.Panics(t, func() { ref.value(wrong, name) })
 		}
 	})
+}
+
+// The read*() functions read what the conversions of PropertyValue read from the boxed value, also the values they
+// can't read unboxed, and panic where those panic.
+func TestReadsLikePropertyValue(t *testing.T) {
+	for _, v := range []any{false, true, int32(-5), int32(300), uint32(7), uint64(1 << 40), float32(1.5), [3]float32{1, 2, 3},
+		[]float32{4, 5, 6}, []float32{4}, "x", []byte("b"), []any{uint64(1)}} {
+		e := stfake.NewEntity(1, stfake.P("m_x", v))
+
+		assertReadsLike(t, e, readInt, st.PropertyValue.Int)
+		assertReadsLike(t, e, readUint64, st.PropertyValue.Uint64)
+		assertReadsLike(t, e, readFloat, st.PropertyValue.Float)
+		assertReadsLike(t, e, readBool, st.PropertyValue.Bool)
+		assertReadsLike(t, e, readR3Vec, st.PropertyValue.R3Vec)
+		assertReadsLike(t, e, readString, st.PropertyValue.String)
+	}
+
+	assert.Zero(t, get(nil, stfake.NewEntity(1, stfake.P("m_x", nil)), "m_x", readR3Vec), "no value")
+}
+
+func assertReadsLike[T any](t *testing.T, e *st.Entity, read func(*st.Property) (T, bool), as func(st.PropertyValue) T) {
+	t.Helper()
+
+	recovered := func(f func() T) (v T, panicked bool) {
+		defer func() { panicked = recover() != nil }()
+
+		return f(), false
+	}
+
+	value := e.MustPropertyValue("m_x")
+	want, wantPanic := recovered(func() T { return as(value) })
+	got, gotPanic := recovered(func() T { return get(nil, e, "m_x", read) })
+
+	assert.Equal(t, wantPanic, gotPanic, "%T of %T", want, value.Any)
+	assert.Equal(t, want, got, "%T of %T", want, value.Any)
+}
+
+// Getters are called for every player on every frame.
+//
+//nolint:paralleltest // AllocsPerRun
+func TestReads_WithoutAllocating(t *testing.T) {
+	e := stfake.NewEntity(1, stfake.P("m_int", int32(1000)), stfake.P("m_uint64", uint64(1000)),
+		stfake.P("m_float", float32(1.5)), stfake.P("m_vector", [3]float32{1, 2, 3}))
+
+	assert.Zero(t, testing.AllocsPerRun(100, func() {
+		getInt(nil, e, "m_int")
+		getUint64(nil, e, "m_uint64")
+		getFloat(nil, e, "m_float")
+		getFloatIfExists(e, "m_float")
+		get(nil, e, "m_vector", readR3Vec)
+	}))
 }
