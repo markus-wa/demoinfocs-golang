@@ -146,7 +146,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
 - `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
 - `EquipmentType.String()` of `EqHealthShot`, `EqShield`, `EqFists`, `EqAxe`, `EqHammer`, `EqWrench`, `EqTablet`, `EqSnowball`, `EqBumpMine`, `EqBreachCharge`, `EqZoneRepulsor`, `EqTacticalAwarenessGrenade`, `EqHeavyAssaultSuit`, `EqNightVision`: `""` → their name, e.g. `Medi-Shot`.
-- `ItemRefund` of a weapon the player dropped and took back, or whose previous owner's money changed on the same tick: missing → dispatched. One caused by the previous owner's money: dispatched → not anymore.
+- `ItemRefund` of a weapon the player dropped and took back, or whose previous owner's money changed since: could be missing → dispatched. One caused only by the previous owner's money: dispatched → not anymore.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `FlashExplode` on demos with `flashbang_detonate` game-events: twice per flashbang → once; with `WithDisableMimicSource1Events(true)`: never → once per `flashbang_detonate`.

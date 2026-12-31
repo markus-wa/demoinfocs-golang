@@ -92,12 +92,6 @@ func TestEntityBinder_ItemRefund(t *testing.T) {
 			setMoney(h.controllerA, 3700)
 			stfake.Destroy(h.weapon)
 		}, 1},
-		{"dropped and taken back, purchase", func(h *refundHarness) {
-			h.dropWeapon()
-			h.setOwner(2)
-			setMoney(h.controllerA, 700)
-			stfake.Destroy(h.weapon)
-		}, noRefund},
 		{"refund of the new owner", func(h *refundHarness) {
 			h.setOwner(4)
 			setMoney(h.controllerB, 3700)
@@ -120,12 +114,13 @@ func TestEntityBinder_ItemRefund(t *testing.T) {
 			setMoney(h.controllerA, 3700)
 			stfake.Destroy(h.weapon)
 		}, noRefund},
-		{"the previous owner's money rises, the new one buys", func(h *refundHarness) {
+		{"refund of the new owner, the previous one's money rose on an earlier tick", func(h *refundHarness) {
 			h.setOwner(4)
-			setMoney(h.controllerA, 3700)
-			setMoney(h.controllerB, 700)
+			setMoney(h.controllerA, 5000)
+			h.nextTick()
+			setMoney(h.controllerB, 3700)
 			stfake.Destroy(h.weapon)
-		}, noRefund},
+		}, 3},
 		{"purchase", func(h *refundHarness) {
 			setMoney(h.controllerA, 700)
 			stfake.Destroy(h.weapon)

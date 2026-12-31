@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/markus-wa/go-unassert"
 
@@ -403,7 +404,7 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
 	var (
 		currentOwner       *cs.Player
-		moneyIncreasedTick = -1
+		moneyIncreasedTick = math.MinInt
 	)
 
 	stOnUpdate(entity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
