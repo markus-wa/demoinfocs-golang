@@ -151,26 +151,24 @@ To run the parser's own Go benchmarks, which use a different demo, see [developm
 
 <table>
   <tr>
-    <td width="25%" valign="top"><a href="https://www.noesis.gg/">noesis.gg</a><br>Tools to analyze and improve your CS2 performance</td>
     <td width="25%" valign="top"><a href="https://www.hltv.org/">HLTV</a><br>Counter-Strike news, statistics and demos</td>
     <td width="25%" valign="top"><a href="https://www.pglesports.com/">PGL</a><br>Esports tournaments</td>
-    <td width="25%" valign="top"><a href="https://esportal.com/">Esportal</a><br>Tournament platform</td>
+    <td width="25%" valign="top"><a href="https://arena.fragnet.net/">Fragnet Arena</a><br>CS2 and Dota 2 tournaments</td>
+    <td width="25%" valign="top"><a href="https://refrag.gg/">Refrag</a><br>CS2 training</td>
   </tr>
   <tr>
-    <td width="25%" valign="top"><a href="https://refrag.gg/">Refrag</a><br>CS2 training</td>
     <td width="25%" valign="top"><a href="https://scope.gg/">SCOPE.GG</a><br>Analytics and advice for players</td>
     <td width="25%" valign="top"><a href="https://pureskill.gg/">PureSkill.gg</a><br>Automated CS2 coach</td>
     <td width="25%" valign="top"><a href="https://fastcup.net/">FASTCUP</a><br>Matchmaking and tournaments</td>
+    <td width="25%" valign="top"><a href="https://www.clutchkings.gg/">clutchkings.gg</a><br>Create and share gameplay clips</td>
   </tr>
   <tr>
-    <td width="25%" valign="top">Esports Lab<br>ML and AI tools for pro players</td>
-    <td width="25%" valign="top"><a href="https://www.clutchkings.gg/">clutchkings.gg</a><br>Create and share gameplay clips</td>
     <td width="25%" valign="top"><a href="https://www.cs2lens.com/">CS2 Lens</a><br>Demo replayer and analysis</td>
     <td width="25%" valign="top"><a href="https://github.com/pnxenopoulos/awpy">awpy</a><br>Python library, built on this parser up to v1</td>
+    <td width="25%" valign="top"><a href="https://github.com/DandrewsDev/CS2VoiceData">CS2VoiceData</a><br>Extracts voice chat from demos</td>
+    <td width="25%" valign="top"><a href="https://playcsc.com/">CSC</a><br>Free league in North America</td>
   </tr>
   <tr>
-    <td width="25%" valign="top"><a href="https://github.com/DandrewsDev/CS2VoiceData">CS2VoiceData</a><br>Extracts voice chat from demos</td>
-    <td width="25%" valign="top"><a href="https://csconfederation.com/">CSC</a><br>Free league in North America</td>
     <td width="25%" valign="top"><a href="https://csskill.com/">csskill.com</a><br>Performance analytics and 2D replays</td>
     <td width="25%" valign="top"><a href="https://setpos.gg/">setpos.gg</a><br>Smokes and molotovs pros throw from spawn</td>
   </tr>
