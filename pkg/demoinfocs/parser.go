@@ -120,7 +120,7 @@ type Parser struct {
 
 	gameEventDescs       map[int32]*msg.CMsgSource1LegacyGameEventListDescriptorT // Maps game-event IDs to descriptors
 	stringTables         []*msg.CSVCMsg_CreateStringTable                         // Contains all created sendtables, needed when updating them
-	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because FlashDuration isn't updated before that)
+	delayedEventHandlers []func()                                                 // Contains event handlers that need to be executed at the end of a tick (e.g. flash events because Player.BlindDuration() isn't updated before that)
 	pendingMessagesCache []pendingMessage                                         // Cache for pending messages that need to be dispatched after the current tick
 	netMsgTypes          map[int32]*msgType                                       // The types of the net-messages read so far, see netMsgType()
 	snappyScratch        []byte                                                   // Reusable snappy decode destination for compressed frames (single-threaded frame parsing)
