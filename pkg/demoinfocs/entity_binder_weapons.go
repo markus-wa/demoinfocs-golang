@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/markus-wa/go-unassert"
 
@@ -340,7 +341,7 @@ func (b *entityBinder) linkInfernoProjectile(link pendingInfernoLink) {
 	}
 }
 
-//nolint:funlen
+//nolint:funlen,gocognit
 func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	entityID := entity.ID()
 	itemIndexVal := entity.MustPropertyValue("m_iItemDefinitionIndex")
@@ -383,9 +384,8 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	// - The player is inside the buy zone
 	// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
 	var (
-		oldOwnerMoney       int
-		lastMoneyUpdateTick int
-		lastMoneyIncreased  bool
+		currentOwner       *cs.Player
+		moneyIncreasedTick = math.MinInt
 	)
 
 	stOnUpdate(entity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
@@ -398,13 +398,16 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 			return
 		}
 
-		oldOwnerMoney = owner.Money()
+		currentOwner = owner
+		oldMoney := owner.Money()
 
-		stOnUpdate(owner.Entity().Property("m_pInGameMoneyServices.m_iAccount"), func(val st.PropertyValue) {
-			lastMoneyUpdateTick = b.gameState.ingameTick
-			currentMoney := owner.Money()
-			lastMoneyIncreased = currentMoney > oldOwnerMoney
-			oldOwnerMoney = currentMoney
+		stOnUpdate(owner.Entity().Property("m_pInGameMoneyServices.m_iAccount"), func(st.PropertyValue) {
+			money := owner.Money()
+			if owner == currentOwner && money > oldMoney {
+				moneyIncreasedTick = b.gameState.ingameTick
+			}
+
+			oldMoney = money
 		})
 	})
 
@@ -412,14 +415,12 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 		owner := b.gameState.Participants().FindByPawnHandle(entity.MustPropertyValue("m_hOwnerEntity").Handle())
 		// replaced weapons (e.g. round restart / backup restore) weren't refunded, even though the money may have changed
 		if owner != nil && !isEntityReplaced(entity) && owner.IsInBuyZone() &&
-			b.gameState.IngameTick() == lastMoneyUpdateTick && lastMoneyIncreased {
+			b.gameState.IngameTick() == moneyIncreasedTick {
 			b.eventDispatcher.Dispatch(events.ItemRefund{
 				Player: owner,
 				Weapon: equipment,
 			})
 		}
-
-		lastMoneyIncreased = false
 
 		// the entry may already belong to the weapon entity replacing this one (see bindPlayerWeapons)
 		if b.gameState.weapons[entityID] == equipment {
