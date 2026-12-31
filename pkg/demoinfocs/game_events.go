@@ -1170,9 +1170,12 @@ func (geh gameEventHandler) attackerWeaponType(wepType cs.EquipmentType, victimU
 }
 
 func (geh gameEventHandler) getEquipmentInstance(player *cs.Player, wepType cs.EquipmentType, rawName string) *cs.Equipment {
-	isGrenade := wepType.Class() == cs.EqClassGrenade
-	if isGrenade {
-		return geh.gameState().getThrownGrenade(player, wepType)
+	if wepType.Class() == cs.EqClassGrenade {
+		if grenade := geh.gameState().getThrownGrenade(player, wepType); grenade != nil {
+			return grenade
+		}
+
+		player = nil // a grenade they still carry isn't the one that did the damage
 	}
 
 	return geh.gameState().getPlayerWeapon(player, wepType, rawName, geh.parser.nextUniqueID())

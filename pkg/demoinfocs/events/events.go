@@ -164,6 +164,9 @@ type PlayerSound struct {
 }
 
 // Kill signals that a player has been killed.
+//
+// If a grenade killed the player, Weapon is the one that was thrown. If it can't be found (e.g. for an inferno whose
+// projectile isn't known), it's a new Equipment with a nil Entity(), see ItemEquip.
 type Kill struct {
 	Weapon            *cs.Equipment
 	Victim            *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
@@ -502,6 +505,8 @@ const (
 // HealthDamageTaken always equals the victim's actual HP loss, matching the game's own damage stats
 // (m_pActionTrackingServices.m_iDamage); HLTV's ADR sums HealthDamage instead. When the demo doesn't
 // network the pawn that was hit, it falls back to HealthDamage.
+//
+// For damage by a grenade, Weapon can be a new Equipment with a nil Entity(), see Kill.
 type PlayerHurt struct {
 	Victim            *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 	Attacker          *cs.Player // May be nil if the victim is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).

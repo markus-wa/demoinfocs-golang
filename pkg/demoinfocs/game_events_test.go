@@ -329,13 +329,61 @@ func TestGetEquipmentInstance_NotGrenade(t *testing.T) {
 	assert.Equal(t, cs.EqAK47, wep.Type())
 }
 
-func TestGetEquipmentInstance_Grenade_NotThrown(t *testing.T) {
-	p := NewParser(rand.Reader)
-	pl := &cs.Player{}
+// Kills and hurts by a grenade that isn't tracked as thrown (anymore) have a new Equipment of its type,
+// not the grenade of that type the attacker still carries: that one didn't do the damage.
+func TestKillAndPlayerHurt_GrenadeNotThrown(t *testing.T) {
+	const infernoID = 77
 
-	wep := p.gameEventHandler.getEquipmentInstance(pl, cs.EqSmoke, "")
+	cases := []struct {
+		name    string
+		carried int
+		weapon  string
+		want    cs.EquipmentType
+		inferno bool // whether an inferno of the attacker burns that isn't linked to a projectile
+	}{
+		{name: "carried", carried: testFlashA, weapon: "flashbang", want: cs.EqFlash},
+		{name: "inferno without projectile", carried: testIncendiary, weapon: "inferno", want: cs.EqIncendiary, inferno: true},
+	}
 
-	assert.Nil(t, wep)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gt := newThrownGrenadeTest(t)
+			gt.setSlot(0, uint64(tc.carried))
+			require.Equal(t, tc.want, gt.weapon(tc.carried).Type())
+
+			if tc.inferno {
+				gt.p.gameState.infernos[infernoID] = csNewInferno(gt.p.demoInfoProvider, stfake.NewEntity(infernoID), gt.pl, 3)
+			}
+
+			var got []*cs.Equipment
+
+			gt.p.On(func(e events.PlayerHurt) {
+				assert.Same(t, gt.pl, e.Attacker)
+
+				got = append(got, e.Weapon)
+			})
+			gt.p.On(func(e events.Kill) {
+				assert.Same(t, gt.pl, e.Killer)
+
+				got = append(got, e.Weapon)
+			})
+
+			data := playerHurtEventData(11, 1, tc.weapon)
+			gt.p.gameEventHandler.playerHurt(data)
+			gt.p.gameEventHandler.playerDeath(data)
+
+			require.Len(t, got, 2)
+
+			for _, wep := range got {
+				require.NotNil(t, wep)
+				assert.Equal(t, tc.want, wep.Type())
+				assert.Nil(t, wep.Entity())
+				assert.Equal(t, tc.weapon, wep.OriginalString())
+			}
+
+			assert.NotEqual(t, got[0].UniqueID(), got[1].UniqueID())
+		})
+	}
 }
 
 func TestGetEquipmentInstance_Grenade_Thrown(t *testing.T) {
