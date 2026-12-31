@@ -59,38 +59,8 @@ type positionSample struct {
 	pos         r3.Vector
 	tick        int        // server tick of the entity snapshot, see demoInfoProvider.SnapshotTick()
 	pawn        *st.Entity // compared by identity: a pawn re-created in the same slot is a new entity
-	interpFrame any        // m_ubInterpolationFrame, changes when the pawn is teleported
+	interpFrame uint64     // m_ubInterpolationFrame, changes when the pawn is teleported
 	valid       bool
-}
-
-// isPawnAlive returns whether the pawn's m_lifeState is LIFE_ALIVE.
-func isPawnAlive(pawnEntity *st.Entity) bool {
-	v, ok := pawnEntity.PropertyValue("m_lifeState")
-	if !ok {
-		return true
-	}
-
-	switch lifeState := v.Any.(type) {
-	case uint64:
-		return lifeState == 0
-	case uint32:
-		return lifeState == 0
-	case int32:
-		return lifeState == 0
-	default:
-		return true
-	}
-}
-
-// interpolationFrame returns the pawn's m_ubInterpolationFrame value (nil if unavailable).
-// The engine changes it whenever an entity is teleported, so that clients don't interpolate.
-func interpolationFrame(pawnEntity *st.Entity) any {
-	v, ok := pawnEntity.PropertyValue("m_ubInterpolationFrame")
-	if !ok {
-		return nil
-	}
-
-	return v.Any
 }
 
 // PlayerPawnEntity returns the player's own pawn (m_hPlayerPawn of the controller), also while the player is dead or
@@ -249,7 +219,7 @@ func (p *Player) IsDefusing() bool {
 // IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, see ActiveWeapon()).
 // It's still true in events.BombPlanted handlers: the C4 is removed later in the same tick.
 func (p *Player) IsPlanting() bool {
-	return getBoolIfExists(p.activeWeaponEntity(), "m_bStartedArming")
+	return getBool(nil, p.activeWeaponEntity(), "m_bStartedArming")
 }
 
 // IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, see ActiveWeapon()),
@@ -258,7 +228,7 @@ func (p *Player) IsPlanting() bool {
 // It's set one tick after events.WeaponReload, so it's still false in its handlers,
 // and it ends with the animation, not when the clip is refilled.
 func (p *Player) IsReloading() bool {
-	return getBoolIfExists(p.activeWeaponEntity(), "m_bInReload")
+	return getBool(p.demoInfoProvider, p.activeWeaponEntity(), "m_bInReload")
 }
 
 // ButtonsPressedState returns the bitmask of the buttons the player is pressing.
@@ -316,10 +286,15 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", readUint64) == 0
+		return p.isPawnAlive(pawnEntity)
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
+}
+
+// isPawnAlive returns whether the player's pawn's m_lifeState is LIFE_ALIVE.
+func (p *Player) isPawnAlive(pawn *st.Entity) bool {
+	return getKept(p.demoInfoProvider, &p.props.lifeState, pawn, "m_lifeState", readUint64) == 0
 }
 
 // IsBlinded returns true if the player is currently flashed.
@@ -439,49 +414,22 @@ func (p *Player) Weapons() []*Equipment {
 
 // FlashbangCount returns the amount of flashbangs the player currently has in his inventory.
 func (p *Player) FlashbangCount() int {
-	pawn := p.actingPawn()
-	if pawn == nil {
-		return 0
-	}
-
-	flashCountProp, ok := pawn.PropertyValue("m_pWeaponServices.m_iAmmo.0014")
-	if !ok {
-		return 0
-	}
-
-	return int(flashCountProp.Uint64())
+	return int(getUint64(p.demoInfoProvider, p.actingPawn(), "m_pWeaponServices.m_iAmmo.0014"))
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 func (p *Player) IsSpottedBy(other *Player) bool {
-	if p.state.Entity == nil {
-		return false
-	}
+	bit := uint(other.state.EntityID - 1)
+	mask := "m_bSpottedByMask.0000"
 
-	pawnEntity := p.PlayerPawnEntity()
-	if pawnEntity == nil {
-		return false
-	}
-
-	clientSlot := other.state.EntityID - 1
-	bit := uint(clientSlot)
-
-	var mask *st.Property
-
-	if bit < 32 {
-		mask = pawnEntity.Property("m_bSpottedByMask.0000")
-	} else {
+	if bit >= 32 {
 		bit -= 32
-		mask = pawnEntity.Property("m_bSpottedByMask.0001")
+		mask = "m_bSpottedByMask.0001"
 	}
 
-	if mask == nil {
-		return false
-	}
-
-	return (mask.Value().Uint64() & (1 << bit)) != 0
+	return getUint64(p.demoInfoProvider, p.PlayerPawnEntity(), mask)&(1<<bit) != 0
 }
 
 // HasSpotted returns true if the player has spotted the other player.
@@ -776,7 +724,7 @@ func (p *Player) velocitySince(ref positionSample, pos r3.Vector, tick int, pawn
 		return r3.Vector{}
 	}
 
-	if ref.interpFrame != interpolationFrame(pawnEntity) {
+	if ref.interpFrame != getUint64(p.demoInfoProvider, pawnEntity, "m_ubInterpolationFrame") {
 		// teleported (e.g. round restart) since the reference sample - not a real movement
 		return r3.Vector{}
 	}
@@ -827,7 +775,7 @@ func (p *Player) recordFramePosition() (keep bool) {
 	pawnEntity := p.PlayerPawnEntity()
 
 	// The position lookup is relatively expensive, skip it when the networked velocity is available anyway.
-	if pawnEntity == nil || !isPawnAlive(pawnEntity) || p.isVelocityNetworked(pawnEntity) {
+	if pawnEntity == nil || !p.isPawnAlive(pawnEntity) || p.isVelocityNetworked(pawnEntity) {
 		p.positionHistory = [2]positionSample{}
 
 		return true
@@ -837,7 +785,7 @@ func (p *Player) recordFramePosition() (keep bool) {
 		pos:         pawnEntity.Position(),
 		tick:        tick,
 		pawn:        pawnEntity,
-		interpFrame: interpolationFrame(pawnEntity),
+		interpFrame: getUint64(p.demoInfoProvider, pawnEntity, "m_ubInterpolationFrame"),
 		valid:       true,
 	}
 

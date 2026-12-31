@@ -152,7 +152,23 @@ func TestInferno_Thrower_NoProvider(t *testing.T) {
 
 func TestInferno_Fires_UndecodedProperties(t *testing.T) {
 	t.Run("missing count", func(t *testing.T) {
-		assert.Empty(t, newInferno(nil, entityWithID(1), nil, UniqueID(1)).Fires().List())
+		var missing []string
+
+		inf := newInferno(demoInfoProviderMock{missingProps: &missing}, entityWithID(1), nil, UniqueID(1))
+
+		assert.Empty(t, inf.Fires().List())
+		assert.Equal(t, []string{"m_fireCount"}, missing)
+	})
+
+	// Demos have either m_firePositions or the deltas, so neither is reported.
+	t.Run("missing fire properties", func(t *testing.T) {
+		var missing []string
+
+		entity := stfake.NewEntity(1, stfake.Pos(r3.Vector{X: 10}), stfake.P("m_fireCount", int32(1)))
+		inf := newInferno(demoInfoProviderMock{missingProps: &missing}, entity, nil, UniqueID(1))
+
+		assert.Equal(t, []Fire{{Vector: r3.Vector{X: 10}}}, inf.Fires().List())
+		assert.Empty(t, missing)
 	})
 
 	t.Run("undecoded count", func(t *testing.T) {
