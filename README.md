@@ -10,7 +10,7 @@ A Go library that parses Counter-Strike 2 demos and live broadcasts into game ev
 [![Discord](https://img.shields.io/discord/901824796302643281?color=%235865F2&label=discord&style=flat-square)](https://discord.gg/eTVBgKeHnh)
 
 <p align="center">
-  <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/replay.gif">
+  <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/replay.gif">
 </p>
 
 Register handlers for the events you need, such as kills, shots or grenades, and read player positions, health and weapons from the game state at any point of the demo.
@@ -69,18 +69,18 @@ Spinx <Dual Berettas> rain
 
 To run it, create a module with `go mod init my-project`, run the `go get` command above, save the code as `main.go` and run `go run .`
 
-Truncated demos, corrupt demos and stopping early are covered in [error handling](docs/error-handling.md).
+Truncated demos, corrupt demos and stopping early are covered in [error handling](#error-handling).
 
 ## What you can build
 
 <table>
   <tr>
-    <td width="50%"><img alt="Map of de_dust2 with a dot for every gun shot of a match, coloured by team" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-shots.png"></td>
-    <td width="50%"><img alt="Map of de_dust2 with the paths of all grenades of a match, coloured by grenade type" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-nades.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with a dot for every gun shot of a match, coloured by team" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/show-shots.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with the paths of all grenades of a match, coloured by grenade type" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/show-nades.png"></td>
   </tr>
   <tr>
-    <td width="50%"><img alt="Map of de_dust2 with a line from killer to victim for every kill of a match" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-kills.png"></td>
-    <td width="50%"><img alt="Heatmap of where players spent their time on de_dust2" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-heatmap.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with a line from killer to victim for every kill of a match" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/show-kills.png"></td>
+    <td width="50%"><img alt="Heatmap of where players spent their time on de_dust2" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/show-heatmap.png"></td>
   </tr>
 </table>
 
@@ -100,7 +100,7 @@ To draw your own, start from the code of [heatmap](examples/heatmap) or [nade-tr
 | [Live broadcasts](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/broadcast) | Parse CSTV+ while the match runs | [broadcasts](examples/broadcasts) |
 | [Entities](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables#ServerClasses) | Every server class and property | [entities](examples/entities) |
 | [Net-messages](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs#Parser.OnNetMessage) | Raw messages of the demo | [net-messages](examples/net-messages) |
-| WebAssembly | Run it in a browser or Node.js | [web-assembly](examples/web-assembly) |
+| WebAssembly | Run it in a browser or Node.js | [web-assembly](examples/web-assembly) (CS:GO, v2) |
 | Testing | Test your handlers without a demo | [mocking](examples/mocking) |
 
 The [examples](examples) are a separate Go module, so run them from that folder:
@@ -114,31 +114,31 @@ go run ./print-events -demo /path/to/demo.dem
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/chart-metrics-dark.svg">
-    <img alt="v6 compared with v5.3.0 on one match. 5.1x less wall time, 4.7x less CPU time, 22x less memory allocated and 1.7x lower peak memory" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/chart-metrics-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/chart-metrics-dark.svg">
+    <img alt="v6 compared with v5.3.0 on one match. 5.1x less wall time, 4.7x less CPU time, 22x less memory allocated and 1.7x lower peak memory" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/chart-metrics-light.svg">
   </picture>
 </p>
 
 <details>
-<summary>Compared with other CS2 parsers</summary>
+<summary>Many demos at once</summary>
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/perf-libs-dark.svg">
-    <img alt="Seconds to read all player positions of one match. demoparser2 0.71, DemoFile parallel 0.74, demoinfocs v6 0.87, source2-demo 1.92, DemoFile 2.33, demoinfocs v5.3.0 4.16" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/perf-libs-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/perf-batch-dark.svg">
+    <img alt="Throughput with 16 processes at once, in MB of demo per second. source2-demo 1,401, demoinfocs v6 1,306, demoparser2 614, DemoFile 514, demoinfocs v5.3.0 365, DemoFile parallel 226" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/perf-batch-light.svg">
   </picture>
 </p>
 
 </details>
 
-You can run the [benchmarks](docs/development.md#benchmarks) on your own machine.
+To run the parser's own Go benchmarks, which use a different demo, see [development](#development).
 
 ## How it works
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/arch-pipeline-dark.svg">
-    <img alt="A demo passes through three goroutines, reading, decoding and handling, and then to your handlers" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/arch-pipeline-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/arch-pipeline-dark.svg">
+    <img alt="A demo passes through three goroutines, reading, decoding and handling, and then to your handlers" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/arch-pipeline-light.svg">
   </picture>
 </p>
 
@@ -163,7 +163,7 @@ You can run the [benchmarks](docs/development.md#benchmarks) on your own machine
     <td width="25%" valign="top"><a href="https://fastcup.net/">FASTCUP</a><br>Matchmaking and tournaments</td>
   </tr>
   <tr>
-    <td width="25%" valign="top"><a href="https://esportslab.gg/">Esports Lab</a><br>ML and AI tools for pro players</td>
+    <td width="25%" valign="top">Esports Lab<br>ML and AI tools for pro players</td>
     <td width="25%" valign="top"><a href="https://www.clutchkings.gg/">clutchkings.gg</a><br>Create and share gameplay clips</td>
     <td width="25%" valign="top"><a href="https://www.cs2lens.com/">CS2 Lens</a><br>Demo replayer and analysis</td>
     <td width="25%" valign="top"><a href="https://github.com/pnxenopoulos/awpy">awpy</a><br>Python library, built on this parser up to v1</td>
@@ -198,14 +198,15 @@ Using it in your project? Open a PR or tell us on [Discord](https://discord.gg/e
 ## Docs and support
 
 - [API documentation](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs) on pkg.go.dev
-- [Error handling](docs/error-handling.md): which errors to expect, and how to stop parsing early
 - [Raw game events](docs/game-events.md): which ones appear in GOTV and POV demos
 - [Migrating from v5 to v6](MIGRATING_v6.md): one line per breaking change
-- [Development](docs/development.md): debugging, tests, benchmarks, protobuf generation and git hooks
 - Questions and ideas: [Discord](https://discord.gg/eTVBgKeHnh) or [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions)
 - Business inquiries: see the contact information on the [GitHub profile](https://github.com/markus-wa)
 
 ## Versions
+
+<details>
+<summary>Which version reads which demos, and what may change between releases</summary>
 
 | Your demos | Version | Package |
 |---|---|---|
@@ -220,6 +221,169 @@ v5 and later parse CS2 demos only.
 
 - Beta features may change in minor releases. They are marked in comments and release notes.
 - The `msg` package may change in any release, because it's generated from CS2's protobufs. That includes the messages you get from `OnNetMessage`, `UserCmd.Command` and `GenericGameEvent.Data`.
+
+</details>
+
+## Error handling
+
+<details>
+<summary>Which errors to expect, and how to stop parsing early</summary>
+
+`ParseToEnd()` and `ParseNextFrame()` return the parser's own errors:
+
+- `ErrUnexpectedEndOfDemo` (also matches `io.ErrUnexpectedEOF`): the demo is truncated. Everything up to that point has been parsed and dispatched.
+- `ErrDecodeFailed` / `*DecodeError`: some data couldn't be decoded, either because it's corrupt or because this version doesn't support the demo's schema / format (e.g. a `*sendtables.PropertyNotFoundError` after a game update). Events dispatched before the error are valid.
+- `ErrInvalidFileType`: the input isn't a CS2 demo, for example because it's a CS:GO demo.
+- `ErrParserStopped`: the parser was used again after a handler panicked.
+- Errors of the demo stream (e.g. the `io.Reader` you passed in), wrapped.
+- `context.Cause(ctx)` if the context passed to `ParseToEnd()` is done.
+
+Corrupt or crafted demos fail with one of these errors. Sizes read from the demo are checked before memory is allocated for them:
+e.g. frames are limited to 16 MiB (64 MiB for `DEM_AnimationData`), far above what real demos use.
+One exception is `DEM_FullPacket` frames with broken content, which some Valve matchmaking demos contain ([#409](https://github.com/markus-wa/demoinfocs-golang/issues/409)):
+they are skipped with a `ParserWarn` of type `WarnTypeBrokenFullPacket`.
+Only a full packet whose raw payload size (in the frame header) exceeds the frame limit still fails: that size is corrupt, so the rest of the demo can't be read.
+
+Game events without a descriptor or with missing keys are skipped too, with a `ParserWarn` of type `WarnTypeBrokenGameEvent`.
+
+If a handler panics, parsing stops and `ParseToEnd()` / `ParseNextFrame()` panic with a `*PanicError` on the calling goroutine.
+It contains the original panic value (`errors.Is()` / `errors.As()` work if it's an error) and the stack trace of the handler.
+
+### Stop parsing early
+
+To stop parsing from a handler, cancel the context instead of panicking:
+
+```go
+ctx, cancel := context.WithCancelCause(context.Background())
+defer cancel(nil)
+
+p.On(func(e events.RoundEnd) {
+	cancel(errEnoughRounds)
+})
+
+err := p.ParseToEnd(ctx) // errors.Is(err, errEnoughRounds)
+```
+
+</details>
+
+## Development
+
+<details>
+<summary>Debugging, tests, benchmarks, protobuf generation and git hooks</summary>
+
+### Debugging
+
+You can use the build tag `debugdemoinfocs` to print out debugging information, such as game events, during the parsing process:
+
+```sh
+cd examples # examples are a separate Go module
+go run -tags debugdemoinfocs ./print-events -demo example.dem
+```
+
+The tag isn't called `debug` to avoid naming conflicts with other libraries.
+
+To change the default debugging behavior, use Go's `ldflags` parameter. This example also prints all server-classes with their properties:
+
+```sh
+go run -tags debugdemoinfocs -ldflags="-X 'github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs.debugServerClasses=YES'" ./print-events -demo example.dem
+```
+
+See [`debug_on.go`](pkg/demoinfocs/debug_on.go) for the other settings that can be changed.
+
+### Testing
+
+#### Unit tests
+
+For any new features, [Test Driven Development](https://medium.com/@pierreprinetti/test-driven-development-in-go-baeab5adb468) should be practiced where possible.
+However, due to some design flaws in some parts of the code it's currently not always practical to do so.
+
+Some unit tests read a demo of the test demo-set, so download it first (see [prerequisites](#regression-tests)):
+
+```sh
+scripts/download-test-data.sh s2.7z
+```
+
+Running unit tests:
+
+```sh
+scripts/unit-tests.sh
+# or, without the additional assertions of the unassert_panic build tag
+go test -short ./...
+```
+
+#### Regression tests
+
+For the full regression suite you will need to download the test demo-set.
+
+Prerequisites:
+
+- [Git LFS](https://git-lfs.com/) must be installed
+- [`7z`](https://www.7-zip.org/) must be in your `PATH` environment variable (`p7zip` or `p7zip-full` package on most Linux distros)
+
+Downloading demos and running regression tests:
+
+```sh
+scripts/regression-tests.sh
+```
+
+#### Updating the `default.golden` file
+
+The file [`test/default.golden`](test/default.golden) contains a serialized output of all expected game events in `test/cs-demos/s2/s2.dem`.
+
+If there is a change to game events (new fields etc.) it is necessary to update this file so the regression tests pass.
+To update it you can run the following command:
+
+```sh
+go test -run TestDemoInfoCs ./pkg/demoinfocs -update
+```
+
+Please don't update the `.golden` file if you are not sure it's required. Maybe the failing CI is just pointing out a regression.
+
+### Benchmarks
+
+These benchmarks parse `test/cs-demos/s2/s2.dem` from the test demo-set:
+
+| Benchmark | What it does |
+|---|---|
+| `BenchmarkDemoInfoCs` | Read a demo from the drive and parse it |
+| `BenchmarkInMemory` | Parse a demo that's already in memory |
+| `BenchmarkConcurrent` | Read and parse several demos at once, `-concurrentdemos` sets how many |
+
+```sh
+go test -run _NONE_ -bench 'DemoInfoCs|InMemory|Concurrent' -benchtime 30s -benchmem ./pkg/demoinfocs -concurrentdemos 8
+```
+
+### Generating protobuf code
+
+Should you need to re-generate the protobuf generated code in the `msg` package, you will need `protoc`, `protoc-gen-go` and `python3`:
+
+```sh
+go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+```
+
+Make sure they're inside your `PATH` variable.
+
+The protos live in `pkg/demoinfocs/msg/proto/v6`. After copying updated protos there, run `pkg/demoinfocs/msg/generate.sh` (from Bash).
+It first runs `prepare-protos.py`, which gives them the package `com.github.markus_wa.demoinfocs_golang.v6` and removes Valve's custom options, so they don't clash with demoinfocs v4's protos in programs that import both versions.
+
+### Git hooks
+
+To install some (optional, but quite handy) `pre-commit` and `pre-push` hooks, you can run the following script:
+
+```sh
+scripts/git-hooks/link-git-hooks.sh
+```
+
+`pre-commit`:
+
+- build the code
+- run unit tests, which need the demo from [unit tests](#unit-tests)
+
+`pre-push`:
+
+- run regression tests
+
+</details>
 
 ## Acknowledgements
 
