@@ -59,8 +59,38 @@ type positionSample struct {
 	pos         r3.Vector
 	tick        int        // server tick of the entity snapshot, see demoInfoProvider.SnapshotTick()
 	pawn        *st.Entity // compared by identity: a pawn re-created in the same slot is a new entity
-	interpFrame uint64     // m_ubInterpolationFrame, changes when the pawn is teleported
+	interpFrame any        // m_ubInterpolationFrame, changes when the pawn is teleported
 	valid       bool
+}
+
+// isPawnAlive returns whether the pawn's m_lifeState is LIFE_ALIVE.
+func isPawnAlive(pawnEntity *st.Entity) bool {
+	v, ok := pawnEntity.PropertyValue("m_lifeState")
+	if !ok {
+		return true
+	}
+
+	switch lifeState := v.Any.(type) {
+	case uint64:
+		return lifeState == 0
+	case uint32:
+		return lifeState == 0
+	case int32:
+		return lifeState == 0
+	default:
+		return true
+	}
+}
+
+// interpolationFrame returns the pawn's m_ubInterpolationFrame value (nil if unavailable).
+// The engine changes it whenever an entity is teleported, so that clients don't interpolate.
+func interpolationFrame(pawnEntity *st.Entity) any {
+	v, ok := pawnEntity.PropertyValue("m_ubInterpolationFrame")
+	if !ok {
+		return nil
+	}
+
+	return v.Any
 }
 
 // PlayerPawnEntity returns the player's own pawn (m_hPlayerPawn of the controller), also while the player is dead or
@@ -291,15 +321,10 @@ func (p *Player) IsAlive() bool {
 
 	pawnEntity := p.PlayerPawnEntity()
 	if pawnEntity != nil {
-		return p.isPawnAlive(pawnEntity)
+		return getKept(p.demoInfoProvider, &p.props.lifeState, pawnEntity, "m_lifeState", readUint64) == 0
 	}
 
 	return getBool(p.demoInfoProvider, p.state.Entity, "m_bPawnIsAlive")
-}
-
-// isPawnAlive returns whether the player's pawn's m_lifeState is LIFE_ALIVE.
-func (p *Player) isPawnAlive(pawn *st.Entity) bool {
-	return getKept(p.demoInfoProvider, &p.props.lifeState, pawn, "m_lifeState", readUint64) == 0
 }
 
 // IsBlinded returns true if the player is currently flashed.
@@ -739,7 +764,7 @@ func (p *Player) velocitySince(ref positionSample, pos r3.Vector, tick int, pawn
 		return r3.Vector{}
 	}
 
-	if ref.interpFrame != getUint64(p.demoInfoProvider, pawnEntity, "m_ubInterpolationFrame") {
+	if ref.interpFrame != interpolationFrame(pawnEntity) {
 		// teleported (e.g. round restart) since the reference sample - not a real movement
 		return r3.Vector{}
 	}
@@ -790,7 +815,7 @@ func (p *Player) recordFramePosition() (keep bool) {
 	pawnEntity := p.PlayerPawnEntity()
 
 	// The position lookup is relatively expensive, skip it when the networked velocity is available anyway.
-	if pawnEntity == nil || !p.isPawnAlive(pawnEntity) || p.isVelocityNetworked(pawnEntity) {
+	if pawnEntity == nil || !isPawnAlive(pawnEntity) || p.isVelocityNetworked(pawnEntity) {
 		p.positionHistory = [2]positionSample{}
 
 		return true
@@ -800,7 +825,7 @@ func (p *Player) recordFramePosition() (keep bool) {
 		pos:         pawnEntity.Position(),
 		tick:        tick,
 		pawn:        pawnEntity,
-		interpFrame: getUint64(p.demoInfoProvider, pawnEntity, "m_ubInterpolationFrame"),
+		interpFrame: interpolationFrame(pawnEntity),
 		valid:       true,
 	}
 

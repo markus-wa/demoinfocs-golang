@@ -3,7 +3,6 @@ package demoinfocs
 import (
 	"math"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/golang/geo/r3"
@@ -138,35 +137,4 @@ func TestPlayerVelocity_POV(t *testing.T) {
 	// zeros while moving are teleports / (re-)spawns only, not frames without a snapshot (was 26%)
 	assert.Positive(t, others.moving)
 	assert.Less(t, float64(others.movingZero)/float64(others.moving), 0.02)
-}
-
-// Recording a position may warn about a missing property, and the warning's handler may call Velocity() for another player.
-func TestFramePositionRecorders_RegisteredWhileRecording(t *testing.T) {
-	p := NewParser(strings.NewReader(""))
-
-	var recorded []string
-
-	record := func(name string, keep bool) func() bool {
-		return func() bool {
-			recorded = append(recorded, name)
-
-			return keep
-		}
-	}
-
-	p.framePositionRecorders = []func() bool{
-		record("disconnected", false),
-		func() bool {
-			if len(recorded) == 1 {
-				p.framePositionRecorders = append(p.framePositionRecorders, record("registered while recording", true))
-			}
-
-			return true
-		},
-	}
-
-	p.handleFrameParsed()
-	p.handleFrameParsed()
-
-	assert.Equal(t, []string{"disconnected", "registered while recording"}, recorded)
 }

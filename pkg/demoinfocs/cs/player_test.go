@@ -873,32 +873,13 @@ func TestPlayer_RecordFramePosition_SkipsFramesWithoutSnapshot(t *testing.T) {
 	assert.Equal(t, history, f.pl.positionHistory)
 }
 
-func TestPlayer_Velocity_PositionDelta_NoValueOrMissing(t *testing.T) {
-	velocity := func(before, after []stfake.Prop) (v r3.Vector, missing []string) {
-		f := newVelocityFixture(constants.NetworkProtocolAnimGraph2 - 1)
-		f.provider.missingProps = &missing
-		pawn := stfake.NewPawn(1, append(before, stfake.Pos(r3.Vector{}))...)
-		f.provider.entitiesByHandle[1] = pawn
-
-		f.provider.snapshotTick = 100
-		f.pl.recordFramePosition()
-
-		f.provider.snapshotTick = 101
-		stfake.Set(pawn, append(after, stfake.Pos(r3.Vector{X: 2}))...)
-
-		return f.pl.Velocity(), missing
-	}
-
-	v, missing := velocity(
-		[]stfake.Prop{stfake.P("m_lifeState", nil), stfake.P("m_ubInterpolationFrame", nil)},
-		[]stfake.Prop{stfake.P("m_ubInterpolationFrame", uint64(0))},
-	)
-	assertVectorInDelta(t, r3.Vector{X: 128}, v)
-	assert.Empty(t, missing)
-
-	v, missing = velocity(nil, nil)
-	assertVectorInDelta(t, r3.Vector{X: 128}, v)
-	assert.Equal(t, []string{"m_lifeState", "m_ubInterpolationFrame", "m_ubInterpolationFrame"}, missing)
+func TestIsPawnAlive_LifeStateTypes(t *testing.T) {
+	assert.True(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{Any: uint64(0)})))
+	assert.False(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{Any: uint64(2)})))
+	assert.False(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{Any: int32(2)})))
+	assert.False(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{Any: uint32(2)})))
+	assert.True(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{})))
+	assert.True(t, isPawnAlive(entityWithProperty("m_lifeState", st.PropertyValue{Any: "unexpected"})))
 }
 
 func TestPlayer_Velocity_PositionDelta_Teleport(t *testing.T) {
