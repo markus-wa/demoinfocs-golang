@@ -129,12 +129,6 @@ func TestEquipment_AmmoInMagazine_Empty(t *testing.T) {
 	assert.Equal(t, 0, wep.AmmoInMagazine())
 }
 
-func TestEquipment_AmmoInMagazine_NotFound(t *testing.T) {
-	wep := newEquipment(nil, entityWithoutProperty("m_iClip1"), EqAK47, 0)
-
-	assert.Equal(t, -1, wep.AmmoInMagazine())
-}
-
 func TestEquipment_AmmoInMagazine_Grenade(t *testing.T) {
 	wep := newEquipment(nil, nil, EqFlash, 0)
 
@@ -148,45 +142,35 @@ func TestEquipment_AmmoInMagazine_EntityNil(t *testing.T) {
 }
 
 func TestEquipment_AmmoReserve(t *testing.T) {
-	entity := entityWithProperties([]fakeProp{
-		{
-			propName: "m_pReserveAmmo.0000",
-			value:    st.PropertyValue{},
-			isNil:    true,
-		},
-		{
-			propName: "m_iPrimaryReserveAmmoCount",
-			value:    st.PropertyValue{Any: int32(60)},
-			isNil:    false,
-		},
-	})
-	wep := newEquipment(nil, entity, EqAK47, 0)
+	wep := newEquipment(nil, entityWithProperty("m_pReserveAmmo.0000", st.PropertyValue{Any: int32(60)}), EqAK47, 0)
 
 	assert.Equal(t, 60, wep.AmmoReserve())
 }
 
-func TestEquipment_AmmoReserve_Grenade(t *testing.T) {
-	entity := entityWithProperties([]fakeProp{
-		{
-			propName: "m_pReserveAmmo.0001",
-			value:    st.PropertyValue{},
-			isNil:    true,
-		},
-		{
-			propName: "m_iPrimaryReserveAmmoCount",
-			value:    st.PropertyValue{Any: int32(1)},
-			isNil:    false,
-		},
-	})
-	wep := newEquipment(nil, entity, EqFlash, 0)
-
-	assert.Equal(t, 1, wep.AmmoReserve())
+// The parser doesn't warn about properties without a value, e.g. on POV demos (#570).
+func TestEquipment_NoValue(t *testing.T) {
+	assertReadsZero(t, stfake.NewEntity(1, stfake.P("m_iClip1", nil), stfake.P("m_zoomLevel", nil),
+		stfake.P("m_pReserveAmmo.0000", nil), stfake.P("m_flRecoilIndex", nil), stfake.P("m_bSilencerOn", nil)))
 }
 
-func TestEquipment_AmmoReserve_Grenade_OwnerNil(t *testing.T) {
-	wep := newEquipment(nil, nil, EqFlash, 0)
+// All weapons have the properties, except for m_zoomLevel: only the ones with a scope do.
+func TestEquipment_Missing(t *testing.T) {
+	assertReadsZero(t, stfake.NewEntity(1), "m_iClip1", "m_pReserveAmmo.0000", "m_flRecoilIndex", "m_bSilencerOn")
+}
 
-	assert.Equal(t, 0, wep.AmmoReserve())
+func assertReadsZero(t *testing.T, weapon *st.Entity, wantMissing ...string) {
+	t.Helper()
+
+	var missing []string
+
+	wep := newEquipment(demoInfoProviderMock{missingProps: &missing}, weapon, EqAK47, 0)
+
+	assert.Zero(t, wep.AmmoInMagazine())
+	assert.Zero(t, wep.ZoomLevel())
+	assert.Zero(t, wep.AmmoReserve())
+	assert.Zero(t, wep.RecoilIndex())
+	assert.False(t, wep.Silenced())
+	assert.Equal(t, wantMissing, missing)
 }
 
 func TestEquipment_AmmoReserve_EntityNil(t *testing.T) {
@@ -219,12 +203,6 @@ func TestEquipment_Silenced_On_Off(t *testing.T) {
 
 	wep.state.Entity = entityWithProperty("m_bSilencerOn", st.PropertyValue{Any: false})
 	assert.Equal(t, false, wep.Silenced(), "Weapon should not be silenced after the property value has been set to 0.")
-}
-
-func TestEquipment_Silenced_PropertyMissing(t *testing.T) {
-	wep := newEquipment(nil, entityWithProperties(nil), EqDefuseKit, 0)
-
-	assert.False(t, wep.Silenced())
 }
 
 func TestEquipment_Silenced_EntityNil(t *testing.T) {
