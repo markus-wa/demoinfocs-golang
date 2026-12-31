@@ -166,7 +166,7 @@ To run the parser's own Go benchmarks, which use a different demo, see [developm
     <td width="25%" valign="top"><a href="https://www.cs2lens.com/">CS2 Lens</a><br>Demo replayer and analysis</td>
     <td width="25%" valign="top"><a href="https://github.com/pnxenopoulos/awpy">awpy</a><br>Python library, built on this parser up to v1</td>
     <td width="25%" valign="top"><a href="https://github.com/DandrewsDev/CS2VoiceData">CS2VoiceData</a><br>Extracts voice chat from demos</td>
-    <td width="25%" valign="top"><a href="https://csconfederation.com/">CSC</a><br>Free league in North America</td>
+    <td width="25%" valign="top"><a href="https://playcsc.com/">CSC</a><br>Free league in North America</td>
   </tr>
   <tr>
     <td width="25%" valign="top"><a href="https://csskill.com/">csskill.com</a><br>Performance analytics and 2D replays</td>
