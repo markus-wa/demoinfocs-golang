@@ -392,6 +392,11 @@ func TestGameRules(t *testing.T) {
 
 	_, err = gr.RoundTime()
 	assert.Equal(t, ErrFailedToRetrieveGameRule, err)
+
+	gr = GameRules{entity: stfake.NewEntity(1, stfake.P("m_pGameRules.m_iRoundTime", nil))} // no value
+
+	_, err = gr.RoundTime()
+	assert.Equal(t, ErrFailedToRetrieveGameRule, err)
 }
 
 func TestGameRules_IsFreezetimePeriod(t *testing.T) {

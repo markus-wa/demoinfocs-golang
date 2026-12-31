@@ -572,7 +572,7 @@ func (gr *GameRules) RoundTime() (time.Duration, error) {
 	}
 
 	prop := gr.entity.Property(gameRulesPrefixS2 + ".m_iRoundTime")
-	if prop == nil {
+	if prop == nil || prop.Value().Any == nil {
 		return 0, ErrFailedToRetrieveGameRule
 	}
 

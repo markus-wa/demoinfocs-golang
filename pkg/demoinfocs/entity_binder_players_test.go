@@ -179,3 +179,22 @@ func TestEntityBinder_BindPlayers(t *testing.T) {
 	assert.Nil(t, h.gameState.playersByUserID[0])
 	assert.Empty(t, h.binder.dirtyControllers)
 }
+
+// A pawn whose controller handle has no value, e.g. without an instance baseline, is bound without a controller.
+func TestEntityBinder_BindPlayerPawn_ControllerWithoutValue(t *testing.T) {
+	h := newBinderHarness("CCSPlayerPawn")
+	pawn := stfake.New(stfake.Spec{
+		Parser: h.stParser,
+		Class:  "CCSPlayerPawn",
+		ID:     2,
+		Props: append(testPawnProps(),
+			stfake.P("m_hController", nil),
+			stfake.P("m_flFlashDuration", float32(0)),
+			stfake.P("m_pMovementServices.m_nButtonDownMaskPrev", uint64(0)),
+		),
+	})
+	h.binder.bindNewPlayerPawn(pawn)
+
+	assert.NotPanics(t, func() { stfake.Create(pawn) })
+	assert.NotPanics(t, func() { stfake.Update(pawn, stfake.P("m_flFlashDuration", float32(2))) })
+}

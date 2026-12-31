@@ -422,7 +422,7 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 
 	getPlayerFromPawnEntity := func(pawnEntity *st.Entity) *cs.Player {
 		controllerProp, hasProp := pawnEntity.PropertyValue("m_hController")
-		if !hasProp {
+		if !hasProp || controllerProp.Any == nil {
 			return nil
 		}
 
@@ -430,6 +430,10 @@ func (b *entityBinder) bindNewPlayerPawn(pawnEntity *st.Entity) {
 	}
 
 	stOnUpdate(pawnEntity.Property("m_hController"), func(controllerHandleVal st.PropertyValue) {
+		if controllerHandleVal.Any == nil {
+			return
+		}
+
 		controllerHandle := controllerHandleVal.Handle()
 		if controllerHandle == constants.InvalidEntityHandleSource2 || controllerHandle == prevControllerHandle {
 			return
