@@ -764,7 +764,7 @@ func (geh gameEventHandler) bulletDamage(data map[string]*msg.CSVCMsg_GameEventK
 		DamageDirX:      data["damage_dir_x"].GetValFloat(),
 		DamageDirY:      data["damage_dir_y"].GetValFloat(),
 		DamageDirZ:      data["damage_dir_z"].GetValFloat(),
-		NumPenetrations: int(data["num_penetrations"].GetValShort()),
+		NumPenetrations: int(data["num_penetrations"].GetValByte()),
 		IsNoScope:       data["no_scope"].GetValBool(),
 		IsAttackerInAir: data["in_air"].GetValBool(),
 	}
