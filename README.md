@@ -153,7 +153,7 @@ To run the parser's own Go benchmarks, which use a different demo, see [developm
   <tr>
     <td width="25%" valign="top"><a href="https://www.hltv.org/">HLTV</a><br>Counter-Strike news, statistics and demos</td>
     <td width="25%" valign="top"><a href="https://www.pglesports.com/">PGL</a><br>Esports tournaments</td>
-    <td width="25%" valign="top"><a href="https://esportal.com/">Esportal</a><br>Tournament platform</td>
+    <td width="25%" valign="top"><a href="https://arena.fragnet.net/">Fragnet Arena</a><br>CS2 and Dota 2 tournaments</td>
     <td width="25%" valign="top"><a href="https://refrag.gg/">Refrag</a><br>CS2 training</td>
   </tr>
   <tr>
