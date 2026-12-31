@@ -67,7 +67,6 @@ func newBinderHarness(classes ...string) *binderHarness {
 		currentTime:           func() time.Duration { return time.Duration(h.frame) * time.Second },
 		rawPlayers:            make(map[int]*cs.PlayerInfo),
 		dirtyControllers:      make(map[int]*dirtyPlayerController),
-		moneySpentTotals:      make(map[int]*moneySpentTotal),
 		provisionalNames:      make(map[*cs.Player]struct{}),
 		equipmentTypePerModel: make(map[uint64]cs.EquipmentType),
 	}

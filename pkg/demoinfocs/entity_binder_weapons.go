@@ -383,10 +383,11 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	// This happens when:
 	// - The player is inside the buy zone
 	// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
-	// - The money wasn't reset, see isMoneyReset
+	// - The server didn't reset the player on that tick (match start or restart, round restore, start or end of the warmup)
 	var (
 		currentOwner       *cs.Player
 		moneyIncreasedTick = math.MinInt
+		resetTick          = math.MinInt
 	)
 
 	stOnUpdate(entity.Property("m_hOwnerEntity"), func(val st.PropertyValue) {
@@ -410,13 +411,24 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 
 			oldMoney = money
 		})
+
+		// Either can keep its value at a reset: the pawn's start time is in full seconds, the start money may stay the same
+		for _, name := range []string{"m_iPawnLifetimeStart", "m_pInGameMoneyServices.m_iStartAccount"} {
+			if prop := owner.Entity().Property(name); prop != nil {
+				stOnUpdate(prop, func(st.PropertyValue) {
+					if owner == currentOwner {
+						resetTick = b.gameState.ingameTick
+					}
+				})
+			}
+		}
 	})
 
 	stOnDestroy(entity, func() {
 		owner := b.gameState.Participants().FindByPawnHandle(entity.MustPropertyValue("m_hOwnerEntity").Handle())
 		// replaced weapons (e.g. round restart / backup restore) weren't refunded, even though the money may have changed
 		if owner != nil && !isEntityReplaced(entity) && owner.IsInBuyZone() &&
-			b.gameState.IngameTick() == moneyIncreasedTick && !b.isMoneyReset(owner) {
+			b.gameState.IngameTick() == moneyIncreasedTick && moneyIncreasedTick != resetTick {
 			b.eventDispatcher.Dispatch(events.ItemRefund{
 				Player: owner,
 				Weapon: equipment,
