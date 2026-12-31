@@ -380,7 +380,7 @@ func TestClearGrenadeProjectiles_DeterministicOrder(t *testing.T) {
 			expired = append(expired, e.Inferno.Entity().ID())
 		})
 
-		p.gameEventHandler.clearGrenadeProjectiles()
+		p.entityBinder.clearGrenadeProjectiles()
 
 		assert.Equal(t, []int{5, 17, 30, 64, 117}, destroyed)
 		assert.Equal(t, []int{1005, 1017, 1030, 1064, 1117}, expired)
@@ -418,7 +418,7 @@ func TestClearGrenadeProjectiles_LinksLowestLeftoverMolotov(t *testing.T) {
 			expired = append(expired, e)
 		})
 
-		p.gameEventHandler.clearGrenadeProjectiles()
+		p.entityBinder.clearGrenadeProjectiles()
 
 		if assert.Len(t, expired, 1) && assert.NotNil(t, expired[0].Projectile) {
 			assert.Equal(t, 12, expired[0].Projectile.Entity().ID())

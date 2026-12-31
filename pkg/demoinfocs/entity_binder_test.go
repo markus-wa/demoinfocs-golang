@@ -24,11 +24,10 @@ type binderHarness struct {
 	binder    entityBinder
 	frame     int // the binder's current frame
 
-	clearedGrenadeProjectiles int
-	bombExplodedFrames        []int
-	dispatched                []any
-	errs                      []error
-	delayed                   []func()
+	bombExplodedFrames []int
+	dispatched         []any
+	errs               []error
+	delayed            []func()
 }
 
 func newBinderHarness(classes ...string) *binderHarness {
@@ -49,17 +48,16 @@ func newBinderHarness(classes ...string) *binderHarness {
 	var lastID cs.UniqueID
 
 	h.binder = entityBinder{
-		gameState:               h.gameState,
-		eventDispatcher:         dispatcher,
-		serverClasses:           h.stParser.ServerClasses,
-		bombsiteA:               bombsite{index: -1},
-		bombsiteB:               bombsite{index: -1},
-		triggers:                make(map[int]*boundingBoxInformation),
-		clearGrenadeProjectiles: func() { h.clearedGrenadeProjectiles++ },
-		setError:                func(err error) { h.errs = append(h.errs, err) },
-		delay:                   func(handler func()) { h.delayed = append(h.delayed, handler) },
-		currentFrame:            func() int { return h.frame },
-		bombExploded:            func() { h.bombExplodedFrames = append(h.bombExplodedFrames, h.frame) },
+		gameState:       h.gameState,
+		eventDispatcher: dispatcher,
+		serverClasses:   h.stParser.ServerClasses,
+		bombsiteA:       bombsite{index: -1},
+		bombsiteB:       bombsite{index: -1},
+		triggers:        make(map[int]*boundingBoxInformation),
+		setError:        func(err error) { h.errs = append(h.errs, err) },
+		delay:           func(handler func()) { h.delayed = append(h.delayed, handler) },
+		currentFrame:    func() int { return h.frame },
+		bombExploded:    func() { h.bombExplodedFrames = append(h.bombExplodedFrames, h.frame) },
 		nextUniqueID: func() cs.UniqueID {
 			lastID++
 
@@ -86,7 +84,6 @@ func (h *binderHarness) endFrame() {
 }
 
 func (h *binderHarness) resetCaptured() {
-	h.clearedGrenadeProjectiles = 0
 	h.dispatched = nil
 }
 
