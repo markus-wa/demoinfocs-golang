@@ -1,13 +1,12 @@
 # demoinfocs-golang
 
-A Go library that parses Counter-Strike 2 demos and live broadcasts into game events and game state.
+A CS2 demo parser for Go. This replay parser for Counter-Strike 2 turns demos and live broadcasts into game events and game state.
 
 [![go.dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white&style=flat-square)](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/ci.yml?branch=main&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions)
 [![codecov](https://img.shields.io/codecov/c/github/markus-wa/demoinfocs-golang?style=flat-square)](https://codecov.io/gh/markus-wa/demoinfocs-golang)
 [![OSV-Scanner](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/osv-scanner.yml?branch=main&label=osv-scanner&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions/workflows/osv-scanner.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
-[![Discord](https://img.shields.io/discord/901824796302643281?color=%235865F2&label=discord&style=flat-square)](https://discord.gg/eTVBgKeHnh)
 
 <p align="center">
   <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/replay.gif">
@@ -70,6 +69,12 @@ Spinx <Dual Berettas> rain
 To run it, create a module with `go mod init my-project`, run the `go get` command above, save the code as `main.go` and run `go run .`
 
 Truncated demos, corrupt demos and stopping early are covered in [error handling](#error-handling).
+
+## Discussions / Chat
+
+Ask questions and discuss ideas on [Discord](https://discord.gg/eTVBgKeHnh) or in [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions).
+
+[![Join the Discord server](https://discord.com/api/guilds/901824796302643281/widget.png?style=banner2)](https://discord.gg/eTVBgKeHnh)
 
 ## What you can build
 
