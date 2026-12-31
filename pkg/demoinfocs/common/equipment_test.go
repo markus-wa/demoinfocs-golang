@@ -120,6 +120,19 @@ func TestEquipment_AmmoReserve(t *testing.T) {
 	assert.Equal(t, 60, wep.AmmoReserve())
 }
 
+// See https://github.com/markus-wa/demoinfocs-golang/issues/570
+func TestEquipment_AmmoReserve_NoValue(t *testing.T) {
+	entity := entityWithProperty("m_pReserveAmmo.0000", st.PropertyValue{})
+	entity.On("PropertyValue", "m_iPrimaryReserveAmmoCount").Return(st.PropertyValue{}, false)
+
+	wep := &Equipment{
+		Type:   EqAK47,
+		Entity: entity,
+	}
+
+	assert.Equal(t, 0, wep.AmmoReserve())
+}
+
 func TestEquipment_AmmoReserve_Grenade(t *testing.T) {
 	owner := new(Player)
 
