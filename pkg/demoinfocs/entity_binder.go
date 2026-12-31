@@ -57,7 +57,6 @@ type entityBinder struct {
 
 	rawPlayers            map[int]*cs.PlayerInfo         // 'Raw' player info from the userinfo string table, by slot
 	dirtyControllers      map[int]*dirtyPlayerController // Player controllers whose identity / connection state changed in the current entity packet
-	moneySpentTotals      map[int]*moneySpentTotal       // By player controller entity ID, see isMoneyReset
 	provisionalNames      map[*cs.Player]struct{}        // Players whose name isn't from the controller yet (userinfo fallback or SteamID placeholder)
 	equipmentTypePerModel map[uint64]cs.EquipmentType    // Used to retrieve the EquipmentType of grenade projectiles based on models value. Source 2 only.
 }
