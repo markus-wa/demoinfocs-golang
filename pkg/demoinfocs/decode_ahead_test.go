@@ -86,17 +86,13 @@ func TestParseToEnd_LeavesNoGoroutine(t *testing.T) {
 				p := NewParser(bytes.NewReader(demo[:len(demo)/10]))
 
 				parse(t, p)
-
-				if name != "not parsed to the end" {
-					assert.True(t, p.canDecodeAhead)
-				}
 			})
 		})
 	}
 }
 
-// Entities are only decoded on another goroutine by ParseToEnd(), with a queue,
-// and if no user handler can change the messages before. The result is the same.
+// Entities are only decoded on another goroutine by ParseToEnd(), with a queue. The result is the same,
+// also with user handlers that change the messages: they get them after the parser has applied them.
 func TestDecodeAhead_SameResult(t *testing.T) {
 	t.Parallel()
 
@@ -171,14 +167,22 @@ func TestDecodeAhead_SameResult(t *testing.T) {
 				return parseToEnd(p)
 			})
 		},
-		"handler of the message": func(t *testing.T) result {
-			return parse(t, false, nil, func(p *Parser) {
-				p.OnNetMessage(func(*msg.CSVCMsg_PacketEntities) {})
+		"handler that changes the message": func(t *testing.T) result {
+			return parse(t, true, nil, func(p *Parser) {
+				p.OnNetMessage(scramblePacketEntities())
 			}, parseToEnd)
 		},
-		"handler of all messages": func(t *testing.T) result {
-			return parse(t, false, nil, func(p *Parser) {
-				p.OnNetMessage(func(proto.Message) {})
+		"handler of all messages, registered while parsing": func(t *testing.T) result {
+			return parse(t, true, nil, func(p *Parser) {
+				p.On(func(events.DataTablesParsed) {
+					scramble := scramblePacketEntities()
+
+					p.OnNetMessage(func(m proto.Message) {
+						if m, ok := m.(*msg.CSVCMsg_PacketEntities); ok {
+							scramble(m)
+						}
+					})
+				})
 			}, parseToEnd)
 		},
 	} {
@@ -187,6 +191,26 @@ func TestDecodeAhead_SameResult(t *testing.T) {
 
 			assert.Equal(t, want, f(t))
 		})
+	}
+}
+
+// scramblePacketEntities returns a handler that changes the messages in place, also the ones it got before,
+// while the entities of later messages are being decoded.
+func scramblePacketEntities() func(*msg.CSVCMsg_PacketEntities) {
+	var previous *msg.CSVCMsg_PacketEntities
+
+	return func(m *msg.CSVCMsg_PacketEntities) {
+		for _, m := range []*msg.CSVCMsg_PacketEntities{previous, m} {
+			for i := range m.GetEntityData() {
+				m.EntityData[i] = 0xff
+			}
+
+			if m != nil {
+				m.UpdatedEntries, m.LegacyIsDelta, m.HasPvsVisBitsDeprecated = proto.Int32(1000), proto.Bool(false), proto.Uint32(1)
+			}
+		}
+
+		previous = m
 	}
 }
 
