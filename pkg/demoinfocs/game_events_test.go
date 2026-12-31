@@ -1198,13 +1198,14 @@ func TestBulletDamage(t *testing.T) {
 		"no_scope":     {ValBool: proto.Bool(true)},
 	})
 	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
-		"in_air": {ValBool: proto.Bool(true)},
+		"in_air":           {ValBool: proto.Bool(true)},
+		"num_penetrations": {ValByte: proto.Int32(2)},
 	})
 
 	assert.Equal(t, []events.BulletDamage{
 		// the nearest float32 to 0.1 is 0.100000001490116119384765625
 		{DamageDir: r3.Vector{X: 0.100000001490116119384765625, Y: -0.5, Z: 0.25}, NoScope: true},
-		{AttackerInAir: true},
+		{AttackerInAir: true, PenetratedObjects: 2},
 	}, got)
 }
 
