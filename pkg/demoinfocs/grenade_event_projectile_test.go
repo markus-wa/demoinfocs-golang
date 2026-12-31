@@ -45,9 +45,6 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 
 	smoke1 := cstest.Equipment(cs.EqSmoke)
 	smoke2 := cstest.Equipment(cs.EqSmoke)
-	p.gameState.addThrownGrenade(pl, smoke1)
-	p.gameState.addThrownGrenade(pl, smoke2)
-
 	proj1 := newTestProjectile(10, pl, smoke1)
 	p.gameState.grenadeProjectiles[42] = proj1
 	p.gameState.grenadeProjectiles[43] = newTestProjectile(11, pl, smoke2)
@@ -87,7 +84,7 @@ func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &cs.Player{}
 	he := cstest.Equipment(cs.EqHE)
-	p.gameState.addThrownGrenade(pl, he)
+	p.gameState.grenadeProjectiles[41] = newTestProjectile(41, pl, he)
 
 	proj := newTestProjectile(10, pl, nil)
 	p.gameState.grenadeProjectiles[42] = proj

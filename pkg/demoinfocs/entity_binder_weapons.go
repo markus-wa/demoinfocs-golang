@@ -138,8 +138,6 @@ func (b *entityBinder) bindGrenadeProjectiles(entity *st.Entity) {
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
-		b.gameState.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
-
 		if proj.WeaponInstance().Type() == cs.EqFlash {
 			b.gameState.flyingFlashbangs = append(b.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
@@ -289,16 +287,7 @@ func (b *entityBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 		b.gameState.lastFlash.projectileByPlayer[proj.Thrower()] = proj
 	}
 
-	// We delete from the Owner.ThrownGrenades (only if not inferno or smoke, because they will be deleted when they expire)
-	isInferno := wepType == cs.EqMolotov || wepType == cs.EqIncendiary
-	isSmoke := wepType == cs.EqSmoke
-	isDecoy := wepType == cs.EqDecoy
-
-	if replaced || (!isInferno && !isSmoke && !isDecoy) {
-		b.gameState.removeThrownGrenade(proj.WeaponInstance())
-	}
-
-	if isInferno && !replaced {
+	if isFireGrenade(wepType) && !replaced {
 		if ownerVal := proj.Entity().MustPropertyValue("m_hOwnerEntity"); ownerVal.Any != nil {
 			b.linkInfernoProjectile(pendingInfernoLink{
 				frame:       b.currentFrame(),
@@ -589,22 +578,14 @@ func (b *entityBinder) infernoExpired(inf *cs.Inferno) {
 		return
 	}
 
-	proj := b.gameState.infernoProjectiles[inf.Entity().ID()]
-
 	b.eventDispatcher.Dispatch(events.InfernoExpired{
 		Inferno:    inf,
-		Projectile: proj,
+		Projectile: b.gameState.infernoProjectiles[inf.Entity().ID()],
 	})
 
 	delete(b.gameState.infernos, inf.Entity().ID())
 	delete(b.gameState.infernoFireStates, inf.Entity().ID())
 	delete(b.gameState.infernoProjectiles, inf.Entity().ID())
-
-	if proj != nil && proj.WeaponInstance() != nil {
-		b.gameState.removeThrownGrenade(proj.WeaponInstance())
-	} else {
-		b.gameState.deleteThrownGrenade(inf.Thrower(), cs.EqIncendiary)
-	}
 }
 
 // clearGrenadeProjectiles drops the tracked grenade projectiles and infernos at a round boundary.
@@ -634,8 +615,6 @@ func (b *entityBinder) clearGrenadeProjectiles() {
 		b.infernoExpired(inf)
 	}
 
-	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
-	b.gameState.thrownGrenades = make(map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment)
 	b.gameState.flyingFlashbangs = make([]*flyingFlashbang, 0)
 	b.gameState.flashedEntitiesThisFrame = nil
 }

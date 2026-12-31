@@ -659,13 +659,8 @@ func (geh gameEventHandler) decoyStarted(data map[string]*msg.CMsgSource1LegacyG
 }
 
 func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, cs.EqDecoy)
 	geh.dispatch(events.DecoyExpired{
-		GrenadeEventBase: event,
-	})
-
-	geh.parser.delayedEventHandlers = append(geh.parser.delayedEventHandlers, func() {
-		geh.gameState().removeThrownGrenade(event.Grenade)
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqDecoy),
 	})
 }
 
@@ -676,12 +671,9 @@ func (geh gameEventHandler) smokeGrenadeDetonate(data map[string]*msg.CMsgSource
 }
 
 func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, cs.EqSmoke)
 	geh.dispatch(events.SmokeExpired{
-		GrenadeEventBase: event,
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqSmoke),
 	})
-
-	geh.gameState().removeThrownGrenade(event.Grenade)
 }
 
 func (geh gameEventHandler) infernoStartBurn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {

@@ -75,7 +75,7 @@ func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	require.NotNil(t, proj)
 	assert.Same(t, pl, proj.Thrower())
 	assert.Same(t, wepEntity, proj.WeaponInstance().Entity())
-	assert.Equal(t, []*cs.Equipment{proj.WeaponInstance()}, h.gameState.thrownGrenades[pl][cs.EqFlash])
+	assert.Same(t, proj.WeaponInstance(), h.gameState.getThrownGrenade(pl, cs.EqFlash))
 	assert.Len(t, dispatchedOf[events.WeaponFire](h.dispatched), 1)
 	assert.Equal(t, []events.GrenadeProjectileThrow{{Projectile: proj}}, dispatchedOf[events.GrenadeProjectileThrow](h.dispatched))
 	require.Len(t, proj.Trajectory(), 1)
@@ -89,7 +89,6 @@ func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	assert.Len(t, dispatchedOf[events.FlashExplode](h.dispatched), 1)
 	assert.Equal(t, []events.GrenadeProjectileDestroy{{Projectile: proj}}, dispatchedOf[events.GrenadeProjectileDestroy](h.dispatched))
 	assert.Empty(t, h.gameState.grenadeProjectiles)
-	assert.Empty(t, h.gameState.thrownGrenades[pl][cs.EqFlash])
 }
 
 func TestEntityBinder_BindNewInferno(t *testing.T) {
