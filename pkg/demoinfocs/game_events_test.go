@@ -340,6 +340,22 @@ func TestPlayerHurt_KnownWeaponDispatchesImmediately(t *testing.T) {
 	assert.Equal(t, common.EqAK47, got[0].Weapon.Type)
 }
 
+func TestBulletDamage_NumPenetrations(t *testing.T) {
+	p := NewParser(rand.Reader).(*parser)
+
+	var got []events.BulletDamage
+	p.RegisterEventHandler(func(e events.BulletDamage) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"num_penetrations": {ValByte: proto.Int32(2)},
+	})
+	p.gameEventHandler.bulletDamage(map[string]*msg.CMsgSource1LegacyGameEventKeyT{})
+
+	assert.Equal(t, []events.BulletDamage{{NumPenetrations: 2}, {}}, got)
+}
+
 func playerHurtEventData(userID int32, attacker int32, weapon string) map[string]*msg.CMsgSource1LegacyGameEventKeyT {
 	return map[string]*msg.CMsgSource1LegacyGameEventKeyT{
 		"userid": {
