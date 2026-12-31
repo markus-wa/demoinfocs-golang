@@ -1031,7 +1031,7 @@ func (geh gameEventHandler) otherDeath(data map[string]*msg.CMsgSource1LegacyGam
 
 	rawWeapon := data["weapon"].GetValString()
 	wepType := cs.EquipmentTypeByName(rawWeapon)
-	weapon := geh.gameState().getPlayerWeapon(killer, wepType, rawWeapon, geh.parser.nextUniqueID())
+	weapon := geh.getEquipmentInstance(killer, wepType, rawWeapon)
 
 	geh.dispatch(events.OtherDeath{
 		Killer:            killer,
