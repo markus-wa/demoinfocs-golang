@@ -195,6 +195,7 @@ func (h *binderHarness) newHarnessController(id int, steamID uint64, name string
 			stfake.P("m_hPawn", uint64(pawnID)),
 			stfake.P("m_hPlayerPawn", uint64(pawnID)),
 			stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)),
+			stfake.P("m_pInGameMoneyServices.m_iAccount", int32(0)),
 		},
 	})
 }
