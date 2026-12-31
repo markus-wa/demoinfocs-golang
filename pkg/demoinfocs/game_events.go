@@ -309,44 +309,12 @@ func newGameEventHandler(parser *Parser, ignoreBombsiteIndexNotFound bool) gameE
 	return geh
 }
 
-func (geh gameEventHandler) clearGrenadeProjectiles() {
-	// Issue #42
-	// Sometimes grenades & infernos aren't deleted / destroyed via entity-updates at the end of the round,
-	// so we need to do it here for those that weren't.
-	//
-	// We're not deleting them from entitites though as that's supposed to be as close to the actual demo data as possible.
-	// We're also not destroying the entities (firing their OnDestroy handlers) because it would - in some cases - happen twice for the same entity
-	// and it's supposed to be called when the demo actually says so (same case as with gameState.entities).
-	//
-	// Both are processed in ascending entity-ID order rather than Go's randomised map order, so the
-	// dispatched events (and inferno <-> projectile linking) are deterministic across runs.
-	// The handlers delete from the maps, which is why the sorted snapshots are iterated rather than the maps.
-	//
-	// If several leftover molotovs / incendiaries of the same owner are destroyed here while one inferno
-	// of that owner is waiting for its projectile in the current frame, the one with the lowest entity-ID
-	// is linked to it (see linkInfernoProjectile).
-	projectiles := valuesSortedByKey(geh.gameState().grenadeProjectiles)
-	for _, proj := range projectiles {
-		geh.parser.entityBinder.nadeProjectileDestroyed(proj)
-	}
-
-	infernos := valuesSortedByKey(geh.gameState().infernos)
-	for _, inf := range infernos {
-		geh.parser.entityBinder.infernoExpired(inf)
-	}
-
-	// Thrown grenades could not be deleted at the end of the round (if they are thrown at the very end, they never get destroyed)
-	geh.gameState().thrownGrenades = make(map[*cs.Player]map[cs.EquipmentType][]*cs.Equipment)
-	geh.gameState().flyingFlashbangs = make([]*flyingFlashbang, 0)
-	geh.gameState().flashedEntitiesThisFrame = nil
-}
-
 func (geh gameEventHandler) roundStart(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
 	if !geh.parser.disableMimicSource1GameEvents {
 		return
 	}
 
-	geh.clearGrenadeProjectiles()
+	geh.parser.entityBinder.clearGrenadeProjectiles()
 
 	geh.dispatch(events.RoundStart{
 		TimeLimit: int(data["timelimit"].GetValLong()),
@@ -401,7 +369,7 @@ func (geh gameEventHandler) roundOfficiallyEnded(map[string]*msg.CMsgSource1Lega
 		return
 	}
 
-	geh.clearGrenadeProjectiles()
+	geh.parser.entityBinder.clearGrenadeProjectiles()
 
 	geh.dispatch(events.RoundEndOfficial{})
 }
@@ -643,8 +611,8 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 		return
 	}
 
-	attacker := geh.gameState().lastFlash.player
-	projectile := geh.gameState().lastFlash.projectileByPlayer[attacker]
+	attacker := geh.gameState().lastFlash.Thrower
+	projectile := geh.gameState().lastFlash.Projectile
 	unassert.NotNilf(projectile, "PlayerFlashed.Projectile should never be nil")
 
 	if projectile != nil {
@@ -664,14 +632,13 @@ func (geh gameEventHandler) playerBlind(data map[string]*msg.CMsgSource1LegacyGa
 }
 
 func (geh gameEventHandler) flashBangDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	nadeEvent := geh.nadeEvent(data, cs.EqFlash)
-
-	geh.gameState().lastFlash.player = nadeEvent.Thrower
-
 	// mimicked when the projectile is destroyed (see bindGrenadeProjectiles), also for demos without this event
 	if !geh.parser.disableMimicSource1GameEvents {
 		return
 	}
+
+	nadeEvent := geh.nadeEvent(data, cs.EqFlash)
+	geh.gameState().lastFlash = nadeEvent
 
 	geh.dispatch(events.FlashExplode{
 		GrenadeEventBase: nadeEvent,
@@ -691,13 +658,8 @@ func (geh gameEventHandler) decoyStarted(data map[string]*msg.CMsgSource1LegacyG
 }
 
 func (geh gameEventHandler) decoyDetonate(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, cs.EqDecoy)
 	geh.dispatch(events.DecoyExpired{
-		GrenadeEventBase: event,
-	})
-
-	geh.parser.delayedEventHandlers = append(geh.parser.delayedEventHandlers, func() {
-		geh.gameState().removeThrownGrenade(event.Grenade)
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqDecoy),
 	})
 }
 
@@ -708,12 +670,9 @@ func (geh gameEventHandler) smokeGrenadeDetonate(data map[string]*msg.CMsgSource
 }
 
 func (geh gameEventHandler) smokeGrenadeExpired(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
-	event := geh.nadeEvent(data, cs.EqSmoke)
 	geh.dispatch(events.SmokeExpired{
-		GrenadeEventBase: event,
+		GrenadeEventBase: geh.nadeEvent(data, cs.EqSmoke),
 	})
-
-	geh.gameState().removeThrownGrenade(event.Grenade)
 }
 
 func (geh gameEventHandler) infernoStartBurn(data map[string]*msg.CMsgSource1LegacyGameEventKeyT) {
@@ -1211,9 +1170,12 @@ func (geh gameEventHandler) attackerWeaponType(wepType cs.EquipmentType, victimU
 }
 
 func (geh gameEventHandler) getEquipmentInstance(player *cs.Player, wepType cs.EquipmentType, rawName string) *cs.Equipment {
-	isGrenade := wepType.Class() == cs.EqClassGrenade
-	if isGrenade {
-		return geh.gameState().getThrownGrenade(player, wepType)
+	if wepType.Class() == cs.EqClassGrenade {
+		if grenade := geh.gameState().getThrownGrenade(player, wepType); grenade != nil {
+			return grenade
+		}
+
+		player = nil // a grenade they still carry isn't the one that did the damage
 	}
 
 	return geh.gameState().getPlayerWeapon(player, wepType, rawName, geh.parser.nextUniqueID())

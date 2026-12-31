@@ -146,6 +146,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Entity.Position()` / `OnPositionUpdate(h)` of an entity without a position, e.g. a player controller: panic → the zero vector / `h` is never called.
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
+- `Kill.Weapon` / `PlayerHurt.Weapon` for a grenade that isn't found among the thrown ones: nil, or for an inferno whose projectile isn't known the last fire grenade the player threw → a new `Equipment` of the event's type with a nil `Entity()`.
 - `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
 - `EquipmentType.String()` of `EqHealthShot`, `EqShield`, `EqFists`, `EqAxe`, `EqHammer`, `EqWrench`, `EqTablet`, `EqSnowball`, `EqBumpMine`, `EqBreachCharge`, `EqZoneRepulsor`, `EqTacticalAwarenessGrenade`, `EqHeavyAssaultSuit`, `EqNightVision`: `""` → their name, e.g. `Medi-Shot`.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.

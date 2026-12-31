@@ -493,7 +493,6 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		bombsiteB:                     bombsite{index: -1},
 		triggers:                      make(map[int]*boundingBoxInformation),
 		disableMimicSource1GameEvents: p.disableMimicSource1GameEvents,
-		clearGrenadeProjectiles:       func() { p.gameEventHandler.clearGrenadeProjectiles() },
 		setError:                      p.setError,
 		delay:                         func(handler func()) { p.delayedEventHandlers = append(p.delayedEventHandlers, handler) },
 		currentFrame:                  p.CurrentFrame,
