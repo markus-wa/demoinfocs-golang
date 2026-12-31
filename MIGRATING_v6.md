@@ -104,7 +104,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 ## Results change
 
 - Handlers during `ParseNextFrame()`: on a goroutine of the parser → on the calling goroutine (`ParseToEnd()` unchanged).
-- `WithMsgQueueBufferSize` (v5: `ParserConfig.MsgQueueBufferSize`): default 50000, only messages and frame markers count → default 20000, each net-message and each KB of their data count as one, each frame as two; consecutive user commands of a packet count as one message if only their buttons are read. Re-check a size you tuned for v5.
+- `WithMsgQueueBufferSize` (v5: `ParserConfig.MsgQueueBufferSize`): default 50000, each net-message counts as one and each frame as two → default 20000, each KB of queued data counts as one more, and consecutive user commands of a packet count as one message if only their buttons are read (the default). Re-check a size you tuned for v5.
 - `cstv.NewReader` on a non-200 response to the initial requests: a JSON error or an error page in the demo stream → `broadcast.ErrUnexpectedStatus`.
 - `panic(...)` in a handler to stop parsing → cancel `ctx` (`context.WithCancelCause`).
 - A panic in a handler: returned as an error string → re-panicked on the caller's goroutine as `*PanicError` by `ParseToEnd`/`ParseNextFrame`; later calls return `ErrParserStopped`.
@@ -123,7 +123,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `events.WarnTypeMissingNetMessageDecryptionKey` / `WarnTypeCantReadEncryptedNetMessage` value `10` / `11` → `14` / `15` (only stored numbers are affected).
 - `Property.Value()` of a held `*sendtables.Property` from several goroutines after parsing: read-only → writes on first read; synchronize those reads yourself.
 - `PropertyValue.Array()`, `Value().Any` of an array or struct property, and the value an update handler gets (v5: the parser's own slice, with `*fieldState` elements you couldn't name) → a copy: structs and nested arrays are `[]any`, and writing to it doesn't change the parser. Re-read it to see later updates.
-- `[]byte` / `[]float32` property values: each entity had its own → entities created from the same instance baseline share them (#942). Don't write to them, copy first.
+- `[]byte` / `[]float32` property values (e.g. 2D and 4D vectors), also as elements of the arrays above: usually each entity had its own → entities of the same class can share the values they were created with (#942). Don't write to them, copy first.
 - Property names that exist in several send-nodes of a class, e.g. `m_vecX` → the send-node-prefixed name, e.g. `m_vecVelocity.m_vecX`, `m_vecViewOffset.m_vecX`. Unique names like `m_iHealth` are unaffected.
 - Proto full name `CSVCMsg_ServerInfo` → `com.github.markus_wa.demoinfocs_golang.v6.CSVCMsg_ServerInfo` (`protoregistry`, `anypb`). Go types are unchanged.
 - Your `PacketEntities` / `ServerInfo` net-message handlers: ran before the parser applied the message if registered before parsing, after it if registered later (e.g. in `DataTablesParsed`) → always after, so `GameState().Entities()` includes the message's changes; changing the message in a handler no longer affects the parser.
@@ -145,6 +145,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
 - `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
+- `EquipmentType.String()` of `EqHealthShot`, `EqShield`, `EqFists`, `EqAxe`, `EqHammer`, `EqWrench`, `EqTablet`, `EqSnowball`, `EqBumpMine`, `EqBreachCharge`, `EqZoneRepulsor`, `EqTacticalAwarenessGrenade`, `EqHeavyAssaultSuit`, `EqNightVision`: `""` → their name, e.g. `Medi-Shot`.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `FlashExplode` on demos with `flashbang_detonate` game-events: twice per flashbang → once; with `WithDisableMimicSource1Events(true)`: never → once per `flashbang_detonate`.
