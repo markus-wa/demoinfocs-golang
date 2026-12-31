@@ -546,6 +546,39 @@ func BenchmarkUserCmdDecode(b *testing.B) {
 	})
 }
 
+// BenchmarkUserCmdButtons is a tick of 10 players in the default mode: a delta command each, which is queued and applied.
+func BenchmarkUserCmdButtons(b *testing.B) {
+	p := newUserCmdTestParser(b)
+	batch := new(frameBatch)
+
+	run := func(encoded [][]byte) {
+		for _, buf := range encoded {
+			if !p.queueUserCmdButtons(batch, buf) {
+				b.Fatal("message isn't queued")
+			}
+		}
+
+		p.handleQueuedUserCmds(batch.msgs[0].msg.(*queuedUserCmds))
+		batch.reset()
+	}
+
+	fulls, deltas := make([][]byte, 0, 10), make([][]byte, 0, 10)
+
+	for slot := range int32(10) {
+		full, delta := fullUserCmd(b, 100, benchmarkCommand()), deltaUserCmd(101, benchmarkDelta())
+		full.PlayerSlot, delta.PlayerSlot = proto32(slot), proto32(slot)
+		fulls = append(fulls, userCmds(b, full).data)
+		deltas = append(deltas, userCmds(b, delta).data)
+	}
+
+	run(fulls)
+	b.ReportAllocs()
+
+	for b.Loop() {
+		run(deltas)
+	}
+}
+
 func protoUint32(v uint32) *uint32 { return &v }
 
 func fixed32Field(field protowire.Number, v float32) []byte {
