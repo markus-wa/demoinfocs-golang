@@ -9,6 +9,20 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 
 ## Code must change
 
+This updates the import paths, including the moved packages, from v5 or an earlier v6 pre-release (use at your own risk, commit first):
+
+```sh
+find . -name '*.go' -not -path './vendor/*' -exec perl -pi -e '
+  s#^(\s*|import )"(github.com/markus-wa/demoinfocs-golang/v[56]/\S+/(common|cstv|sendtablescs2))"#$1$3 "$2"#;
+  s#(demoinfocs-golang/v[56]/pkg/demoinfocs)/common"#$1/cs"#;
+  s#(demoinfocs-golang/v[56]/pkg/demoinfocs)/cstv"#$1/broadcast"#;
+  s#(demoinfocs-golang/v5/pkg/demoinfocs/sendtables)/sendtablescs2"#$1"#;
+  s#demoinfocs-golang/v5#demoinfocs-golang/v6#;
+' {} +
+```
+
+It keeps the old package names as import aliases (`common`, `cstv`, `sendtablescs2`), so `common.Player` still works. Imports of removed packages (`fake`, `constants`, `option`) need manual changes, see below.
+
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
