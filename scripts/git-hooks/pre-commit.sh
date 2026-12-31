@@ -1,6 +1,6 @@
 #!/bin/bash
 
-bin_dir=$(dirname "$0")/../../bin
+scripts_dir=$(dirname "$0")/../../scripts
 
 if [[ "$(git diff --ignore-submodules)" != "" ]]; then
 	echo 'stashing unstaged changes for checks'
@@ -9,7 +9,7 @@ if [[ "$(git diff --ignore-submodules)" != "" ]]; then
 fi
 
 echo -n 'running build ...'
-BUILD_OUTPUT=$($bin_dir/build.sh 2>&1)
+BUILD_OUTPUT=$($scripts_dir/build.sh 2>&1)
 retVal=$?
 
 if [ $retVal -eq 0 ]; then
@@ -21,7 +21,7 @@ else
 fi
 
 echo -n 'running unit tests ...'
-TEST_OUTPUT=$($bin_dir/unit-tests.sh 2>&1)
+TEST_OUTPUT=$($scripts_dir/unit-tests.sh 2>&1)
 retVal=$?
 
 if [ $retVal -eq 0 ]; then
