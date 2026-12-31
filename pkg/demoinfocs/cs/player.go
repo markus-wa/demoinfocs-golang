@@ -320,7 +320,7 @@ func (p *Player) IsAlive() bool {
 // IsBlinded returns true if the player is currently flashed.
 // It takes into account when the player was flashed, Parser.TickRate() and GameState.IngameTick().
 func (p *Player) IsBlinded() bool {
-	return p.FlashDurationRemaining() > 0
+	return p.BlindDurationRemaining() > 0
 }
 
 // IsAirborne returns true if the player is jumping or falling.
@@ -330,13 +330,13 @@ func (p *Player) IsAirborne() bool {
 	return groundEntityHandle == constants.InvalidEntityHandleSource2
 }
 
-// FlashDuration returns the effective blindness duration from the flashbang currently affecting the player, or 0 if
+// BlindDuration returns the effective blindness duration from the flashbang currently affecting the player, or 0 if
 // IsBlinded() returns false (m_flFlashDuration of the pawn the player acts through: the bot's while controlling a bot,
 // the player's own pawn while dead).
 // The engine's flash-affected window (e.g. for assist attribution) runs ~1.4x longer; there is no continuous
 // remaining-intensity netprop.
-// See also FlashDurationRemaining().
-func (p *Player) FlashDuration() time.Duration {
+// See also BlindDurationRemaining().
+func (p *Player) BlindDuration() time.Duration {
 	if !p.IsBlinded() {
 		return 0
 	}
@@ -349,9 +349,9 @@ func (p *Player) networkedFlashDuration() time.Duration {
 	return time.Duration(float64(getFloat(p.demoInfoProvider, p.actingPawn(), "m_flFlashDuration")) * float64(time.Second))
 }
 
-// FlashDurationRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
+// BlindDurationRemaining returns the remaining duration of the blinding effect (or 0 if the player is not currently blinded).
 // It takes into consideration the flash's full duration, when the player was flashed, Parser.TickRate() and GameState.IngameTick().
-func (p *Player) FlashDurationRemaining() time.Duration {
+func (p *Player) BlindDurationRemaining() time.Duration {
 	// In case the demo header is broken
 	tickRate := p.demoInfoProvider.TickRate()
 	if tickRate == 0 {

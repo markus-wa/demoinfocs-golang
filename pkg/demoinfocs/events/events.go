@@ -323,7 +323,7 @@ type PlayerFlashed struct {
 }
 
 // FlashDuration returns the duration of the blinding effect.
-// This is just a shortcut for Player.FlashDuration(), 0 if Player is nil.
+// This is just a shortcut for Player.BlindDuration(), 0 if Player is nil.
 //
 // Note: this is the effective-blindness duration (the m_flFlashDuration netprop), not necessarily
 // the full window during which the engine considers the player flash-affected. Empirically the
@@ -336,7 +336,7 @@ func (e PlayerFlashed) FlashDuration() time.Duration {
 		return 0
 	}
 
-	return e.Player.FlashDuration()
+	return e.Player.BlindDuration()
 }
 
 // BombEvent is the interface for all bomb events.

@@ -48,9 +48,9 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `demoinfocs.FlyingFlashbang` → unexported (no API returned it).
 - `pl.Name`, `pl.SteamID64`, `pl.UserID`, `pl.EntityID`, `pl.Entity`, `pl.IsBot`, `pl.IsUnknown`, `pl.IsDefusing` → `pl.Name()`, `pl.SteamID64()`, … (read-only).
 - `pl.Team` / `pl.TeamState` / `pl.GetTeam()` → `pl.Team()` / `pl.TeamState()`.
-- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.FlashDuration()`, a `time.Duration`, 0 when not blinded. Once you add the `()`, comparisons, conversions and arithmetic still compile but are in ns: `pl.FlashDuration() > 2` means 2 ns, `float64(pl.FlashDuration())` is 1e9 times too big. Use `2*time.Second` and `pl.FlashDuration().Seconds()`. The raw value is the pawn's `m_flFlashDuration` (`pl.PlayerPawnEntity().PropertyValue("m_flFlashDuration")`; while controlling a bot it's on the bot's pawn).
-- `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.FlashDuration()` / `pl.FlashDurationRemaining()`.
-- `pl.FlashTick` → `pl.IsBlinded()` / `pl.FlashDurationRemaining()`.
+- `pl.FlashDuration` / `pl.GetFlashDuration()`, `float32` seconds, still set after the flash ended → `pl.BlindDuration()`, a `time.Duration`, 0 when not blinded. For seconds, use `pl.BlindDuration().Seconds()`; compare with e.g. `2*time.Second`. The raw value is the pawn's `m_flFlashDuration` (`pl.PlayerPawnEntity().PropertyValue("m_flFlashDuration")`; while controlling a bot it's on the bot's pawn).
+- `pl.FlashDurationTime()` / `pl.FlashDurationTimeRemaining()` → `pl.BlindDuration()` / `pl.BlindDurationRemaining()`.
+- `pl.FlashTick` → `pl.IsBlinded()` / `pl.BlindDurationRemaining()`.
 - `pl.ButtonsPressedState`, `PlayerButtonsStateUpdate.ButtonsState` (`uint64`) → `pl.ButtonsPressedState()`, `PlayerButtonsStateUpdate.ButtonsState` (`cs.ButtonBitMask`); `uint64(mask)` for the number.
 - `pl.IsConnected` → `pl.IsConnected()`.
 - `pl.ActiveWeaponID()` → removed; use `pl.ActiveWeapon()`: `UniqueID()` as a stable key, `Entity().ID()` for the entity ID (`Entity()` is nil for an `EqUnknown` placeholder).
@@ -145,7 +145,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - POV demos on PVS re-entry of a projectile / inferno: repeated `GrenadeProjectileThrow`, grenade `WeaponFire`, `InfernoStart` → dispatched once.
 - `FlashExplode` on demos with `flashbang_detonate` game-events: twice per flashbang → once; with `WithDisableMimicSource1Events(true)`: never → once per `flashbang_detonate`.
 - `PlayerFlashed` victims: paired with flashbangs in FIFO order → by detonation.
-- `PlayerFlashed.FlashDuration()`, `pl.FlashDuration()`, `pl.FlashDurationRemaining()`: off by up to 256 ns (float32 maths) → the networked value cut to whole ns.
+- `PlayerFlashed.FlashDuration()`, `pl.BlindDuration()`, `pl.BlindDurationRemaining()`: off by up to 256 ns (float32 maths) → the networked value cut to whole ns.
 - `p.CurrentTime()`, `p.TickTime()`, `PlayerSound.Duration`: rounded by `float32` maths (`CurrentTime()` to steps of 262 µs around one hour of game time) → computed in `float64`.
 - `BombExplode`: also when the server removed a planted bomb at shutdown → only on a real detonation.
 - `Player.Weapons()`, `GameState().Hostages()`, `Participants.SpottersOf()` / `SpottedBy()`: map order → sorted by entity ID.
