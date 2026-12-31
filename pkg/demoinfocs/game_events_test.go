@@ -641,6 +641,22 @@ func TestPlayerHurt_HealthDamageTakenIsDmgHealthIfVictimHealthIsntTheHitPawns(t 
 	assert.Equal(t, 27, got[0].HealthDamageTaken)
 }
 
+func TestBulletDamage_NumPenetrations(t *testing.T) {
+	p := NewParser(rand.Reader).(*parser)
+
+	var got []events.BulletDamage
+	p.RegisterEventHandler(func(e events.BulletDamage) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.bulletDamage(map[string]*msg.CSVCMsg_GameEventKeyT{
+		"num_penetrations": {ValByte: proto.Int32(2)},
+	})
+	p.gameEventHandler.bulletDamage(map[string]*msg.CSVCMsg_GameEventKeyT{})
+
+	assert.Equal(t, []events.BulletDamage{{NumPenetrations: 2}, {}}, got)
+}
+
 func playerHurtEventData(userID int32, attacker int32, weapon string) map[string]*msg.CSVCMsg_GameEventKeyT {
 	return map[string]*msg.CSVCMsg_GameEventKeyT{
 		"userid": {
