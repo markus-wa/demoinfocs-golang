@@ -91,7 +91,6 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Structs `events.BombEvent` / `GrenadeEvent`, e.g. `e.GrenadeEvent.Thrower` → `events.BombEventBase` / `GrenadeEventBase`, `e.GrenadeEventBase.Thrower` (promoted fields like `e.Thrower` are unchanged).
 - Interfaces `events.BombEventIf` / `GrenadeEventIf` → `events.BombEvent` / `GrenadeEvent` (`Base()` returns the `BombEventBase` / `GrenadeEventBase`); the old names are removed.
 - `events.BombEventBase` (v5: struct `events.BombEvent`) has no `Site`: `e.BombEvent.Site` → `e.Site`.
-- Struct literals of bomb events, e.g. `events.BombPickup{Player: pl}` → `events.BombPickup{BombEventBase: events.BombEventBase{Player: pl}}` (`e.Player` and `e.Site` are unchanged).
 - `Kill.AttackerBlind` → `Kill.KillerBlind`.
 - `PlayerHurt.Player` → `PlayerHurt.Victim`.
 - `HostageHurt.Player` → `HostageHurt.Attacker`.

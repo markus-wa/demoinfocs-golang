@@ -110,9 +110,9 @@ func TestFinishParsing_EndOfDemo(t *testing.T) {
 
 	for _, r := range []any{io.EOF, io.ErrUnexpectedEOF} {
 		err := finishParsingWith(t, r)
-		assert.ErrorIs(t, err, ErrUnexpectedEndOfDemo)
+		assert.Same(t, ErrUnexpectedEndOfDemo, err)
 		assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
-		assert.EqualError(t, err, "unexpected EOF: "+ErrUnexpectedEndOfDemo.Error())
+		assert.EqualError(t, err, "unexpected EOF: demo stream ended unexpectedly (ErrUnexpectedEndOfDemo)")
 	}
 }
 

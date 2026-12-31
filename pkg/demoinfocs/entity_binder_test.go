@@ -225,7 +225,7 @@ func TestEntityBinder_BindEntities(t *testing.T) {
 		stfake.P("m_iScore", int32(0)),
 		stfake.P("m_szClanTeamname", ""),
 	}}))
-	assert.NotNil(t, h.gameState.TeamCounterTerrorists().Entity, "team states")
+	assert.NotNil(t, h.gameState.TeamCounterTerrorists().Entity(), "team states")
 
 	stfake.Create(stfake.New(stfake.Spec{Parser: h.stParser, Class: "CBombTarget", ID: 7, Props: []stfake.Prop{
 		stfake.P("m_vecMins", [3]float32{}),
