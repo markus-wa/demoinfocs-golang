@@ -76,7 +76,7 @@ Please don't update the `.golden` file if you are not sure it's required. Maybe 
 
 ## Benchmarks
 
-The benchmarks parse `test/cs-demos/s2/s2.dem` from the test demo-set:
+These benchmarks parse `test/cs-demos/s2/s2.dem` from the test demo-set:
 
 | Benchmark | What it does |
 |---|---|
@@ -85,7 +85,7 @@ The benchmarks parse `test/cs-demos/s2/s2.dem` from the test demo-set:
 | `BenchmarkConcurrent` | Read and parse several demos at once, `-concurrentdemos` sets how many |
 
 ```sh
-go test -run _NONE_ -bench . -benchtime 30s -benchmem ./pkg/demoinfocs -concurrentdemos 8
+go test -run _NONE_ -bench 'DemoInfoCs|InMemory|Concurrent' -benchtime 30s -benchmem ./pkg/demoinfocs -concurrentdemos 8
 ```
 
 ## Generating protobuf code

@@ -10,7 +10,7 @@ A Go library that parses Counter-Strike 2 demos and live broadcasts into game ev
 [![Discord](https://img.shields.io/discord/901824796302643281?color=%235865F2&label=discord&style=flat-square)](https://discord.gg/eTVBgKeHnh)
 
 <p align="center">
-  <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/replay.gif">
+  <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/replay.gif">
 </p>
 
 Register handlers for the events you need, such as kills, shots or grenades, and read player positions, health and weapons from the game state at any point of the demo.
@@ -75,12 +75,12 @@ Truncated demos, corrupt demos and stopping early are covered in [error handling
 
 <table>
   <tr>
-    <td width="50%"><img alt="Map of de_dust2 with a dot for every gun shot of a match, coloured by team" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/show-shots.png"></td>
-    <td width="50%"><img alt="Map of de_dust2 with the paths of all grenades of a match, coloured by grenade type" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/show-nades.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with a dot for every gun shot of a match, coloured by team" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-shots.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with the paths of all grenades of a match, coloured by grenade type" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-nades.png"></td>
   </tr>
   <tr>
-    <td width="50%"><img alt="Map of de_dust2 with a line from killer to victim for every kill of a match" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/show-kills.png"></td>
-    <td width="50%"><img alt="Heatmap of where players spent their time on de_dust2" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/show-heatmap.png"></td>
+    <td width="50%"><img alt="Map of de_dust2 with a line from killer to victim for every kill of a match" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-kills.png"></td>
+    <td width="50%"><img alt="Heatmap of where players spent their time on de_dust2" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/show-heatmap.png"></td>
   </tr>
 </table>
 
@@ -114,8 +114,8 @@ go run ./print-events -demo /path/to/demo.dem
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/chart-metrics-dark.svg">
-    <img alt="TODO_ALT Wall time, CPU time, allocations and peak memory of v5 and v6 on one match" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/chart-metrics-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/chart-metrics-dark.svg">
+    <img alt="v6 compared with v5.3.0 on one match. 5.1x less wall time, 4.7x less CPU time, 22x less memory allocated and 1.7x lower peak memory" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/chart-metrics-light.svg">
   </picture>
 </p>
 
@@ -124,8 +124,8 @@ go run ./print-events -demo /path/to/demo.dem
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/perf-libs-dark.svg">
-    <img alt="TODO_ALT Time to read all player positions of one match with demoinfocs and other CS2 parsers" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/perf-libs-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/perf-libs-dark.svg">
+    <img alt="Seconds to read all player positions of one match. demoparser2 0.71, DemoFile parallel 0.74, demoinfocs v6 0.87, source2-demo 1.92, DemoFile 2.33, demoinfocs v5.3.0 4.16" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/perf-libs-light.svg">
   </picture>
 </p>
 
@@ -137,8 +137,8 @@ You can run the [benchmarks](docs/development.md#benchmarks) on your own machine
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/arch-pipeline-dark.svg">
-    <img alt="A demo passes through three goroutines, reading, decoding and handling, and then to your handlers" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/ASSET_SHA/readme/arch-pipeline-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/arch-pipeline-dark.svg">
+    <img alt="A demo passes through three goroutines, reading, decoding and handling, and then to your handlers" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/080c6ea710c43a0b3e15aa3fab963901285853ea/readme/arch-pipeline-light.svg">
   </picture>
 </p>
 
