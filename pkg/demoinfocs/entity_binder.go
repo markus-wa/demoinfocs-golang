@@ -38,9 +38,6 @@ type entityBinder struct {
 	// afterwards (some tests do) doesn't reach the binder; read it through a func once a binder test needs that.
 	disableMimicSource1GameEvents bool
 
-	// clearGrenadeProjectiles drops the tracked grenade projectiles at a round boundary.
-	clearGrenadeProjectiles func()
-
 	// setError fails parsing with a fatal error.
 	setError func(error)
 

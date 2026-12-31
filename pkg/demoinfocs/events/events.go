@@ -164,6 +164,9 @@ type PlayerSound struct {
 }
 
 // Kill signals that a player has been killed.
+//
+// If a grenade killed the player, Weapon is the one that was thrown. If it can't be found (e.g. for an inferno whose
+// projectile isn't known), it's a new Equipment with a nil Entity(), see ItemEquip.
 type Kill struct {
 	Weapon            *cs.Equipment
 	Victim            *cs.Player // May be nil if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
@@ -214,13 +217,12 @@ type GrenadeEventBase struct {
 	// Grenade is the weapon that was thrown - a per-throw copy of the inventory item, so it's not the same pointer
 	// as the one in Player.Weapons() (but has the same UniqueID()).
 	// If Projectile is known this is Projectile.WeaponInstance(), otherwise it's the last grenade of
-	// GrenadeType thrown by Thrower, which may be wrong if they have multiple of them in flight / active.
+	// GrenadeType thrown by Thrower whose projectile, or the inferno it spawned, still exists (nil if there is none).
+	// That may be the wrong one if they have multiple of them in flight / active.
 	//
 	// Note that Grenade.UniqueID() identifies the weapon entity, not the throw - multiple grenades
 	// thrown from the same inventory slot (e.g. two flashbangs) can share it.
 	// Use Projectile.UniqueID() to track an individual grenade.
-	//
-	// May be nil for FireGrenadeStart & FireGrenadeExpired if Projectile is nil and the thrower is unknown.
 	Grenade *cs.Equipment
 	// Projectile is the projectile of the grenade this event is about,
 	// i.e. the same instance as in GrenadeProjectileThrow / GrenadeProjectileDestroy and GameState().GrenadeProjectiles().
@@ -502,6 +504,8 @@ const (
 // HealthDamageTaken always equals the victim's actual HP loss, matching the game's own damage stats
 // (m_pActionTrackingServices.m_iDamage); HLTV's ADR sums HealthDamage instead. When the demo doesn't
 // network the pawn that was hit, it falls back to HealthDamage.
+//
+// For damage by a grenade, Weapon can be a new Equipment with a nil Entity(), see Kill.
 type PlayerHurt struct {
 	Victim            *cs.Player // May be nil with POV demos or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
 	Attacker          *cs.Player // May be nil if the victim is taking world damage (e.g. fall damage) or if the demo is partially corrupt (player is 'unconnected', see #156 and #172).
@@ -707,7 +711,7 @@ const (
 	WarnTypeUserCommandDeltaDecodeFailed
 	// WarnTypeUserCommandBaselineMissing occurs when a delta arrives without a prior full command.
 	WarnTypeUserCommandBaselineMissing
-	// WarnTypeUserCommandBaselineMismatch occurs when the requested command-number ring slot is not exact.
+	// WarnTypeUserCommandBaselineMismatch occurs when a delta's command number is lower than that of the player's current command.
 	WarnTypeUserCommandBaselineMismatch
 
 	WarnTypeUnknownGrenadeModel // a grenade projectile's model hash isn't in the item->model map (e.g. a post-patch model variant)

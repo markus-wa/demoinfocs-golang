@@ -433,40 +433,22 @@ func (e *Equipment) UniqueID() UniqueID {
 // AmmoInMagazine returns the ammo left in the magazine.
 // Returns 1 for grenades and equipments (Knife, C4...).
 func (e *Equipment) AmmoInMagazine() int {
-	switch {
-	case e.Class() == EqClassGrenade || e.Class() == EqClassEquipment:
+	if e.Class() == EqClassGrenade || e.Class() == EqClassEquipment {
 		return 1
-	case e.state.Entity == nil:
-		return 0
-	default:
-		ammo, ok := e.state.Entity.PropertyValue("m_iClip1")
-		if !ok {
-			return -1
-		}
-
-		// the field decoder already removes the +1 offset Valve encodes m_iClip1 with
-		return int(ammo.Uint32())
 	}
+
+	// the field decoder already removes the +1 offset Valve encodes m_iClip1 with
+	return int(get(e.demoInfoProvider, e.state.Entity, "m_iClip1", readUint32))
 }
 
 // ZoomLevel returns how far the player has zoomed in on the weapon.
 // Only weapons with scopes have a valid zoom level.
 func (e *Equipment) ZoomLevel() ZoomLevel {
-	if e.state.Entity == nil {
-		return 0
-	}
-
-	value, ok := e.state.Entity.PropertyValue("m_zoomLevel")
-	if !ok {
-		return 0
-	}
-
-	return ZoomLevel(value.Int())
+	return ZoomLevel(getInt(nil, e.state.Entity, "m_zoomLevel"))
 }
 
 // AmmoReserve returns the reserve ammo available for reloading.
-// Returns m_pReserveAmmo, or CWeaponCSBase.m_iPrimaryReserveAmmoCount on demos without it (also for grenades).
-// Use AmmoInMagazine() + AmmoReserve() to quickly get the amount of grenades a player owns.
+// Returns 0 for grenades, also if the player has several of the type, see Player.FlashbangCount().
 //
 // Note: the unit is era-dependent. The March 2026 CS2 reload patch
 // (https://steamcommunity.com/games/CSGO/announcements/detail/532126482488623354) changed reserve
@@ -474,51 +456,17 @@ func (e *Equipment) ZoomLevel() ZoomLevel {
 // MP9 = 2) rather than a round count; pre-patch demos still report rounds. The value itself is
 // correct for both - only the interpretation differs by demo era.
 func (e *Equipment) AmmoReserve() int {
-	if e.state.Entity == nil {
-		return 0
-	}
-
-	prop := e.state.Entity.Property("m_pReserveAmmo.0000")
-	if prop != nil && prop.Value().Any != nil {
-		return prop.Value().Int()
-	}
-
-	if e.Class() == EqClassEquipment {
-		return 0
-	}
-
-	// if the property doesn't exist we return 0 by default
-	val, _ := e.state.Entity.PropertyValue("m_iPrimaryReserveAmmoCount")
-
-	return val.Int()
+	return getInt(e.demoInfoProvider, e.state.Entity, "m_pReserveAmmo.0000")
 }
 
 // RecoilIndex returns the weapon's recoil index
 func (e *Equipment) RecoilIndex() float32 {
-	if e.state.Entity == nil {
-		return 0
-	}
-
-	// if the property doesn't exist we return 0 by default
-	val, _ := e.state.Entity.PropertyValue("m_flRecoilIndex")
-
-	return val.Float()
+	return getFloat(e.demoInfoProvider, e.state.Entity, "m_flRecoilIndex")
 }
 
 // Silenced returns true if weapon is silenced.
 func (e *Equipment) Silenced() bool {
-	// If entity is nil returns false.
-	if e.state.Entity == nil {
-		return false
-	}
-
-	// Entities whose class does not declare m_bSilencerOn (e.g. equipment items) get a nil property.
-	prop := e.state.Entity.Property("m_bSilencerOn")
-	if prop == nil {
-		return false
-	}
-
-	return prop.Value().Bool()
+	return getBool(e.demoInfoProvider, e.state.Entity, "m_bSilencerOn")
 }
 
 // newEquipment creates a new Equipment of the entity (nil for equipment that only exists in game events)

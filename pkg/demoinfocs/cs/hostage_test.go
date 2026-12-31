@@ -30,12 +30,10 @@ func TestHostage_LeaderWithInvalidHandleS2(t *testing.T) {
 		{
 			propName: "m_leader",
 			value:    st.PropertyValue{Any: uint64(constants.InvalidEntityHandleSource2)},
-			isNil:    false,
 		},
 		{
 			propName: "m_hHostageGrabber",
 			value:    st.PropertyValue{Any: uint64(10)},
-			isNil:    false,
 		},
 	}, provider)
 

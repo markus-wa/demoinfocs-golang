@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs/cstest"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/stfake"
 	st "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
@@ -73,6 +74,9 @@ func newRulesHarness(t *testing.T, opts rulesOptions) *rulesHarness {
 	h.entity = newRulesEntity(h.stParser, opts)
 	stfake.Create(h.entity)
 
+	// left over from the previous round, round starts clear it
+	h.gameState.grenadeProjectiles[500] = newTestProjectile(500, nil, cstest.Equipment(cs.EqSmoke))
+
 	// the create packet fires the initial property updates - clear them so tests see only their own input
 	h.resetCaptured()
 
@@ -128,7 +132,7 @@ func TestEntityBinder_BindGameRules(t *testing.T) {
 	h.updateProp("m_totalRoundsPlayed", int32(1))
 	h.updateProp("m_eRoundWinReason", int32(events.RoundEndReasonStillInProgress))
 
-	assert.Equal(t, 1, h.clearedGrenadeProjectiles)
+	assert.Empty(t, h.gameState.grenadeProjectiles)
 	require.Len(t, dispatchedOf[events.RoundEndOfficial](h.dispatched), 1)
 	require.NotNil(t, h.gameState.lastRoundStartEvent)
 	assert.Equal(t, 130, h.gameState.lastRoundStartEvent.TimeLimit)
@@ -217,7 +221,7 @@ func TestEntityBinder_BindGameRules_DisableMimic(t *testing.T) {
 
 	// round start clears the grenade projectiles but records no round-start event
 	h.updateProp("m_eRoundWinReason", int32(events.RoundEndReasonStillInProgress))
-	assert.Equal(t, 1, h.clearedGrenadeProjectiles)
+	assert.Empty(t, h.gameState.grenadeProjectiles)
 	assert.Nil(t, h.gameState.lastRoundStartEvent)
 
 	// round end records no round-end event
@@ -282,5 +286,5 @@ func TestEntityBinder_BindGameRules_MatchStarted(t *testing.T) {
 	assert.Empty(t, dispatchedOf[events.MatchStartedChanged](h.dispatched), "without mimic the event is recorded, not dispatched")
 
 	require.NotNil(t, h.gameState.lastRoundStartEvent)
-	assert.Equal(t, 1, h.clearedGrenadeProjectiles)
+	assert.Empty(t, h.gameState.grenadeProjectiles)
 }

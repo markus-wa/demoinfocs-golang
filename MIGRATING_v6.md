@@ -9,6 +9,20 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 
 ## Code must change
 
+This updates the import paths, including the moved packages, from v5 or an earlier v6 pre-release (use at your own risk, commit first):
+
+```sh
+find . -name '*.go' -not -path './vendor/*' -exec perl -pi -e '
+  s#^(\s*|import )"(github.com/markus-wa/demoinfocs-golang/v[56]/\S+/(common|cstv|sendtablescs2))"#$1$3 "$2"#;
+  s#(demoinfocs-golang/v[56]/pkg/demoinfocs)/common"#$1/cs"#;
+  s#(demoinfocs-golang/v[56]/pkg/demoinfocs)/cstv"#$1/broadcast"#;
+  s#(demoinfocs-golang/v5/pkg/demoinfocs/sendtables)/sendtablescs2"#$1"#;
+  s#demoinfocs-golang/v5#demoinfocs-golang/v6#;
+' {} +
+```
+
+It keeps the old package names as import aliases (`common`, `cstv`, `sendtablescs2`), so `common.Player` still works. Imports of removed packages (`fake`, `constants`, `option`) need manual changes, see below.
+
 - Go: requires at least `go 1.24` → `go 1.27`.
 - Import path `github.com/markus-wa/demoinfocs-golang/v5/...` → `github.com/markus-wa/demoinfocs-golang/v6/...`.
 - Package `pkg/demoinfocs/common` → `pkg/demoinfocs/cs` (`common.Player` → `cs.Player`); cheapest: change the import path and keep the old name as an alias, `common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"`, one line per file. The lines below use `cs.`.
@@ -116,6 +130,8 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
+- `Equipment.AmmoInMagazine()` / `Player.FlashbangCount()` on a demo without the property they read: `-1` / `0` without a warning → `0` + the same `ParserWarn`.
+- `Equipment.AmmoInMagazine()`, `AmmoReserve()`, `ZoomLevel()`, `RecoilIndex()`, `Silenced()`, `Player.FlashbangCount()`, `IsSpottedBy()`, `Inferno.Fires()` while the property has no value yet, e.g. on POV demos: panic → zero value; `Fires()` leaves out fires whose position has none.
 - `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `WithIgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `WithIgnorePacketEntitiesPanic(true)` no longer does.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
@@ -144,6 +160,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Entity.Position()` / `OnPositionUpdate(h)` of an entity without a position, e.g. a player controller: panic → the zero vector / `h` is never called.
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
+- `Kill.Weapon` / `PlayerHurt.Weapon` for a grenade that isn't found among the thrown ones: nil, or for an inferno whose projectile isn't known the last fire grenade the player threw → a new `Equipment` of the event's type with a nil `Entity()`.
 - `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
 - `EquipmentType.String()` of `EqHealthShot`, `EqShield`, `EqFists`, `EqAxe`, `EqHammer`, `EqWrench`, `EqTablet`, `EqSnowball`, `EqBumpMine`, `EqBreachCharge`, `EqZoneRepulsor`, `EqTacticalAwarenessGrenade`, `EqHeavyAssaultSuit`, `EqNightVision`: `""` → their name, e.g. `Medi-Shot`.
 - `ItemRefund` of a weapon the player dropped and took back, or whose previous owner's money changed since: could be missing → dispatched. One caused only by the previous owner's money: dispatched → not anymore.

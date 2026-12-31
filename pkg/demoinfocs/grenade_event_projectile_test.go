@@ -45,9 +45,6 @@ func TestNadeEvent_ResolvesProjectileByEntityID(t *testing.T) {
 
 	smoke1 := cstest.Equipment(cs.EqSmoke)
 	smoke2 := cstest.Equipment(cs.EqSmoke)
-	p.gameState.addThrownGrenade(pl, smoke1)
-	p.gameState.addThrownGrenade(pl, smoke2)
-
 	proj1 := newTestProjectile(10, pl, smoke1)
 	p.gameState.grenadeProjectiles[42] = proj1
 	p.gameState.grenadeProjectiles[43] = newTestProjectile(11, pl, smoke2)
@@ -87,7 +84,7 @@ func TestNadeEvent_ProjectileWithoutWeaponInstance_FallsBack(t *testing.T) {
 	p := NewParser(rand.Reader)
 	pl := &cs.Player{}
 	he := cstest.Equipment(cs.EqHE)
-	p.gameState.addThrownGrenade(pl, he)
+	p.gameState.grenadeProjectiles[41] = newTestProjectile(41, pl, he)
 
 	proj := newTestProjectile(10, pl, nil)
 	p.gameState.grenadeProjectiles[42] = proj
@@ -124,9 +121,6 @@ func TestFlashBangDetonate_DispatchesOnlyWithoutMimicking(t *testing.T) {
 
 			p.gameEventHandler.flashBangDetonate(grenadeEventData(42))
 
-			// kept for player_blind either way
-			assert.Same(t, pl, p.gameState.lastFlash.player)
-
 			if !disableMimic {
 				assert.Empty(t, got, "FlashExplode is dispatched when the projectile is destroyed")
 
@@ -143,6 +137,26 @@ func TestFlashBangDetonate_DispatchesOnlyWithoutMimicking(t *testing.T) {
 			}}}, got)
 		})
 	}
+}
+
+// player_blind doesn't say which flashbang blinded the player: it's the one of the last flashbang_detonate,
+// not another one its thrower still has in the air.
+func TestPlayerBlind_LastDetonatedFlashbang(t *testing.T) {
+	p := NewParser(rand.Reader, WithDisableMimicSource1Events(true))
+	pl := namedPlayer("thrower")
+	detonated := newTestProjectile(10, pl, cstest.Equipment(cs.EqFlash))
+	p.gameState.grenadeProjectiles[42] = detonated
+	p.gameState.grenadeProjectiles[43] = newTestProjectile(11, pl, cstest.Equipment(cs.EqFlash))
+
+	var got []events.PlayerFlashed
+	p.On(func(e events.PlayerFlashed) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.flashBangDetonate(grenadeEventData(42))
+	p.gameEventHandler.playerBlind(nil)
+
+	assert.Equal(t, []events.PlayerFlashed{{Attacker: pl, Projectile: detonated}}, got)
 }
 
 func TestLinkInfernoProjectile(t *testing.T) {
