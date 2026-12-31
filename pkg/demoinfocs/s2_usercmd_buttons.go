@@ -45,7 +45,8 @@ func (cmd *userCmdButtons) decode(data, deltaData []byte) {
 	}
 }
 
-// userCmdButtonsOf returns raw's buttons. They aren't decoded in UserCmdParsingFull, where setUserCmd() decodes all of raw.
+// userCmdButtonsOf returns raw without its payloads, and with its buttons unless mode is UserCmdParsingFull,
+// where setUserCmd() decodes all of raw.
 func userCmdButtonsOf(mode UserCmdParsingMode, raw *msg.CMsgServerUserCmd) userCmdButtons {
 	if raw == nil || raw.CmdNumber == nil {
 		return userCmdButtons{slot: -1}
@@ -243,7 +244,7 @@ func (s *userCmdState) dropSeed() {
 	}
 }
 
-func (p *Parser) userCmdState(slot int32) *userCmdState {
+func (p *Parser) getOrCreateUserCmdState(slot int32) *userCmdState {
 	state := p.userCmdStates[slot]
 	if state == nil {
 		state = new(userCmdState)
@@ -256,21 +257,18 @@ func (p *Parser) userCmdState(slot int32) *userCmdState {
 // setUserCmd makes cmd the current command of state, which is unchanged if cmd can't be decoded.
 // raw is the encoded command, it's only used in UserCmdParsingFull.
 func (p *Parser) setUserCmd(state *userCmdState, cmd userCmdButtons, raw *msg.CMsgServerUserCmd) error {
-	if p.config.UserCmdParsing == UserCmdParsingFull {
+	switch {
+	case p.config.UserCmdParsing == UserCmdParsingFull:
 		command, err := decodeUserCmd(state.command, raw)
 		if err != nil {
 			return err
 		}
 
 		state.command = command
-		cmd.buttons, cmd.set = command.GetBase().GetButtonsPb().GetButtonstate1(), true
-	}
-
-	if cmd.err != nil {
+		state.buttons = command.GetBase().GetButtonsPb().GetButtonstate1()
+	case cmd.err != nil:
 		return cmd.err
-	}
-
-	if cmd.full || cmd.set {
+	case cmd.full || cmd.set:
 		state.buttons = cmd.buttons
 	}
 
@@ -278,24 +276,6 @@ func (p *Parser) setUserCmd(state *userCmdState, cmd userCmdButtons, raw *msg.CM
 	state.valid = true
 
 	return nil
-}
-
-// decodeUserCmd decodes all of raw. baseline is the command raw is relative to if it's a delta.
-func decodeUserCmd(baseline *msg.CSGOUserCmdPB, raw *msg.CMsgServerUserCmd) (*msg.CSGOUserCmdPB, error) {
-	var command *msg.CSGOUserCmdPB
-
-	if data := raw.GetData(); len(data) > 0 {
-		command = new(msg.CSGOUserCmdPB)
-
-		err := proto.Unmarshal(data, command)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		command = copyUserCmd(baseline)
-	}
-
-	return command, applyUserCmdDelta(command, raw.GetDeltaData())
 }
 
 // The buttonstate1 path is CSGOUserCmdPB.base.buttons_pb.buttonstate1.
@@ -404,7 +384,7 @@ func (p *Parser) applyUserCmd(cmd userCmdButtons, raw *msg.CMsgServerUserCmd) {
 		return
 	}
 
-	state := p.userCmdState(cmd.slot)
+	state := p.getOrCreateUserCmdState(cmd.slot)
 
 	if !cmd.full && !state.valid {
 		p.eventDispatcher.Dispatch(events.ParserWarn{

@@ -578,7 +578,7 @@ func (p *Parser) handleFullPacketUserCommands(m fullPacketUserCommands) {
 			continue
 		}
 
-		state := p.userCmdState(cmd.slot)
+		state := p.getOrCreateUserCmdState(cmd.slot)
 		if state.valid {
 			continue
 		}

@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -15,6 +16,24 @@ import (
 const wireTypeReset = protowire.Type(7)
 
 const userCmdRepeatedLimit = 0x100
+
+// decodeUserCmd decodes all of raw. baseline is the command raw is relative to if it's a delta.
+func decodeUserCmd(baseline *msg.CSGOUserCmdPB, raw *msg.CMsgServerUserCmd) (*msg.CSGOUserCmdPB, error) {
+	var command *msg.CSGOUserCmdPB
+
+	if data := raw.GetData(); len(data) > 0 {
+		command = new(msg.CSGOUserCmdPB)
+
+		err := proto.Unmarshal(data, command)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		command = copyUserCmd(baseline)
+	}
+
+	return command, applyUserCmdDelta(command, raw.GetDeltaData())
+}
 
 // copyUserCmd returns a deep copy of command, like proto.Clone, without protobuf reflection.
 func copyUserCmd(command *msg.CSGOUserCmdPB) *msg.CSGOUserCmdPB {
