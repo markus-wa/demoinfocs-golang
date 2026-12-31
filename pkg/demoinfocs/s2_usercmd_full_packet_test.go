@@ -223,6 +223,33 @@ func TestFullPacketUserCmd_DropsSeedWhenLiveCommandFails(t *testing.T) {
 	}
 }
 
+// While decoding is based on a live command, a live command that can't be decoded is skipped:
+// the deltas that follow are relative to the last decoded one, however far their command number is from it.
+func TestUserCmd_KeepsLiveBaselineWhenLiveCommandFails(t *testing.T) {
+	for name, mode := range userCmdDecodingModes {
+		t.Run(name, func(t *testing.T) {
+			res := parseUserCmdDemo(t, mode,
+				packetFrame(t, 1, netTick(t, 1), userCmds(t, fullUserCmd(t, 100, baseline()))),
+				packetFrame(t, 2, netTick(t, 2), userCmds(t, deltaUserCmd(101, []byte{0xff}))),
+				packetFrame(t, 3, netTick(t, 3), userCmds(t, deltaUserCmd(99, buttonsDelta(8)))),
+				packetFrame(t, 4, netTick(t, 4), userCmds(t, deltaUserCmd(100, clientTickDelta(100)))),
+				packetFrame(t, 5, netTick(t, 5), userCmds(t, deltaUserCmd(400, buttonsDelta(16)))),
+			)
+
+			require.Len(t, res.warns, 2)
+			assert.EqualValues(t, events.WarnTypeUserCommandDeltaDecodeFailed, res.warns[0].Type)
+			assert.EqualValues(t, events.WarnTypeUserCommandBaselineMismatch, res.warns[1].Type)
+			assert.Equal(t, []uint64{512, 16}, res.buttonUpdates)
+
+			if mode == UserCmdParsingFull {
+				require.Len(t, res.commands, 3)
+				assert.EqualValues(t, 400, res.commands[2].CommandNumber)
+				assert.EqualValues(t, 100, res.commands[2].Command.GetBase().GetClientTick(), "inherited from the second command 100")
+			}
+		})
+	}
+}
+
 // Without reconstruction no command is decoded, and a full packet's commands aren't dispatched.
 // UserCmdParsingNetMessagesOnly still dispatches the live CSVCMsg_UserCommands to net-message handlers.
 func TestUserCmd_NoReconstruction(t *testing.T) {

@@ -249,7 +249,7 @@ func (p *Player) IsDefusing() bool {
 // IsPlanting returns true if the player is planting the bomb (the active C4's m_bStartedArming, see ActiveWeapon()).
 // It's still true in events.BombPlanted handlers: the C4 is removed later in the same tick.
 func (p *Player) IsPlanting() bool {
-	return getBoolIfExists(p.activeWeaponEntity(), "m_bStartedArming")
+	return getBool(nil, p.activeWeaponEntity(), "m_bStartedArming")
 }
 
 // IsReloading returns true while the active weapon's reload animation plays (its m_bInReload, see ActiveWeapon()),
@@ -258,7 +258,12 @@ func (p *Player) IsPlanting() bool {
 // It's set one tick after events.WeaponReload, so it's still false in its handlers,
 // and it ends with the animation, not when the clip is refilled.
 func (p *Player) IsReloading() bool {
-	return getBoolIfExists(p.activeWeaponEntity(), "m_bInReload")
+	weapon := p.activeWeaponEntity()
+	if weapon == nil {
+		return false
+	}
+
+	return getBool(p.demoInfoProvider, weapon, "m_bInReload")
 }
 
 // ButtonsPressedState returns the bitmask of the buttons the player is pressing.
@@ -444,44 +449,27 @@ func (p *Player) FlashbangCount() int {
 		return 0
 	}
 
-	flashCountProp, ok := pawn.PropertyValue("m_pWeaponServices.m_iAmmo.0014")
-	if !ok {
-		return 0
-	}
-
-	return int(flashCountProp.Uint64())
+	return int(getUint64(p.demoInfoProvider, pawn, "m_pWeaponServices.m_iAmmo.0014"))
 }
 
 // IsSpottedBy returns true if the player has been spotted by the other player.
 // This is NOT "Line of Sight" / FOV - look up "CSGO TraceRay" for that.
 // May not behave as expected with multiple spotters.
 func (p *Player) IsSpottedBy(other *Player) bool {
-	if p.state.Entity == nil {
+	pawn := p.PlayerPawnEntity()
+	if pawn == nil {
 		return false
 	}
 
-	pawnEntity := p.PlayerPawnEntity()
-	if pawnEntity == nil {
-		return false
-	}
+	bit := uint(other.state.EntityID - 1)
+	maskProp := "m_bSpottedByMask.0000"
 
-	clientSlot := other.state.EntityID - 1
-	bit := uint(clientSlot)
-
-	var mask *st.Property
-
-	if bit < 32 {
-		mask = pawnEntity.Property("m_bSpottedByMask.0000")
-	} else {
+	if bit >= 32 {
 		bit -= 32
-		mask = pawnEntity.Property("m_bSpottedByMask.0001")
+		maskProp = "m_bSpottedByMask.0001"
 	}
 
-	if mask == nil {
-		return false
-	}
-
-	return (mask.Value().Uint64() & (1 << bit)) != 0
+	return getUint64(p.demoInfoProvider, pawn, maskProp)&(1<<bit) != 0
 }
 
 // HasSpotted returns true if the player has spotted the other player.

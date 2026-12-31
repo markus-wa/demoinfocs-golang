@@ -1,6 +1,7 @@
 package demoinfocs
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	require.NotNil(t, proj)
 	assert.Same(t, pl, proj.Thrower())
 	assert.Same(t, wepEntity, proj.WeaponInstance().Entity())
-	assert.Equal(t, []*cs.Equipment{proj.WeaponInstance()}, h.gameState.thrownGrenades[pl][cs.EqFlash])
+	assert.Same(t, proj.WeaponInstance(), h.gameState.getThrownGrenade(pl, cs.EqFlash))
 	assert.Len(t, dispatchedOf[events.WeaponFire](h.dispatched), 1)
 	assert.Equal(t, []events.GrenadeProjectileThrow{{Projectile: proj}}, dispatchedOf[events.GrenadeProjectileThrow](h.dispatched))
 	require.Len(t, proj.Trajectory(), 1)
@@ -89,7 +90,28 @@ func TestEntityBinder_BindWeaponAndGrenadeProjectile(t *testing.T) {
 	assert.Len(t, dispatchedOf[events.FlashExplode](h.dispatched), 1)
 	assert.Equal(t, []events.GrenadeProjectileDestroy{{Projectile: proj}}, dispatchedOf[events.GrenadeProjectileDestroy](h.dispatched))
 	assert.Empty(t, h.gameState.grenadeProjectiles)
-	assert.Empty(t, h.gameState.thrownGrenades[pl][cs.EqFlash])
+}
+
+// The queue pairs flashed players with detonations to mimic player_blind, nothing else empties it before the round ends.
+func TestEntityBinder_FlyingFlashbangs_OnlyWithMimic(t *testing.T) {
+	for _, disableMimic := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disableMimic=%v", disableMimic), func(t *testing.T) {
+			h, _, _ := newWeaponsHarness(t)
+			h.binder.disableMimicSource1GameEvents = disableMimic
+			h.binder.equipmentTypePerModel[testItemFlash] = cs.EqFlash
+
+			projEntity := stfake.NewEntity(testProjectileID,
+				stfake.P("m_hOwnerEntity", uint64(2)),
+				stfake.P("CBodyComponent.m_hModel", testItemFlash),
+				stfake.P("m_hThrower", uint64(2)),
+			)
+			h.binder.bindGrenadeProjectiles(projEntity)
+			stfake.Create(projEntity)
+
+			require.Len(t, dispatchedOf[events.GrenadeProjectileThrow](h.dispatched), 1)
+			assert.Equal(t, !disableMimic, len(h.gameState.flyingFlashbangs) == 1)
+		})
+	}
 }
 
 func TestEntityBinder_BindNewInferno(t *testing.T) {

@@ -1,13 +1,12 @@
-# demoinfocs-golang
+# demoinfocs-golang - CS2 Demo Parser
 
-A Go library that parses Counter-Strike 2 demos and live broadcasts into game events and game state.
+A CS2 demo and replay parser for Go: turns Counter-Strike 2 demos and live broadcasts into game events and game state.
 
 [![go.dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white&style=flat-square)](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/ci.yml?branch=main&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions)
 [![codecov](https://img.shields.io/codecov/c/github/markus-wa/demoinfocs-golang?style=flat-square)](https://codecov.io/gh/markus-wa/demoinfocs-golang)
 [![OSV-Scanner](https://img.shields.io/github/actions/workflow/status/markus-wa/demoinfocs-golang/osv-scanner.yml?branch=main&label=osv-scanner&style=flat-square)](https://github.com/markus-wa/demoinfocs-golang/actions/workflows/osv-scanner.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
-[![Discord](https://img.shields.io/discord/901824796302643281?color=%235865F2&label=discord&style=flat-square)](https://discord.gg/eTVBgKeHnh)
 
 <p align="center">
   <img width="480" alt="2D replay of one round on de_dust2, drawn from parsed player positions" src="https://raw.githubusercontent.com/markus-wa/demoinfocs-golang/bdfa619370afef58c4a0b78aa44abd4965605523/readme/replay.gif">
@@ -17,6 +16,12 @@ Register handlers for the events you need, such as kills, shots or grenades, and
 It works with GOTV and POV demos, and with CSTV+ broadcasts while the match is being played.
 
 [Quickstart](#quickstart) · [What you can build](#what-you-can-build) · [Features](#features) · [Performance](#performance) · [How it works](#how-it-works) · [API docs](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs) · [Migrating from v5](MIGRATING_v6.md)
+
+## Discussions / Chat
+
+Ask questions and discuss ideas on [Discord](https://discord.gg/eTVBgKeHnh) or in [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions).
+
+[![Join the Discord server](https://discord.com/api/guilds/901824796302643281/widget.png?style=banner2)](https://discord.gg/eTVBgKeHnh)
 
 ## Quickstart
 
@@ -198,7 +203,6 @@ Using it in your project? Open a PR or tell us on [Discord](https://discord.gg/e
 - [API documentation](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs) on pkg.go.dev
 - [Raw game events](docs/game-events.md): which ones appear in GOTV and POV demos
 - [Migrating from v5 to v6](MIGRATING_v6.md): one line per breaking change
-- Questions and ideas: [Discord](https://discord.gg/eTVBgKeHnh) or [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions)
 - Business inquiries: see the contact information on the [GitHub profile](https://github.com/markus-wa)
 
 ## Versions

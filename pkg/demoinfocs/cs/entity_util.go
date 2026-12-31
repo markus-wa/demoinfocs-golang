@@ -11,9 +11,8 @@ import (
 )
 
 // get returns what read returns for the entity's property, the zero value if the entity is nil, the
-// property has no value or the entity doesn't have it. A missing property is reported to dip (if set), it may have
-// been renamed in a game update or be newer than the demo.
-// Use getBoolIfExists / getFloatIfExists for properties that are absent by design.
+// property has no value or the entity doesn't have it. A missing property is reported to dip, it may have
+// been renamed in a game update or be newer than the demo. A nil dip means it's absent by design: not reported.
 func get[T any](dip demoInfoProvider, entity *st.Entity, propName string, read func(*st.Property) (T, bool)) T {
 	var ref propRef
 
@@ -37,7 +36,7 @@ func getKept[T any](
 	}
 
 	// A kept property has no value, only a lookup tells whether it's missing.
-	if entity.Property(propName) == nil && dip != nil { // nil e.g. for a hostage built without a provider in tests
+	if dip != nil && entity.Property(propName) == nil {
 		dip.PropertyMissing(entity, propName)
 	}
 
@@ -63,6 +62,10 @@ func readInt(prop *st.Property) (int, bool) {
 	}
 
 	return valueAs(prop, st.PropertyValue.Int)
+}
+
+func readUint32(prop *st.Property) (uint32, bool) {
+	return valueAs(prop, st.PropertyValue.Uint32)
 }
 
 func readUint64(prop *st.Property) (uint64, bool) {
@@ -216,22 +219,6 @@ func getString(dip demoInfoProvider, entity *st.Entity, propName string) string 
 
 func getBool(dip demoInfoProvider, entity *st.Entity, propName string) bool {
 	return get(dip, entity, propName, readBool)
-}
-
-// getBoolIfExists returns false if the entity is nil or doesn't have the property (with a value).
-func getBoolIfExists(entity *st.Entity, propName string) bool {
-	if entity == nil {
-		return false
-	}
-
-	value, ok := entity.PropertyValue(propName)
-	if !ok {
-		return false
-	}
-
-	b, _ := value.Any.(bool)
-
-	return b
 }
 
 // playerByHandleProp returns the player that find returns for the entity handle in the entity's prop,

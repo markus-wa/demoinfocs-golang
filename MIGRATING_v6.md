@@ -116,6 +116,8 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - Frames above 16 MiB (64 MiB for `DEM_AnimationData`), field indices / collection sizes above 65536, entity state beyond the per-parse budgets: allocated and read → `ErrDecodeFailed`.
 - `PropertyValueMust` panics with a `string` → with `*sendtables.PropertyNotFoundError`; inside a handler, parsing returns it as `*DecodeError`.
 - `cs` getters on a demo without the property they read (e.g. `Player.ViewmodelFOV()` on 2023 demos): panic → zero value + one `ParserWarn{Type: WarnTypeMissingProperty}` per server-class and property; `Player.Color()` returns `ErrNotSupportedByDemo`.
+- `Equipment.AmmoInMagazine()` / `Player.FlashbangCount()` on a demo without the property they read: `-1` / `0` without a warning → `0` + the same `ParserWarn`.
+- `Equipment.AmmoInMagazine()`, `AmmoReserve()`, `ZoomLevel()`, `RecoilIndex()`, `Silenced()`, `Player.FlashbangCount()`, `IsSpottedBy()`, `Inferno.Fires()` while the property has no value yet, e.g. on POV demos: panic → zero value; `Fires()` leaves out fires whose position has none.
 - `ParserConfig.IgnorePacketEntitiesPanic`: printed to stderr → `WithIgnorePacketEntitiesPanic(true)` dispatches `ParserWarn{Type: WarnTypePacketEntitiesPanic}`.
 - `ParserConfig.IgnorePacketEntitiesPanic`: also swallowed your handlers' panics → `WithIgnorePacketEntitiesPanic(true)` no longer does.
 - `ErrInvalidFileType` message `expecting HL2DEMO` → `expecting PBDEMS2`; match it with `errors.Is`.
@@ -144,6 +146,7 @@ Package `msg` isn't covered by [SemVer](https://semver.org/): it's generated fro
 - `Entity.Position()` / `OnPositionUpdate(h)` of an entity without a position, e.g. a player controller: panic → the zero vector / `h` is never called.
 - `Player.PlayerPawnEntity()`: any entity at the pawn handle → nil unless it's a `CCSPlayerPawn`.
 - `GrenadeEvent.Grenade`: the last grenade of that type the player threw → the projectile's `WeaponInstance`.
+- `Kill.Weapon` / `PlayerHurt.Weapon` for a grenade that isn't found among the thrown ones: nil, or for an inferno whose projectile isn't known the last fire grenade the player threw → a new `Equipment` of the event's type with a nil `Entity()`.
 - `ItemPickup` / `ItemEquip` / `ItemDrop` of a Medi-Shot, `cs.EquipmentTypeByName("healthshot")` (v5: `MapEquipment`): `EqUnknown` → `EqHealthShot`.
 - `EquipmentType.String()` of `EqHealthShot`, `EqShield`, `EqFists`, `EqAxe`, `EqHammer`, `EqWrench`, `EqTablet`, `EqSnowball`, `EqBumpMine`, `EqBreachCharge`, `EqZoneRepulsor`, `EqTacticalAwarenessGrenade`, `EqHeavyAssaultSuit`, `EqNightVision`: `""` → their name, e.g. `Medi-Shot`.
 - `InfernoStart`: dispatched on inferno creation → at the end of the inferno's creation frame.

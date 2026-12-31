@@ -138,9 +138,7 @@ func (b *entityBinder) bindGrenadeProjectiles(entity *st.Entity) {
 
 		unassert.NotNilf(proj.WeaponInstance().Owner(), "thrownGrenadeWeapon() returned weapon instance with Owner()=nil")
 
-		b.gameState.addThrownGrenade(proj.Thrower(), proj.WeaponInstance())
-
-		if proj.WeaponInstance().Type() == cs.EqFlash {
+		if proj.WeaponInstance().Type() == cs.EqFlash && !b.disableMimicSource1GameEvents {
 			b.gameState.flyingFlashbangs = append(b.gameState.flyingFlashbangs, &flyingFlashbang{
 				projectile: proj,
 			})
@@ -280,25 +278,8 @@ func (b *entityBinder) nadeProjectileDestroyed(proj *cs.GrenadeProjectile) {
 
 	delete(b.gameState.grenadeProjectiles, proj.Entity().ID())
 
-	// A replaced projectile (its index was re-used, e.g. on a round restart) didn't detonate - it won't flash
-	// anybody, spawn an inferno or expire.
-	replaced := isEntityReplaced(proj.Entity())
-	wepType := proj.WeaponInstance().Type()
-
-	if wepType == cs.EqFlash && !replaced {
-		b.gameState.lastFlash.projectileByPlayer[proj.Thrower()] = proj
-	}
-
-	// We delete from the Owner.ThrownGrenades (only if not inferno or smoke, because they will be deleted when they expire)
-	isInferno := wepType == cs.EqMolotov || wepType == cs.EqIncendiary
-	isSmoke := wepType == cs.EqSmoke
-	isDecoy := wepType == cs.EqDecoy
-
-	if replaced || (!isInferno && !isSmoke && !isDecoy) {
-		b.gameState.removeThrownGrenade(proj.WeaponInstance())
-	}
-
-	if isInferno && !replaced {
+	// A replaced projectile (its index was re-used, e.g. on a round restart) didn't detonate - it won't spawn an inferno.
+	if isFireGrenade(proj.WeaponInstance().Type()) && !isEntityReplaced(proj.Entity()) {
 		if ownerVal := proj.Entity().MustPropertyValue("m_hOwnerEntity"); ownerVal.Any != nil {
 			b.linkInfernoProjectile(pendingInfernoLink{
 				frame:       b.currentFrame(),
@@ -589,20 +570,43 @@ func (b *entityBinder) infernoExpired(inf *cs.Inferno) {
 		return
 	}
 
-	proj := b.gameState.infernoProjectiles[inf.Entity().ID()]
-
 	b.eventDispatcher.Dispatch(events.InfernoExpired{
 		Inferno:    inf,
-		Projectile: proj,
+		Projectile: b.gameState.infernoProjectiles[inf.Entity().ID()],
 	})
 
 	delete(b.gameState.infernos, inf.Entity().ID())
 	delete(b.gameState.infernoFireStates, inf.Entity().ID())
 	delete(b.gameState.infernoProjectiles, inf.Entity().ID())
+}
 
-	if proj != nil && proj.WeaponInstance() != nil {
-		b.gameState.removeThrownGrenade(proj.WeaponInstance())
-	} else {
-		b.gameState.deleteThrownGrenade(inf.Thrower(), cs.EqIncendiary)
+// clearGrenadeProjectiles drops the tracked grenade projectiles and infernos at a round boundary.
+func (b *entityBinder) clearGrenadeProjectiles() {
+	// Issue #42
+	// Sometimes grenades & infernos aren't deleted / destroyed via entity-updates at the end of the round,
+	// so we need to do it here for those that weren't.
+	//
+	// We're not deleting them from entities though as that's supposed to be as close to the actual demo data as possible.
+	// We're also not destroying the entities (firing their OnDestroy handlers) because it would - in some cases - happen twice for the same entity
+	// and it's supposed to be called when the demo actually says so (same case as with gameState.entities).
+	//
+	// Both are processed in ascending entity-ID order rather than Go's randomised map order, so the
+	// dispatched events (and inferno <-> projectile linking) are deterministic across runs.
+	// The handlers delete from the maps, which is why the sorted snapshots are iterated rather than the maps.
+	//
+	// If several leftover molotovs / incendiaries of the same owner are destroyed here while one inferno
+	// of that owner is waiting for its projectile in the current frame, the one with the lowest entity-ID
+	// is linked to it (see linkInfernoProjectile).
+	projectiles := valuesSortedByKey(b.gameState.grenadeProjectiles)
+	for _, proj := range projectiles {
+		b.nadeProjectileDestroyed(proj)
 	}
+
+	infernos := valuesSortedByKey(b.gameState.infernos)
+	for _, inf := range infernos {
+		b.infernoExpired(inf)
+	}
+
+	b.gameState.flyingFlashbangs = make([]*flyingFlashbang, 0)
+	b.gameState.flashedEntitiesThisFrame = nil
 }

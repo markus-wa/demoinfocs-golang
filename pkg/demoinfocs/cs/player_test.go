@@ -168,7 +168,7 @@ func TestPlayer_IsPlanting(t *testing.T) {
 func TestPlayer_IsReloading(t *testing.T) {
 	assert.True(t, playerWithActiveWeapon(stfake.P("m_bInReload", true)).IsReloading())
 	assert.False(t, playerWithActiveWeapon(stfake.P("m_bInReload", false)).IsReloading())
-	assert.False(t, playerWithActiveWeapon().IsReloading(), "weapon without the property, e.g. a grenade")
+	assert.False(t, playerWithActiveWeapon().IsReloading(), "weapon without the property")
 	assert.False(t, playerWithPawnProperty("m_pWeaponServices.m_hActiveWeapon", st.PropertyValue{Any: uint64(7)}).IsReloading(),
 		"active weapon entity unknown")
 	assert.False(t, playerAtTick(0).IsReloading(), "no pawn")
@@ -411,20 +411,46 @@ func TestPlayer_IsSpottedBy_HasSpotted_BitOver32(t *testing.T) {
 	assert.True(t, other.HasSpotted(pl))
 }
 
-func TestPlayer_IsSpottedBy_MaskPropertyMissing(t *testing.T) {
-	// the pawn only has the mask for client slots 0-31
-	pl := playerWithPawnProperties([]fakeProp{
-		{propName: "m_bSpottedByMask.0000", value: st.PropertyValue{Any: uint64(1)}},
-	})
-	pl.state.EntityID = 1
+// The parser warns about missing properties, not about ones without a value.
+func TestPlayer_NoValueOrMissing(t *testing.T) {
+	assertReadsZero := func(pawnProps []fakeProp, weaponProps []stfake.Prop, wantMissing ...string) {
+		t.Helper()
 
-	other := playerAtTick(0)
-	other.state.EntityID = 33
+		const weaponHandle = 5
 
-	assert.NotPanics(t, func() {
-		assert.False(t, pl.IsSpottedBy(other))
-		assert.False(t, other.HasSpotted(pl))
-	})
+		var missing []string
+
+		pl := playerWithPawnProperties(append(pawnProps,
+			fakeProp{propName: constants.ActiveWeaponProp, value: st.PropertyValue{Any: uint64(weaponHandle)}}))
+		provider := pl.demoInfoProvider.(demoInfoProviderMock)
+		provider.entitiesByHandle[weaponHandle] = stfake.NewEntity(weaponHandle, weaponProps...)
+		provider.missingProps = &missing
+		pl.demoInfoProvider = provider
+
+		assert.Zero(t, pl.FlashbangCount())
+		assert.False(t, pl.IsSpottedBy(&Player{state: csbridge.PlayerState{EntityID: 32}}))
+		assert.False(t, pl.IsSpottedBy(&Player{state: csbridge.PlayerState{EntityID: 33}}))
+		assert.False(t, pl.IsPlanting())
+		assert.False(t, pl.IsReloading())
+		assert.Equal(t, wantMissing, missing)
+	}
+
+	assertReadsZero(
+		[]fakeProp{{propName: "m_pWeaponServices.m_iAmmo.0014"}, {propName: "m_bSpottedByMask.0000"}, {propName: "m_bSpottedByMask.0001"}},
+		[]stfake.Prop{stfake.P("m_bStartedArming", nil), stfake.P("m_bInReload", nil)},
+	)
+	assertReadsZero(nil, nil, // only the C4 has m_bStartedArming, so it isn't reported
+		"m_pWeaponServices.m_iAmmo.0014", "m_bSpottedByMask.0000", "m_bSpottedByMask.0001", "m_bInReload")
+}
+
+// Events can have nil players.
+func TestPlayer_NilPlayer(t *testing.T) {
+	var pl *Player
+
+	assert.Zero(t, pl.FlashbangCount())
+	assert.False(t, pl.IsPlanting())
+	assert.False(t, pl.IsReloading())
+	assert.False(t, new(Player).IsSpottedBy(nil))
 }
 
 func TestPlayer_IsSpottedBy_EntityNull(t *testing.T) {

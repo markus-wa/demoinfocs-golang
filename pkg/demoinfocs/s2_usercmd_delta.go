@@ -2,6 +2,7 @@ package demoinfocs
 
 import (
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
@@ -14,77 +15,24 @@ import (
 // standard protobuf, which is why proto.Unmarshal fails on delta_data.
 const wireTypeReset = protowire.Type(7)
 
-const (
-	userCmdRingSize      = 150
-	userCmdRepeatedLimit = 0x100
-)
+const userCmdRepeatedLimit = 0x100
 
-// userCmdRing stores the last command snapshots by the command-number slot used
-// by client.dll. The command number is stored alongside the payload because a
-// modulo slot collision is a baseline mismatch, not a valid baseline.
-type userCmdRing struct {
-	entries [userCmdRingSize]userCmdRingEntry
-}
+// decodeUserCmd decodes all of raw. baseline is the command raw is relative to if it's a delta.
+func decodeUserCmd(baseline *msg.CSGOUserCmdPB, raw *msg.CMsgServerUserCmd) (*msg.CSGOUserCmdPB, error) {
+	var command *msg.CSGOUserCmdPB
 
-type userCmdRingEntry struct {
-	commandNumber int32
-	command       *msg.CSGOUserCmdPB
-	valid         bool
-}
+	if data := raw.GetData(); len(data) > 0 {
+		command = new(msg.CSGOUserCmdPB)
 
-func userCmdRingIndex(commandNumber int32) int {
-	index := commandNumber % userCmdRingSize
-	if index < 0 {
-		index += userCmdRingSize
+		err := proto.Unmarshal(data, command)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		command = copyUserCmd(baseline)
 	}
 
-	return int(index)
-}
-
-// insert stores command without copying it: a stored command is never modified,
-// a delta is applied to a copy of it (see handleUserCommands()).
-// It's also dispatched as events.UserCmd.Command, which users must not modify.
-func (r *userCmdRing) insert(commandNumber int32, command *msg.CSGOUserCmdPB) {
-	r.entries[userCmdRingIndex(commandNumber)] = userCmdRingEntry{
-		commandNumber: commandNumber,
-		command:       command,
-		valid:         true,
-	}
-}
-
-func (r *userCmdRing) get(commandNumber int32) (*msg.CSGOUserCmdPB, bool) {
-	entry := r.entries[userCmdRingIndex(commandNumber)]
-	if !entry.valid || entry.commandNumber != commandNumber {
-		return nil, false
-	}
-
-	return entry.command, true
-}
-
-func (r *userCmdRing) slotCommandNumber(commandNumber int32) (int32, bool) {
-	entry := r.entries[userCmdRingIndex(commandNumber)]
-	if !entry.valid {
-		return 0, false
-	}
-
-	return entry.commandNumber, true
-}
-
-type userCmdPlayerState struct {
-	ring                 userCmdRing
-	currentCommandNumber int32
-	hasCurrentCommand    bool
-	seeded               bool // decoding is based on a full packet's command, see handleFullPacketUserCommands()
-}
-
-// dropSeed forgets the full packet's command a decoder is based on after a live command couldn't be decoded
-// or didn't match its baseline (e.g. the command numbers started over): the live commands that follow aren't relative to it.
-// A decoder based on a live full command keeps its baseline.
-func (s *userCmdPlayerState) dropSeed() {
-	if s.seeded {
-		s.hasCurrentCommand = false
-		s.seeded = false
-	}
+	return command, applyUserCmdDelta(command, raw.GetDeltaData())
 }
 
 // copyUserCmd returns a deep copy of command, like proto.Clone, without protobuf reflection.

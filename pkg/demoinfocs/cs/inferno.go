@@ -72,7 +72,7 @@ func (inf *Inferno) Fires() Fires {
 	// Properties without a value were never sent and hold the default (e.g. after a re-entry into the
 	// PVS on POV demos), so a missing count, flag or delta counts as 0 / not burning.
 	// Only a fire without an absolute position is left out, since there is no meaningful default.
-	nFires := propertyInt(entity, "m_fireCount")
+	nFires := getInt(inf.demoInfoProvider, entity, "m_fireCount")
 
 	fires := make([]Fire, 0, nFires)
 	iFormat := "%04d"
@@ -80,11 +80,7 @@ func (inf *Inferno) Fires() Fires {
 	for i := 0; i < nFires; i++ {
 		iStr := fmt.Sprintf(iFormat, i)
 
-		var fire Fire
-
-		if burningVal, ok := entity.PropertyValue("m_bFireIsBurning." + iStr); ok {
-			fire.IsBurning, _ = burningVal.Any.(bool)
-		}
+		fire := Fire{IsBurning: getBool(nil, entity, "m_bFireIsBurning."+iStr)}
 
 		if posVal, ok := entity.PropertyValue("m_firePositions." + iStr); ok {
 			pos := posVal.R3VecOrNil()
@@ -95,9 +91,9 @@ func (inf *Inferno) Fires() Fires {
 			fire.Vector = *pos
 		} else {
 			offset := r3.Vector{
-				X: float64(propertyInt(entity, "m_fireXDelta."+iStr)),
-				Y: float64(propertyInt(entity, "m_fireYDelta."+iStr)),
-				Z: float64(propertyInt(entity, "m_fireZDelta."+iStr)),
+				X: float64(getInt(nil, entity, "m_fireXDelta."+iStr)),
+				Y: float64(getInt(nil, entity, "m_fireYDelta."+iStr)),
+				Z: float64(getInt(nil, entity, "m_fireZDelta."+iStr)),
 			}
 			fire.Vector = origin.Add(offset)
 		}
@@ -106,14 +102,6 @@ func (inf *Inferno) Fires() Fires {
 	}
 
 	return Fires{s: fires}
-}
-
-// propertyInt returns the value of an int32 property, or 0 if it's missing or has no value.
-func propertyInt(entity *st.Entity, name string) int {
-	val, _ := entity.PropertyValue(name)
-	i, _ := val.Any.(int32)
-
-	return int(i)
 }
 
 // Active returns all currently active fires (only Fire.IsBurning == true).

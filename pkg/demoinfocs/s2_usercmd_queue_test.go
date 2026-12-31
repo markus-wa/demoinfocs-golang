@@ -193,5 +193,5 @@ func requireReadLikeUnmarshal(t *testing.T, data []byte) {
 
 	require.NoError(t, err, "%x", data)
 	require.Len(t, m.Commands, 1, "%x", data)
-	require.Equal(t, userCmdButtonsOf(m.Commands[0]), cmd, "%x", data)
+	require.Equal(t, userCmdButtonsOf(UserCmdParsingButtonsOnly, m.Commands[0]), cmd, "%x", data)
 }
