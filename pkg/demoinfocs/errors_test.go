@@ -307,7 +307,7 @@ func TestTruncatedDemo(t *testing.T) {
 	})
 
 	err := p.ParseToEnd(t.Context())
-	assert.ErrorIs(t, err, demoinfocs.ErrUnexpectedEndOfDemo)
+	assert.Same(t, demoinfocs.ErrUnexpectedEndOfDemo, err)
 	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	assert.Greater(t, frames, 1000, "the queued messages must be handled")
 	assert.Equal(t, p.CurrentFrame(), frames)

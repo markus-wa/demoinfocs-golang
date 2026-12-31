@@ -15,7 +15,7 @@ var (
 	// these demos may still be useful, check how far the parser got.
 	//
 	// Errors returned by ParseToEnd() / ParseNextFrame() for truncated demos also match io.ErrUnexpectedEOF (errors.Is()).
-	ErrUnexpectedEndOfDemo = errors.New("demo stream ended unexpectedly (ErrUnexpectedEndOfDemo)")
+	ErrUnexpectedEndOfDemo = fmt.Errorf("%w: demo stream ended unexpectedly (ErrUnexpectedEndOfDemo)", io.ErrUnexpectedEOF)
 
 	// ErrInvalidFileType signals that the input isn't a valid CS2 demo.
 	ErrInvalidFileType = errors.New("invalid File-Type; expecting PBDEMS2 in the first 8 bytes (ErrInvalidFileType)")
@@ -113,6 +113,3 @@ func (e *PanicError) Unwrap() error {
 func classifyPanic(r any) panics.Kind {
 	return panics.Classify[*st.PropertyNotFoundError](r)
 }
-
-// errUnexpectedEndOfDemo is returned when the demo stream ended before the end of the demo.
-var errUnexpectedEndOfDemo = fmt.Errorf("%w: %w", io.ErrUnexpectedEOF, ErrUnexpectedEndOfDemo)

@@ -292,7 +292,7 @@ func (p *Parser) readerFailure(r any) error {
 	case panics.KindEndOfDemo:
 		// Only the main demo stream panics with a bare io.EOF / io.ErrUnexpectedEOF here,
 		// nested readers have their own boundaries (see netMsgReader).
-		return errUnexpectedEndOfDemo
+		return ErrUnexpectedEndOfDemo
 
 	case panics.KindRead:
 		return fmt.Errorf("reading demo: %w", r.(*panics.ReadError).Err) //nolint:forcetypeassert // see Classify()
