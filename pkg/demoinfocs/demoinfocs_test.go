@@ -690,6 +690,31 @@ func TestRoundEndDestroyOrder_Deterministic(t *testing.T) {
 	}
 }
 
+// TestItemRefund_MoneyReset asserts that only refunds dispatch ItemRefund: in this demo the match start raises a
+// player's money and destroys their knife on the same tick, and 26 weapons are refunded later.
+// See https://github.com/markus-wa/demoinfocs-golang/issues/950
+func TestItemRefund_MoneyReset(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping test due to -short flag")
+	}
+
+	t.Parallel()
+
+	p := openBrokenDem(t)
+
+	refunds := 0
+
+	p.On(func(e events.ItemRefund) {
+		refunds++
+
+		assert.NotEqual(t, cs.EqKnife, e.Weapon.Type(), "tick %d: a knife can't be refunded", p.GameState().IngameTick())
+	})
+
+	require.NoError(t, p.ParseToEnd(t.Context()))
+
+	assert.Equal(t, 26, refunds)
+}
+
 // TestGrenadeProjectileWeaponInstance asserts that the WeaponInstance of thrown grenades
 // resolves to a weapon with an entity and the thrower as owner.
 //

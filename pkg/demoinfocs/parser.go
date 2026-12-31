@@ -502,6 +502,7 @@ func newParserFromConfig(demostream io.Reader, cfg config) *Parser {
 		hasUserCmdMessages:            func() bool { return p.hasUserCmdMessages },
 		rawPlayers:                    make(map[int]*cs.PlayerInfo),
 		dirtyControllers:              make(map[int]*dirtyPlayerController),
+		moneySpentTotals:              make(map[int]*moneySpentTotal),
 		provisionalNames:              make(map[*cs.Player]struct{}),
 		equipmentTypePerModel:         make(map[uint64]cs.EquipmentType),
 	}

@@ -395,6 +395,7 @@ func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 	})
 
 	b.markInventoriesChangedOnUpdate(controllerEntity, "m_hPawn", "m_hPlayerPawn") // Player.actingPawn()
+	b.trackMoneySpentTotal(controllerEntity)
 
 	stOnDestroy(controllerEntity, func() {
 		pl := currentPlayer()
@@ -407,6 +408,7 @@ func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 		delete(b.provisionalNames, pl)
 		delete(b.gameState.playersByEntityID, controllerEntity.ID())
 		delete(b.gameState.playerControllerEntities, controllerEntity.ID())
+		delete(b.moneySpentTotals, controllerEntity.ID())
 
 		// A controller without userinfo creates an "unknown" player that's never entered in
 		// playersByUserID - its user-ID can belong to another, connected player.
@@ -414,6 +416,62 @@ func (b *entityBinder) bindNewPlayerController(controllerEntity *st.Entity) {
 			delete(b.gameState.playersByUserID, pl.UserID())
 		}
 	})
+}
+
+// moneySpentTotal is a player's cs.Player.MoneySpentTotal() and the tick it last fell on.
+type moneySpentTotal struct {
+	value    int
+	fellTick int
+}
+
+func (b *entityBinder) trackMoneySpentTotal(controllerEntity *st.Entity) {
+	prop := controllerEntity.Property("m_pInGameMoneyServices.m_iTotalCashSpent")
+	if prop == nil {
+		return
+	}
+
+	total := &moneySpentTotal{fellTick: math.MinInt}
+
+	stOnUpdate(prop, func(val st.PropertyValue) {
+		if val.Any == nil {
+			return
+		}
+
+		b.moneySpentTotals[controllerEntity.ID()] = total
+
+		if val.Int() < total.value {
+			total.fellTick = b.gameState.ingameTick
+		}
+
+		total.value = val.Int()
+	})
+}
+
+// isMoneyReset reports whether the player's money rose on this tick because the server set it, not because of a refund.
+// A refund lowers the total the player spent. A round restore doesn't, and a match restart sets it to 0 for everyone.
+func (b *entityBinder) isMoneyReset(pl *cs.Player) bool {
+	tick := b.gameState.ingameTick
+
+	total, tracked := b.moneySpentTotals[pl.EntityID()]
+	if !tracked {
+		return false
+	}
+
+	if total.fellTick != tick {
+		return true
+	}
+
+	othersFell := false // if not, the player's only purchase was refunded, or nobody else had spent money before a restart
+
+	for _, other := range b.moneySpentTotals {
+		if other.value != 0 {
+			return false
+		}
+
+		othersFell = othersFell || other != total && other.fellTick == tick
+	}
+
+	return othersFell
 }
 
 //nolint:funlen

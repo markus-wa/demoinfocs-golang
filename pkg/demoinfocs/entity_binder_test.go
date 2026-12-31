@@ -67,6 +67,7 @@ func newBinderHarness(classes ...string) *binderHarness {
 		currentTime:           func() time.Duration { return time.Duration(h.frame) * time.Second },
 		rawPlayers:            make(map[int]*cs.PlayerInfo),
 		dirtyControllers:      make(map[int]*dirtyPlayerController),
+		moneySpentTotals:      make(map[int]*moneySpentTotal),
 		provisionalNames:      make(map[*cs.Player]struct{}),
 		equipmentTypePerModel: make(map[uint64]cs.EquipmentType),
 	}
@@ -180,12 +181,14 @@ func TestEntityBinder_BindHostages(t *testing.T) {
 }
 
 // newHarnessController returns a connected CCSPlayerController (not created yet) whose pawn is pawnID.
-func (h *binderHarness) newHarnessController(id int, steamID uint64, name string, pawnID int) *st.Entity {
+func (h *binderHarness) newHarnessController(
+	id int, steamID uint64, name string, pawnID int, props ...stfake.Prop,
+) *st.Entity {
 	return stfake.New(stfake.Spec{
 		Parser: h.stParser,
 		Class:  "CCSPlayerController",
 		ID:     id,
-		Props: []stfake.Prop{
+		Props: append([]stfake.Prop{
 			stfake.P("m_iConnected", uint32(0)),
 			stfake.P("m_iszPlayerName", name),
 			stfake.P("m_steamID", steamID),
@@ -193,7 +196,7 @@ func (h *binderHarness) newHarnessController(id int, steamID uint64, name string
 			stfake.P("m_hPlayerPawn", uint64(pawnID)),
 			stfake.P("m_hOriginalControllerOfCurrentPawn", uint64(constants.InvalidEntityHandleSource2)),
 			stfake.P("m_pInGameMoneyServices.m_iAccount", int32(0)),
-		},
+		}, props...),
 	})
 }
 
