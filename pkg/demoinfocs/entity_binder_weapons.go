@@ -383,6 +383,7 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 	// This happens when:
 	// - The player is inside the buy zone
 	// - The player's money has increased AND the weapon entity is destroyed at the same tick (unfortunately the money is updated first)
+	// - The money wasn't reset, see isMoneyReset
 	var (
 		currentOwner       *cs.Player
 		moneyIncreasedTick = math.MinInt
@@ -415,7 +416,7 @@ func (b *entityBinder) bindWeapon(entity *st.Entity) {
 		owner := b.gameState.Participants().FindByPawnHandle(entity.MustPropertyValue("m_hOwnerEntity").Handle())
 		// replaced weapons (e.g. round restart / backup restore) weren't refunded, even though the money may have changed
 		if owner != nil && !isEntityReplaced(entity) && owner.IsInBuyZone() &&
-			b.gameState.IngameTick() == moneyIncreasedTick {
+			b.gameState.IngameTick() == moneyIncreasedTick && !b.isMoneyReset(owner) {
 			b.eventDispatcher.Dispatch(events.ItemRefund{
 				Player: owner,
 				Weapon: equipment,
