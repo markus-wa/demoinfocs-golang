@@ -1131,3 +1131,36 @@ func TestGameEventHandler_PlayerSound_Duration(t *testing.T) {
 	// the float32 closest to 0.3 is 0.30000001192
 	assert.Equal(t, []events.PlayerSound{{Radius: 1100, Duration: 300*time.Millisecond + 11*time.Nanosecond}}, got)
 }
+
+// The thrown grenade is the OtherDeath weapon, not one the killer still carries (#958).
+func TestOtherDeath_GrenadeWeaponIsThrownGrenade(t *testing.T) {
+	const carriedID = 300
+
+	gt := newThrownGrenadeTest(t)
+	p := gt.p
+
+	carried := cstest.Equipment(cs.EqHE)
+	p.gameState.weapons[carriedID] = carried
+	gt.setSlot(0, carriedID)
+	require.Same(t, carried, gt.weapon(carriedID))
+
+	thrown := cstest.Equipment(cs.EqHE)
+	p.gameState.grenadeProjectiles[testProjectileID] = newTestProjectile(testProjectileID, gt.pl, thrown)
+
+	var got []events.OtherDeath
+
+	p.On(func(e events.OtherDeath) {
+		got = append(got, e)
+	})
+
+	p.gameEventHandler.otherDeath(map[string]*msg.CMsgSource1LegacyGameEventKeyT{
+		"attacker":  {ValShort: proto.Int32(1)},
+		"othertype": {ValString: proto.String("chicken")},
+		"otherid":   {ValShort: proto.Int32(5)},
+		"weapon":    {ValString: proto.String("hegrenade")},
+	})
+
+	require.Len(t, got, 1)
+	assert.Same(t, gt.pl, got[0].Killer)
+	assert.Same(t, thrown, got[0].Weapon)
+}
