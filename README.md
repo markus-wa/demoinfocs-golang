@@ -1,4 +1,4 @@
-# demoinfocs-golang
+# demoinfocs-golang - CS2 Demo Parser
 
 A CS2 demo and replay parser for Go: turns Counter-Strike 2 demos and live broadcasts into game events and game state.
 
@@ -16,6 +16,12 @@ Register handlers for the events you need, such as kills, shots or grenades, and
 It works with GOTV and POV demos, and with CSTV+ broadcasts while the match is being played.
 
 [Quickstart](#quickstart) · [What you can build](#what-you-can-build) · [Features](#features) · [Performance](#performance) · [How it works](#how-it-works) · [API docs](https://pkg.go.dev/github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs) · [Migrating from v5](MIGRATING_v6.md)
+
+## Discussions / Chat
+
+Ask questions and discuss ideas on [Discord](https://discord.gg/eTVBgKeHnh) or in [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions).
+
+[![Join the Discord server](https://discord.com/api/guilds/901824796302643281/widget.png?style=banner2)](https://discord.gg/eTVBgKeHnh)
 
 ## Quickstart
 
@@ -69,12 +75,6 @@ Spinx <Dual Berettas> rain
 To run it, create a module with `go mod init my-project`, run the `go get` command above, save the code as `main.go` and run `go run .`
 
 Truncated demos, corrupt demos and stopping early are covered in [error handling](#error-handling).
-
-## Discussions / Chat
-
-Ask questions and discuss ideas on [Discord](https://discord.gg/eTVBgKeHnh) or in [GitHub Discussions](https://github.com/markus-wa/demoinfocs-golang/discussions).
-
-[![Join the Discord server](https://discord.com/api/guilds/901824796302643281/widget.png?style=banner2)](https://discord.gg/eTVBgKeHnh)
 
 ## What you can build
 
