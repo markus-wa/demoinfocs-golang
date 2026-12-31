@@ -24,29 +24,39 @@ type userCmdButtons struct {
 	err           error  // the command's payload can't be decoded
 }
 
-// newUserCmdButtons decodes the buttons of a command from its payloads.
+// newUserCmdButtons returns the command with the given payloads, without its buttons, see decode().
 func newUserCmdButtons(commandNumber, slot int32, data, deltaData []byte) userCmdButtons {
 	if slot < 0 || len(data) == 0 && len(deltaData) == 0 {
 		return userCmdButtons{slot: -1}
 	}
 
-	cmd := userCmdButtons{commandNumber: commandNumber, slot: slot, full: len(data) > 0}
-
-	cmd.err = mergeUserCmdButtons(data, &cmd)
-	if cmd.err == nil {
-		cmd.err = mergeUserCmdButtons(deltaData, &cmd)
-	}
-
-	return cmd
+	return userCmdButtons{commandNumber: commandNumber, slot: slot, full: len(data) > 0}
 }
 
-// userCmdButtonsOf decodes the buttons of cmd.
-func userCmdButtonsOf(cmd *msg.CMsgServerUserCmd) userCmdButtons {
-	if cmd == nil || cmd.CmdNumber == nil {
+// decode decodes the buttons of cmd from its payloads.
+func (cmd *userCmdButtons) decode(data, deltaData []byte) {
+	if cmd.slot < 0 {
+		return
+	}
+
+	cmd.err = mergeUserCmdButtons(data, cmd)
+	if cmd.err == nil {
+		cmd.err = mergeUserCmdButtons(deltaData, cmd)
+	}
+}
+
+// userCmdButtonsOf returns raw's buttons. They aren't decoded in UserCmdParsingFull, where setUserCmd() decodes all of raw.
+func userCmdButtonsOf(mode UserCmdParsingMode, raw *msg.CMsgServerUserCmd) userCmdButtons {
+	if raw == nil || raw.CmdNumber == nil {
 		return userCmdButtons{slot: -1}
 	}
 
-	return newUserCmdButtons(cmd.GetCmdNumber(), cmd.GetPlayerSlot(), cmd.GetData(), cmd.GetDeltaData())
+	cmd := newUserCmdButtons(raw.GetCmdNumber(), raw.GetPlayerSlot(), raw.GetData(), raw.GetDeltaData())
+	if mode != UserCmdParsingFull {
+		cmd.decode(raw.GetData(), raw.GetDeltaData())
+	}
+
+	return cmd
 }
 
 // Field numbers of CSVCMsg_UserCommands and its CMsgServerUserCmd.
@@ -136,7 +146,10 @@ func readUserCmdButtons(buf []byte) (userCmdButtons, bool) {
 		slot = -1
 	}
 
-	return newUserCmdButtons(commandNumber, slot, data, deltaData), true
+	decoded := newUserCmdButtons(commandNumber, slot, data, deltaData)
+	decoded.decode(data, deltaData)
+
+	return decoded, true
 }
 
 // queuedUserCmds are consecutive svc_UserCmds of a packet, of which the parser only needs the buttons.
@@ -199,7 +212,7 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 		}
 
 		p.hasUserCmdMessages = true
-		p.applyUserCmdButtons(cmd)
+		p.applyUserCmd(cmd, nil)
 	}
 
 	if cap(queued.buttons) <= maxPooledUserCmds {
@@ -210,30 +223,79 @@ func (p *Parser) handleQueuedUserCmds(queued *queuedUserCmds) {
 	}
 }
 
-// userCmdButtonPlayerState is the state of the button decoder of a player: the buttons of the current command.
-type userCmdButtonPlayerState struct {
-	buttons              uint64
-	currentCommandNumber int32
-	hasCurrentCommand    bool
-	seeded               bool // decoding is based on a full packet's command, see handleFullPacketUserCommands()
+// userCmdState is the state of the decoder of a player: the current command, which the next delta is relative to.
+type userCmdState struct {
+	commandNumber int32
+	valid         bool   // there's a current command
+	seeded        bool   // decoding is based on a full packet's command, see handleFullPacketUserCommands()
+	buttons       uint64 // buttonstate1
+	// command is only set in UserCmdParsingFull. It's never modified, a delta is applied to a copy of it:
+	// it's also dispatched as events.UserCmd.Command, which users must not modify.
+	command *msg.CSGOUserCmdPB
 }
 
-// dropSeed is userCmdPlayerState.dropSeed() for the button decoder.
-func (s *userCmdButtonPlayerState) dropSeed() {
+// dropSeed forgets the full packet's command a decoder is based on after a live command couldn't be decoded
+// or didn't match its baseline (e.g. the command numbers started over): the live commands that follow aren't relative to it.
+// A decoder based on a live full command keeps its baseline.
+func (s *userCmdState) dropSeed() {
 	if s.seeded {
-		s.hasCurrentCommand = false
-		s.seeded = false
+		*s = userCmdState{}
 	}
 }
 
-// setCommand makes cmd the current command.
-func (s *userCmdButtonPlayerState) setCommand(cmd userCmdButtons) {
-	if cmd.full || cmd.set {
-		s.buttons = cmd.buttons
+func (p *Parser) userCmdState(slot int32) *userCmdState {
+	state := p.userCmdStates[slot]
+	if state == nil {
+		state = new(userCmdState)
+		p.userCmdStates[slot] = state
 	}
 
-	s.currentCommandNumber = cmd.commandNumber
-	s.hasCurrentCommand = true
+	return state
+}
+
+// setUserCmd makes cmd the current command of state, which is unchanged if cmd can't be decoded.
+// raw is the encoded command, it's only used in UserCmdParsingFull.
+func (p *Parser) setUserCmd(state *userCmdState, cmd userCmdButtons, raw *msg.CMsgServerUserCmd) error {
+	if p.config.UserCmdParsing == UserCmdParsingFull {
+		command, err := decodeUserCmd(state.command, raw)
+		if err != nil {
+			return err
+		}
+
+		state.command = command
+		cmd.buttons, cmd.set = command.GetBase().GetButtonsPb().GetButtonstate1(), true
+	}
+
+	if cmd.err != nil {
+		return cmd.err
+	}
+
+	if cmd.full || cmd.set {
+		state.buttons = cmd.buttons
+	}
+
+	state.commandNumber = cmd.commandNumber
+	state.valid = true
+
+	return nil
+}
+
+// decodeUserCmd decodes all of raw. baseline is the command raw is relative to if it's a delta.
+func decodeUserCmd(baseline *msg.CSGOUserCmdPB, raw *msg.CMsgServerUserCmd) (*msg.CSGOUserCmdPB, error) {
+	var command *msg.CSGOUserCmdPB
+
+	if data := raw.GetData(); len(data) > 0 {
+		command = new(msg.CSGOUserCmdPB)
+
+		err := proto.Unmarshal(data, command)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		command = copyUserCmd(baseline)
+	}
+
+	return command, applyUserCmdDelta(command, raw.GetDeltaData())
 }
 
 // The buttonstate1 path is CSGOUserCmdPB.base.buttons_pb.buttonstate1.
@@ -335,27 +397,16 @@ func mergeUserCmdButtons(data []byte, cmd *userCmdButtons) error {
 	}
 }
 
-func (p *Parser) handleUserCommandButtons(m *msg.CSVCMsg_UserCommands) {
-	p.hasUserCmdMessages = true
-
-	for _, cmd := range m.Commands {
-		p.applyUserCmdButtons(userCmdButtonsOf(cmd))
-	}
-}
-
-// applyUserCmdButtons updates the buttons of the player cmd belongs to.
-func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
+// applyUserCmd makes the live command cmd the current one of its player and dispatches its events.
+// raw is the encoded command, it's only used in UserCmdParsingFull.
+func (p *Parser) applyUserCmd(cmd userCmdButtons, raw *msg.CMsgServerUserCmd) {
 	if cmd.slot < 0 {
 		return
 	}
 
-	state := p.userCmdButtonStates[cmd.slot]
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[cmd.slot] = state
-	}
+	state := p.userCmdState(cmd.slot)
 
-	if !cmd.full && !state.hasCurrentCommand {
+	if !cmd.full && !state.valid {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
 			Message: fmt.Sprintf("user command %d has no baseline for player slot %d", cmd.commandNumber, cmd.slot),
 			Type:    events.WarnTypeUserCommandBaselineMissing,
@@ -364,9 +415,9 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 		return
 	}
 
-	if !cmd.full && cmd.commandNumber < state.currentCommandNumber {
+	if !cmd.full && cmd.commandNumber < state.commandNumber {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: fmt.Sprintf("user command %d precedes its current baseline %d for player slot %d", cmd.commandNumber, state.currentCommandNumber, cmd.slot),
+			Message: fmt.Sprintf("user command %d precedes its current baseline %d for player slot %d", cmd.commandNumber, state.commandNumber, cmd.slot),
 			Type:    events.WarnTypeUserCommandBaselineMismatch,
 		})
 
@@ -375,9 +426,10 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 		return
 	}
 
-	if cmd.err != nil {
+	err := p.setUserCmd(state, cmd, raw)
+	if err != nil {
 		p.eventDispatcher.Dispatch(events.ParserWarn{
-			Message: cmd.err.Error(),
+			Message: err.Error(),
 			Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
 		})
 
@@ -386,45 +438,33 @@ func (p *Parser) applyUserCmdButtons(cmd userCmdButtons) {
 		return
 	}
 
-	state.setCommand(cmd)
 	state.seeded = state.seeded && !cmd.full
 
+	p.dispatchUserCmd(cmd.slot, state, raw)
+}
+
+// dispatchUserCmd dispatches the events of the current command of the player in slot, which raw encodes.
+func (p *Parser) dispatchUserCmd(slot int32, state *userCmdState, raw *msg.CMsgServerUserCmd) {
 	// Player slots map to controller entities: slot N is entity N+1
 	// (getOrCreatePlayerFromControllerEntity relies on the same convention).
-	player := p.gameState.playersByEntityID[int(cmd.slot)+1]
-	if player == nil {
-		return
+	player := p.gameState.playersByEntityID[int(slot)+1]
+
+	if p.config.UserCmdParsing == UserCmdParsingFull {
+		p.eventDispatcher.Dispatch(events.UserCmd{
+			Player:             player,
+			PlayerSlot:         slot,
+			CommandNumber:      state.commandNumber,
+			ServerTickExecuted: raw.GetServerTickExecuted(),
+			ClientTick:         raw.GetClientTick(),
+			Command:            state.command,
+		})
 	}
 
-	if csPlayer(player).ButtonsPressedState != state.buttons {
+	if player != nil && csPlayer(player).ButtonsPressedState != state.buttons {
 		csPlayer(player).ButtonsPressedState = state.buttons
 		p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
 			Player:       player,
 			ButtonsState: cs.ButtonBitMask(state.buttons),
 		})
 	}
-}
-
-// seedUserCmdButtons seeds the button decoder of cmd's player with cmd, see handleFullPacketUserCommands().
-// A command that can't be decoded is skipped, the live stream reports its own decoding failures.
-func (p *Parser) seedUserCmdButtons(cmd *msg.CMsgServerUserCmd) {
-	slot := cmd.GetPlayerSlot()
-
-	state := p.userCmdButtonStates[slot]
-	if state != nil && state.hasCurrentCommand {
-		return
-	}
-
-	seed := userCmdButtonsOf(cmd)
-	if seed.err != nil {
-		return
-	}
-
-	if state == nil {
-		state = &userCmdButtonPlayerState{}
-		p.userCmdButtonStates[slot] = state
-	}
-
-	state.setCommand(seed)
-	state.seeded = true
 }

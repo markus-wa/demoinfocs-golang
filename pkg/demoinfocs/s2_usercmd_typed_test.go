@@ -232,7 +232,7 @@ func TestCopyUserCmd_MatchesClone(t *testing.T) {
 }
 
 // A copy shares nothing with the command it was copied from: changing every field of the copy leaves the original as
-// it was, as proto.Clone does, so the ring's baselines are safe from the deltas applied to their copies.
+// it was, as proto.Clone does, so a dispatched command is safe from the deltas applied to its copies.
 func TestCopyUserCmd_IsIndependent(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	g := &deltaGen{r: r}
@@ -516,7 +516,7 @@ func BenchmarkUserCmdCopy(b *testing.B) {
 	})
 }
 
-// BenchmarkUserCmdDecode is one delta command as handleUserCommands decodes it: a copy of the baseline, then the merge.
+// BenchmarkUserCmdDecode is one delta command as decodeUserCmd decodes it: a copy of the baseline, then the merge.
 func BenchmarkUserCmdDecode(b *testing.B) {
 	base := benchmarkCommand()
 	delta := benchmarkDelta()

@@ -9,7 +9,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
-	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -573,55 +572,22 @@ type fullPacketUserCommands struct {
 // No events are dispatched for it, the live stream still dispatches every command.
 // If a live command can't be decoded against the seed, the seed is dropped, see dropSeed().
 func (p *Parser) handleFullPacketUserCommands(m fullPacketUserCommands) {
-	for _, cmd := range m.commands.GetCommands() {
-		if cmd == nil || cmd.CmdNumber == nil || cmd.GetPlayerSlot() < 0 || len(cmd.GetData()) == 0 {
+	for _, raw := range m.commands.GetCommands() {
+		cmd := userCmdButtonsOf(p.config.UserCmdParsing, raw)
+		if cmd.slot < 0 || !cmd.full {
 			continue
 		}
 
-		if p.config.UserCmdParsing == UserCmdParsingButtonsOnly {
-			p.seedUserCmdButtons(cmd)
-		} else {
-			p.seedUserCmd(cmd)
+		state := p.userCmdState(cmd.slot)
+		if state.valid {
+			continue
 		}
+
+		// A command that can't be decoded is skipped, the live stream reports its own decoding failures.
+		state.seeded = p.setUserCmd(state, cmd, raw) == nil
 	}
 }
 
-// seedUserCmd seeds the decoder of cmd's player with cmd, see handleFullPacketUserCommands().
-// A command that can't be decoded is skipped, the live stream reports its own decoding failures.
-func (p *Parser) seedUserCmd(cmd *msg.CMsgServerUserCmd) {
-	slot := cmd.GetPlayerSlot()
-
-	state := p.userCmdStates[slot]
-	if state != nil && state.hasCurrentCommand {
-		return
-	}
-
-	command := new(msg.CSGOUserCmdPB)
-
-	err := proto.Unmarshal(cmd.GetData(), command)
-	if err != nil {
-		return
-	}
-
-	if deltaData := cmd.GetDeltaData(); len(deltaData) > 0 {
-		err = applyUserCmdDelta(command, deltaData)
-		if err != nil {
-			return
-		}
-	}
-
-	if state == nil {
-		state = &userCmdPlayerState{}
-		p.userCmdStates[slot] = state
-	}
-
-	state.ring.insert(cmd.GetCmdNumber(), command)
-	state.currentCommandNumber = cmd.GetCmdNumber()
-	state.hasCurrentCommand = true
-	state.seeded = true
-}
-
-//nolint:gocognit,nestif,funlen
 func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
 	if p.aborted() {
 		return
@@ -631,133 +597,13 @@ func (p *Parser) handleUserCommands(m *msg.CSVCMsg_UserCommands) {
 		return
 	}
 
-	if p.config.UserCmdParsing == UserCmdParsingButtonsOnly {
-		p.handleUserCommandButtons(m)
-		return
-	}
-
 	// Once we see user command messages they become the source of truth for
 	// button state, superseding the legacy m_nButtonDownMaskPrev prop (removed
 	// in the 2026-07-09 CS2 update, but still present in older demos).
 	p.hasUserCmdMessages = true
 
-	for _, cmd := range m.Commands {
-		if cmd == nil || cmd.CmdNumber == nil {
-			continue
-		}
-
-		slot := cmd.GetPlayerSlot()
-		if slot < 0 {
-			continue
-		}
-
-		state := p.userCmdStates[slot]
-		if state == nil {
-			state = &userCmdPlayerState{}
-			p.userCmdStates[slot] = state
-		}
-
-		var next *msg.CSGOUserCmdPB
-		if data := cmd.GetData(); len(data) > 0 {
-			// Full payloads replace the current command snapshot.
-			next = &msg.CSGOUserCmdPB{}
-			if err := proto.Unmarshal(data, next); err != nil {
-				p.eventDispatcher.Dispatch(events.ParserWarn{
-					Message: err.Error(),
-					Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
-				})
-
-				state.dropSeed()
-
-				continue
-			}
-		} else if len(cmd.GetDeltaData()) > 0 {
-			// client.dll resolves a delta against the cached current command
-			// number, then validates the command-number ring slot. A modulo
-			// collision is not a usable baseline.
-			if !state.hasCurrentCommand {
-				p.eventDispatcher.Dispatch(events.ParserWarn{
-					Message: fmt.Sprintf("user command %d has no baseline for player slot %d", cmd.GetCmdNumber(), slot),
-					Type:    events.WarnTypeUserCommandBaselineMissing,
-				})
-
-				continue
-			}
-
-			requestedBaseline := state.currentCommandNumber
-			if cmd.GetCmdNumber() < requestedBaseline {
-				p.eventDispatcher.Dispatch(events.ParserWarn{
-					Message: fmt.Sprintf("user command %d precedes its current baseline %d for player slot %d", cmd.GetCmdNumber(), requestedBaseline, slot),
-					Type:    events.WarnTypeUserCommandBaselineMismatch,
-				})
-
-				state.dropSeed()
-
-				continue
-			}
-
-			baseline, found := state.ring.get(requestedBaseline)
-			if !found {
-				p.eventDispatcher.Dispatch(events.ParserWarn{
-					Message: fmt.Sprintf("user command %d has a baseline ring mismatch for player slot %d (requested %d)", cmd.GetCmdNumber(), slot, requestedBaseline),
-					Type:    events.WarnTypeUserCommandBaselineMismatch,
-				})
-
-				state.dropSeed()
-
-				continue
-			}
-
-			next = copyUserCmd(baseline)
-		} else {
-			continue
-		}
-
-		if deltaData := cmd.GetDeltaData(); len(deltaData) > 0 {
-			if err := applyUserCmdDelta(next, deltaData); err != nil {
-				// next is a copy, so a malformed delta cannot mutate the ring
-				// baseline. The next full payload can re-establish the stream.
-				p.eventDispatcher.Dispatch(events.ParserWarn{
-					Message: err.Error(),
-					Type:    events.WarnTypeUserCommandDeltaDecodeFailed,
-				})
-
-				state.dropSeed()
-
-				continue
-			}
-		}
-
-		commandNumber := cmd.GetCmdNumber()
-		state.ring.insert(commandNumber, next)
-		state.currentCommandNumber = commandNumber
-		state.hasCurrentCommand = true
-		state.seeded = state.seeded && len(cmd.GetData()) == 0
-
-		// Player slots map to controller entities: slot N is entity N+1
-		// (getOrCreatePlayerFromControllerEntity relies on the same convention).
-		player := p.gameState.playersByEntityID[int(slot)+1]
-		p.eventDispatcher.Dispatch(events.UserCmd{
-			Player:             player,
-			PlayerSlot:         slot,
-			CommandNumber:      commandNumber,
-			ServerTickExecuted: cmd.GetServerTickExecuted(),
-			ClientTick:         cmd.GetClientTick(),
-			Command:            next,
-		})
-
-		if player == nil {
-			continue
-		}
-
-		newState := next.GetBase().GetButtonsPb().GetButtonstate1()
-		if csPlayer(player).ButtonsPressedState != newState {
-			csPlayer(player).ButtonsPressedState = newState
-			p.eventDispatcher.Dispatch(events.PlayerButtonsStateUpdate{
-				Player:       player,
-				ButtonsState: cs.ButtonBitMask(newState),
-			})
-		}
+	for _, raw := range m.Commands {
+		p.applyUserCmd(userCmdButtonsOf(p.config.UserCmdParsing, raw), raw)
 	}
 }
 

@@ -14,78 +14,7 @@ import (
 // standard protobuf, which is why proto.Unmarshal fails on delta_data.
 const wireTypeReset = protowire.Type(7)
 
-const (
-	userCmdRingSize      = 150
-	userCmdRepeatedLimit = 0x100
-)
-
-// userCmdRing stores the last command snapshots by the command-number slot used
-// by client.dll. The command number is stored alongside the payload because a
-// modulo slot collision is a baseline mismatch, not a valid baseline.
-type userCmdRing struct {
-	entries [userCmdRingSize]userCmdRingEntry
-}
-
-type userCmdRingEntry struct {
-	commandNumber int32
-	command       *msg.CSGOUserCmdPB
-	valid         bool
-}
-
-func userCmdRingIndex(commandNumber int32) int {
-	index := commandNumber % userCmdRingSize
-	if index < 0 {
-		index += userCmdRingSize
-	}
-
-	return int(index)
-}
-
-// insert stores command without copying it: a stored command is never modified,
-// a delta is applied to a copy of it (see handleUserCommands()).
-// It's also dispatched as events.UserCmd.Command, which users must not modify.
-func (r *userCmdRing) insert(commandNumber int32, command *msg.CSGOUserCmdPB) {
-	r.entries[userCmdRingIndex(commandNumber)] = userCmdRingEntry{
-		commandNumber: commandNumber,
-		command:       command,
-		valid:         true,
-	}
-}
-
-func (r *userCmdRing) get(commandNumber int32) (*msg.CSGOUserCmdPB, bool) {
-	entry := r.entries[userCmdRingIndex(commandNumber)]
-	if !entry.valid || entry.commandNumber != commandNumber {
-		return nil, false
-	}
-
-	return entry.command, true
-}
-
-func (r *userCmdRing) slotCommandNumber(commandNumber int32) (int32, bool) {
-	entry := r.entries[userCmdRingIndex(commandNumber)]
-	if !entry.valid {
-		return 0, false
-	}
-
-	return entry.commandNumber, true
-}
-
-type userCmdPlayerState struct {
-	ring                 userCmdRing
-	currentCommandNumber int32
-	hasCurrentCommand    bool
-	seeded               bool // decoding is based on a full packet's command, see handleFullPacketUserCommands()
-}
-
-// dropSeed forgets the full packet's command a decoder is based on after a live command couldn't be decoded
-// or didn't match its baseline (e.g. the command numbers started over): the live commands that follow aren't relative to it.
-// A decoder based on a live full command keeps its baseline.
-func (s *userCmdPlayerState) dropSeed() {
-	if s.seeded {
-		s.hasCurrentCommand = false
-		s.seeded = false
-	}
-}
+const userCmdRepeatedLimit = 0x100
 
 // copyUserCmd returns a deep copy of command, like proto.Clone, without protobuf reflection.
 func copyUserCmd(command *msg.CSGOUserCmdPB) *msg.CSGOUserCmdPB {

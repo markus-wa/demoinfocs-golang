@@ -707,7 +707,7 @@ const (
 	WarnTypeUserCommandDeltaDecodeFailed
 	// WarnTypeUserCommandBaselineMissing occurs when a delta arrives without a prior full command.
 	WarnTypeUserCommandBaselineMissing
-	// WarnTypeUserCommandBaselineMismatch occurs when the requested command-number ring slot is not exact.
+	// WarnTypeUserCommandBaselineMismatch occurs when a delta's command number is lower than that of the player's current command.
 	WarnTypeUserCommandBaselineMismatch
 
 	WarnTypeUnknownGrenadeModel // a grenade projectile's model hash isn't in the item->model map (e.g. a post-patch model variant)

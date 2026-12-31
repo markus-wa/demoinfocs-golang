@@ -178,27 +178,6 @@ func TestApplyUserCmdDelta_RepeatedInputHistory(t *testing.T) {
 	assert.EqualValues(t, 11, m.GetInputHistory()[0].GetFrameNumber())
 }
 
-func TestUserCmdRingRequiresExactCommandNumber(t *testing.T) {
-	var ring userCmdRing
-	first := baseline()
-	ring.insert(1, first)
-	assert.NotNil(t, ring.entries[userCmdRingIndex(1)].command)
-	if _, ok := ring.get(151); ok {
-		t.Fatal("command-number ring collision was treated as an exact baseline")
-	}
-	if got, ok := ring.slotCommandNumber(151); !ok || got != 1 {
-		t.Fatalf("ring slot mismatch = (%d, %v), want (1, true)", got, ok)
-	}
-
-	ring.insert(151, baseline())
-	if _, ok := ring.get(1); ok {
-		t.Fatal("overwritten command-number ring entry remained addressable")
-	}
-	if _, ok := ring.get(151); !ok {
-		t.Fatal("new command-number ring entry was not addressable")
-	}
-}
-
 // The decoder keeps the dispatched commands as baselines without copying them,
 // so decoding the following deltas must not modify a dispatched command.
 func TestUserCmdDispatchedCommandsAreNotModified(t *testing.T) {
