@@ -159,7 +159,7 @@ func Set(e *st.Entity, props ...Prop) {
 // Update applies the given property values like one entity packet updating the entity does:
 // each property is set and its update handlers fire before the next one is set, in field-path
 // (declaration) order regardless of the order given. Then the OnUpdateFinished delegates
-// and the parser's entity handlers (Updated, plus Entered if the entity had been destroyed or left the PVS) fire.
+// and, if the entity had been destroyed or left the PVS, the parser's entity handlers (Updated+Entered) fire.
 // Setting a property that wasn't declared panics.
 func Update(e *st.Entity, props ...Prop) {
 	names, values := flatten(props)
