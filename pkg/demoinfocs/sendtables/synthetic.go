@@ -129,7 +129,7 @@ func (c *ServerClass) addSyntheticField(name string, isArray bool) {
 }
 
 func fireSyntheticEntityHandlers(p *parser, e *Entity, op stbridge.EntityOp) {
-	if p == nil {
+	if p == nil || op == stbridge.EntityOpUpdated { // see OnEntity()
 		return
 	}
 

@@ -889,7 +889,8 @@ func (e *Entity) leavePVS() {
 // Use this to act on the entity's consistent state.
 //
 // For updated entities it is called right after the entity's data is read - before entities
-// later in the packet are read and before the parser's entity handlers run for this entity.
+// later in the packet are read and, for an update that brings the entity back into the PVS,
+// before the parser's entity handlers run for this entity.
 // For created entities it is called after the initial firing of all update handlers, which
 // happens after the parser's entity handlers. The same applies to entities that re-enter the PVS
 // as a re-create (reported as an update, see OnEnterPVS). It isn't called when an entity leaves the PVS
@@ -1432,7 +1433,9 @@ func (p *parser) ApplyPacketEntities(decoded any) (err error) {
 			e.leavePVS()
 		}
 
-		p.tuplesCache = append(p.tuplesCache, tuple{ent: e, op: op, reentry: re})
+		if op != stbridge.EntityOpUpdated { // see OnEntity()
+			p.tuplesCache = append(p.tuplesCache, tuple{ent: e, op: op, reentry: re})
+		}
 	}
 
 	if packet.failure != nil {
@@ -1484,8 +1487,8 @@ func (p *parser) createEntity(d *decodedPackets, ent *decodedEntity, create *dec
 	return e
 }
 
-// OnEntity registers a handler that will be called when an entity
-// is created, updated, deleted, etc.
+// OnEntity registers a handler that's called when an entity is created or deleted, or enters or leaves the PVS,
+// but not for updates of entities that stay in the PVS (stbridge.EntityOpUpdated), which are nearly all.
 func (p *parser) OnEntity(h func(*Entity, stbridge.EntityOp) error) {
 	p.entityHandlers = append(p.entityHandlers, h)
 }
