@@ -26,7 +26,7 @@ type queuedMsg struct {
 // msgType is a type of protobuf message.
 type msgType struct {
 	goType     reflect.Type // of the pointer to the message
-	descriptor protoreflect.MessageDescriptor
+	descriptor *messageDescriptor
 	decode     func([]byte) (proto.Message, error)
 }
 
@@ -35,7 +35,7 @@ func newMsgType(create func() proto.Message) *msgType {
 
 	return &msgType{
 		goType:     reflect.TypeOf(m),
-		descriptor: m.ProtoReflect().Descriptor(),
+		descriptor: newMessageDescriptor(m.ProtoReflect().Descriptor(), nil),
 		decode: func(b []byte) (proto.Message, error) {
 			m := create()
 
@@ -120,7 +120,7 @@ const (
 
 // decode sets the fields to those of the encoded message b, whose bytes are used by the message.
 // It's false if proto.Unmarshal() may fail for b, see validMessage().
-func (e *packetEntities) decode(b []byte, descriptor protoreflect.MessageDescriptor) bool {
+func (e *packetEntities) decode(b []byte, descriptor *messageDescriptor) bool {
 	m := &e.msg
 	m.UpdatedEntries, m.LegacyIsDelta, m.EntityData, m.ServerTick, m.HasPvsVisBitsDeprecated = nil, nil, nil, nil, nil
 
@@ -132,35 +132,41 @@ func (e *packetEntities) decode(b []byte, descriptor protoreflect.MessageDescrip
 
 		b = b[n:]
 
-		n = consumeValidField(num, typ, b, descriptor)
+		if typ != protowire.VarintType || num > protowire.MaxValidNumber {
+			n = consumeValidField(num, typ, b, descriptor)
+			if n < 0 {
+				return false
+			}
+
+			if typ == protowire.BytesType && num == packetEntitiesFieldEntityData {
+				m.EntityData, _ = protowire.ConsumeBytes(b[:n])
+			}
+
+			b = b[n:]
+
+			continue
+		}
+
+		v, n := protowire.ConsumeVarint(b)
 		if n < 0 {
 			return false
 		}
 
-		value := b[:n]
 		b = b[n:]
 
-		switch {
-		case typ == protowire.BytesType && num == packetEntitiesFieldEntityData:
-			m.EntityData, _ = protowire.ConsumeBytes(value)
-
-		case typ == protowire.VarintType:
-			v, _ := protowire.ConsumeVarint(value)
-
-			switch num { //nolint:exhaustive // its constants are no fields
-			case packetEntitiesFieldUpdatedEntries:
-				e.updatedEntries = int32(v)
-				m.UpdatedEntries = &e.updatedEntries
-			case packetEntitiesFieldLegacyIsDelta:
-				e.isDelta = protowire.DecodeBool(v)
-				m.LegacyIsDelta = &e.isDelta
-			case packetEntitiesFieldServerTick:
-				e.serverTick = uint32(v)
-				m.ServerTick = &e.serverTick
-			case packetEntitiesFieldHasPvsVisBits:
-				e.hasPvsVisBitsDep = uint32(v)
-				m.HasPvsVisBitsDeprecated = &e.hasPvsVisBitsDep
-			}
+		switch num { //nolint:exhaustive // its constants are no fields
+		case packetEntitiesFieldUpdatedEntries:
+			e.updatedEntries = int32(v)
+			m.UpdatedEntries = &e.updatedEntries
+		case packetEntitiesFieldLegacyIsDelta:
+			e.isDelta = protowire.DecodeBool(v)
+			m.LegacyIsDelta = &e.isDelta
+		case packetEntitiesFieldServerTick:
+			e.serverTick = uint32(v)
+			m.ServerTick = &e.serverTick
+		case packetEntitiesFieldHasPvsVisBits:
+			e.hasPvsVisBitsDep = uint32(v)
+			m.HasPvsVisBitsDeprecated = &e.hasPvsVisBitsDep
 		}
 	}
 
@@ -169,8 +175,8 @@ func (e *packetEntities) decode(b []byte, descriptor protoreflect.MessageDescrip
 
 // validMessage reports whether proto.Unmarshal() succeeds for the encoded message b.
 // It may be false for valid messages that use features that are rare in net-messages (e.g. groups and extensions).
-func validMessage(b []byte, descriptor protoreflect.MessageDescriptor) bool {
-	if descriptor.RequiredNumbers().Len() > 0 {
+func validMessage(b []byte, descriptor *messageDescriptor) bool {
+	if descriptor.required {
 		return false
 	}
 
@@ -195,7 +201,7 @@ func validMessage(b []byte, descriptor protoreflect.MessageDescriptor) bool {
 
 // consumeValidField returns the length of the value of field num at the beginning of b,
 // or a negative number if validMessage() is false for the message.
-func consumeValidField(num protowire.Number, typ protowire.Type, b []byte, message protoreflect.MessageDescriptor) int {
+func consumeValidField(num protowire.Number, typ protowire.Type, b []byte, message *messageDescriptor) int {
 	const invalid = -1
 
 	if num > protowire.MaxValidNumber {
@@ -207,36 +213,104 @@ func consumeValidField(num protowire.Number, typ protowire.Type, b []byte, messa
 		return n
 	}
 
-	if typ != protowire.BytesType || message.ExtensionRanges().Has(num) {
+	if typ != protowire.BytesType {
 		return invalid
 	}
 
-	field := message.Fields().ByNumber(num)
-	if field == nil {
-		return n
+	field := message.field(num)
+
+	if field.unsupported {
+		return invalid
 	}
 
-	switch field.Kind() { //nolint:exhaustive // numbers have a default
-	case protoreflect.MessageKind:
-		value, _ := protowire.ConsumeBytes(b)
-		if field.IsMap() || !validMessage(value, field.Message()) {
-			return invalid
-		}
-
-	case protoreflect.StringKind:
-		if field.ParentFile().Syntax() != protoreflect.Proto2 { // others have to be valid UTF-8
-			return invalid
-		}
-
-	case protoreflect.BytesKind:
-
-	default:
-		if field.IsList() { // packed
+	if field.message != nil {
+		if value, _ := protowire.ConsumeBytes(b); !validMessage(value, field.message) {
 			return invalid
 		}
 	}
 
 	return n
+}
+
+// messageDescriptor is a protoreflect.MessageDescriptor that also has what consumeValidField() needs to know about the fields,
+// as looking that up for each one is slow.
+type messageDescriptor struct {
+	protoreflect.MessageDescriptor
+
+	required bool // whether any field is required
+	byNumber []messageField
+}
+
+// messageField tells how to check a field with a length (protowire.BytesType).
+type messageField struct {
+	message     *messageDescriptor // its type if it's a message
+	unsupported bool               // whether validMessage() is false for all messages with the field
+}
+
+// maxFieldByNumber bounds messageDescriptor.byNumber, CSVCMsg_PacketEntities has a field 999.
+const maxFieldByNumber = 100
+
+// newMessageDescriptor prepares a descriptor. known has those that exist already (nil: none), the new one is added to them.
+func newMessageDescriptor(d protoreflect.MessageDescriptor, known map[protoreflect.FullName]*messageDescriptor) *messageDescriptor {
+	if m := known[d.FullName()]; m != nil {
+		return m
+	}
+
+	if known == nil {
+		known = make(map[protoreflect.FullName]*messageDescriptor)
+	}
+
+	m := &messageDescriptor{MessageDescriptor: d, required: d.RequiredNumbers().Len() > 0}
+	known[d.FullName()] = m // the types of its fields may have fields of its type
+
+	size := protowire.Number(0)
+	for i := range d.Fields().Len() {
+		size = max(size, d.Fields().Get(i).Number()+1)
+	}
+
+	m.byNumber = make([]messageField, min(size, maxFieldByNumber))
+	for num := range m.byNumber {
+		m.byNumber[num] = m.newField(protowire.Number(num), known)
+	}
+
+	return m
+}
+
+func (m *messageDescriptor) field(num protowire.Number) messageField {
+	if int(num) < len(m.byNumber) {
+		return m.byNumber[num]
+	}
+
+	return m.newField(num, nil)
+}
+
+func (m *messageDescriptor) newField(num protowire.Number, known map[protoreflect.FullName]*messageDescriptor) messageField {
+	if m.ExtensionRanges().Has(num) {
+		return messageField{unsupported: true}
+	}
+
+	field := m.Fields().ByNumber(num)
+	if field == nil {
+		return messageField{}
+	}
+
+	switch field.Kind() { //nolint:exhaustive // numbers have a default
+	case protoreflect.MessageKind:
+		if field.IsMap() {
+			return messageField{unsupported: true}
+		}
+
+		return messageField{message: newMessageDescriptor(field.Message(), known)}
+
+	case protoreflect.StringKind:
+		return messageField{unsupported: field.ParentFile().Syntax() != protoreflect.Proto2} // others have to be valid UTF-8
+
+	case protoreflect.BytesKind:
+		return messageField{}
+
+	default:
+		return messageField{unsupported: field.IsList()} // packed
+	}
 }
 
 // demoPacketData returns the data of an encoded CDemoPacket.

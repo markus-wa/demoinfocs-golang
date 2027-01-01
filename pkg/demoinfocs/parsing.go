@@ -306,6 +306,7 @@ func (p *Parser) markDone(err error) {
 	p.queue.close()
 
 	p.queue, p.batch, p.pendingMessagesCache = nil, nil, nil
+	p.netMsgTypes = nil
 	p.demostream = nil
 	p.bitReader = nil
 	p.largeFrameBuf = nil
