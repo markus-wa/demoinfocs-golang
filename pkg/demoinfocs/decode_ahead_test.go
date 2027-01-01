@@ -229,6 +229,10 @@ func TestDecodeAhead_Stops(t *testing.T) {
 		return e
 	}
 
+	updateTable := func(id int32) *msg.CSVCMsg_UpdateStringTable {
+		return &msg.CSVCMsg_UpdateStringTable{TableId: proto.Int32(id)}
+	}
+
 	for name, tc := range map[string]struct {
 		msgs    []any
 		opts    []Option
@@ -238,7 +242,10 @@ func TestDecodeAhead_Stops(t *testing.T) {
 		goOn    bool
 	}{
 		"nothing to stop at": {msgs: []any{entities(1), &msg.CNETMsg_Tick{}, message(1)}, decoded: 2, goOn: true},
-		"string table":       {msgs: []any{entities(1), &msg.CSVCMsg_UpdateStringTable{}, entities(1)}, decoded: 1},
+		"baselines":          {msgs: []any{entities(1), updateTable(0), entities(1)}, decoded: 1},
+		"other string table": {msgs: []any{entities(1), updateTable(1), entities(1)}, decoded: 2, goOn: true},
+		"unknown table":      {msgs: []any{entities(1), updateTable(2), entities(1)}, decoded: 2, goOn: true},
+		"invalid table":      {msgs: []any{entities(1), updateTable(-1), entities(1)}, decoded: 2, goOn: true},
 		"schema":             {msgs: []any{&msg.CDemoSendTables{}, entities(1)}},
 		"size":               {msgs: []any{entities(maxDecodedAhead), entities(1), entities(1)}, decoded: 1},
 		"parsing stopped":    {msgs: []any{entities(1)}, stopped: true, goOn: true},
@@ -257,6 +264,10 @@ func TestDecodeAhead_Stops(t *testing.T) {
 
 			p.abort.stopped.Store(tc.stopped)
 			p.decodeAheadStopped = tc.failed
+			p.stringTables = []*msg.CSVCMsg_CreateStringTable{
+				{Name: proto.String(stNameInstanceBaseline)},
+				{Name: proto.String(stNameUserInfo)},
+			}
 
 			b := new(frameBatch)
 			for _, m := range tc.msgs {
