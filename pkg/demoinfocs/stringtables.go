@@ -103,6 +103,14 @@ func (p *Parser) handleUpdateStringTable(tab *msg.CSVCMsg_UpdateStringTable) {
 	}
 }
 
+// updatesBaselines reports whether tab is for the string table of the instance baselines.
+// decodeAhead() can call it, as it waits until the CSVCMsg_CreateStringTable messages before are handled.
+func (p *Parser) updatesBaselines(tab *msg.CSVCMsg_UpdateStringTable) bool {
+	id := int(tab.GetTableId())
+
+	return id >= 0 && id < len(p.stringTables) && p.stringTables[id].GetName() == stNameInstanceBaseline
+}
+
 func (p *Parser) handleCreateStringTable(tab *msg.CSVCMsg_CreateStringTable) {
 	if p.aborted() {
 		return
