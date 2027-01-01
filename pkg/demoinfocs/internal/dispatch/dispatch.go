@@ -21,11 +21,13 @@ type Dispatcher struct {
 
 	// The handlers of each type of object dispatched so far.
 	// The map isn't changed but replaced, so Dispatch() doesn't have to lock.
-	byType atomic.Pointer[map[reflect.Type]*typeHandlers]
+	byType atomic.Pointer[map[reflect.Type]*Handlers]
 }
 
-// typeHandlers are the handlers of a type of object. They aren't changed but replaced, see Dispatcher.byType.
-type typeHandlers = atomic.Pointer[handlerList]
+// Handlers are the handlers of a type of object, see Dispatcher.HandlersOf().
+type Handlers struct {
+	list atomic.Pointer[handlerList] // not changed but replaced, see Dispatcher.byType
+}
 
 type handlerList struct {
 	handlers []*handler
@@ -93,7 +95,12 @@ func (d *Dispatcher) UnregisterAllHandlers() {
 	defer d.mu.Unlock()
 
 	d.handlers = nil
-	d.byType.Store(nil)
+
+	if byType := d.byType.Load(); byType != nil {
+		for _, handlers := range *byType {
+			handlers.list.Store(new(handlerList))
+		}
+	}
 }
 
 // update applies a change of the handlers with parameter type t to byType, d.mu must be held.
@@ -105,7 +112,7 @@ func (d *Dispatcher) update(t reflect.Type) {
 
 	for object, handlers := range *byType {
 		if object.AssignableTo(t) {
-			handlers.Store(d.find(object))
+			handlers.list.Store(d.find(object))
 		}
 	}
 }
@@ -124,44 +131,55 @@ func (d *Dispatcher) find(object reflect.Type) *handlerList {
 	return list
 }
 
-func (d *Dispatcher) handlersOf(object reflect.Type) *handlerList {
+// HandlersOf returns the handlers of objects of a type. They stay up to date when handlers are registered and unregistered,
+// so they can be kept to save the lookup.
+func (d *Dispatcher) HandlersOf(object reflect.Type) *Handlers {
 	if byType := d.byType.Load(); byType != nil {
 		if handlers, ok := (*byType)[object]; ok {
-			return handlers.Load()
+			return handlers
 		}
 	}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	byType := make(map[reflect.Type]*typeHandlers)
+	byType := make(map[reflect.Type]*Handlers)
 	if current := d.byType.Load(); current != nil {
+		if handlers, ok := (*current)[object]; ok {
+			return handlers // added by another goroutine in the meantime
+		}
+
 		maps.Copy(byType, *current)
 	}
 
-	handlers := new(typeHandlers)
-	handlers.Store(d.find(object))
+	handlers := new(Handlers)
+	handlers.list.Store(d.find(object))
 
 	byType[object] = handlers
 	d.byType.Store(&byType)
 
-	return handlers.Load()
+	return handlers
 }
 
-// HasHandlersOf reports whether objects of type t have a handler.
-func (d *Dispatcher) HasHandlersOf(t reflect.Type) bool {
-	return len(d.handlersOf(t).handlers) > 0
+// Any reports whether there is a handler.
+func (h *Handlers) Any() bool {
+	return len(h.list.Load().handlers) > 0
 }
 
-// HasUserHandlersOf reports whether objects of type t have a handler registered with RegisterHandler().
-func (d *Dispatcher) HasUserHandlersOf(t reflect.Type) bool {
-	return d.handlersOf(t).user
+// AnyUser reports whether there is a handler registered with RegisterHandler().
+func (h *Handlers) AnyUser() bool {
+	return h.list.Load().user
+}
+
+// Dispatch calls the handlers in the order they were registered, object has to be of their type.
+func (h *Handlers) Dispatch(object any) {
+	for _, handler := range h.list.Load().handlers {
+		handler.call(object)
+	}
 }
 
 // Dispatch calls the handlers of the object's type in the order in which they were registered.
 // If a handler panics, the handlers after it aren't called.
 func (d *Dispatcher) Dispatch(object any) {
-	for _, h := range d.handlersOf(reflect.TypeOf(object)).handlers {
-		h.call(object)
-	}
+	d.HandlersOf(reflect.TypeOf(object)).Dispatch(object)
 }

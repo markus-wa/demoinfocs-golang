@@ -474,7 +474,7 @@ func (p *Parser) queueNetMessage(b *frameBatch, m pendingMessage, isFullPacket b
 
 	switch {
 	case typ.goType == packetEntitiesType:
-		if p.msgDispatcher.HasUserHandlersOf(typ.goType) {
+		if typ.handlers.AnyUser() {
 			break
 		}
 
@@ -484,7 +484,7 @@ func (p *Parser) queueNetMessage(b *frameBatch, m pendingMessage, isFullPacket b
 			return nil
 		}
 
-	case !p.msgDispatcher.HasHandlersOf(typ.goType) && validMessage(m.buf, typ.descriptor):
+	case !typ.handlers.Any() && validMessage(m.buf, typ.descriptor):
 		b.msgs = append(b.msgs, queuedMsg{typ: typ, encoded: m.buf})
 
 		return nil

@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/panics"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
@@ -28,6 +29,9 @@ type msgType struct {
 	goType     reflect.Type // of the pointer to the message
 	descriptor protoreflect.MessageDescriptor
 	decode     func([]byte) (proto.Message, error)
+
+	// handlers are those of Parser.msgDispatcher. They're nil for the types of packets, which all parsers share.
+	handlers *dispatch.Handlers
 }
 
 func newMsgType(create func() proto.Message) *msgType {
@@ -58,16 +62,23 @@ var (
 
 // netMsgType returns the type of the net-messages of type t, or nil if it's unknown.
 func (p *Parser) netMsgType(t int32) *msgType {
-	typ, ok := p.netMsgTypes[t]
-	if !ok {
-		create := msgCreatorForType(t)
-		if create == nil {
-			return nil // not kept, a corrupt demo can contain any number of unknown types
-		}
-
-		typ = newMsgType(create)
-		p.netMsgTypes[t] = typ
+	if t >= 0 && int(t) < len(p.netMsgTypes) && p.netMsgTypes[t] != nil {
+		return p.netMsgTypes[t]
 	}
+
+	create := msgCreatorForType(t)
+	if create == nil {
+		return nil // not kept, a corrupt demo can contain any number of unknown types
+	}
+
+	typ := newMsgType(create)
+	typ.handlers = p.msgDispatcher.HandlersOf(typ.goType)
+
+	for len(p.netMsgTypes) <= int(t) { // the known ones are below 1000
+		p.netMsgTypes = append(p.netMsgTypes, nil)
+	}
+
+	p.netMsgTypes[t] = typ
 
 	return typ
 }
@@ -80,13 +91,18 @@ func (p *Parser) handleMsg(m *queuedMsg) {
 		return
 	}
 
-	if entities, ok := m.msg.(*packetEntities); ok && !p.msgDispatcher.HasUserHandlersOf(m.typ.goType) {
+	handlers := m.typ.handlers
+	if handlers == nil {
+		handlers = p.msgDispatcher.HandlersOf(m.typ.goType)
+	}
+
+	if entities, ok := m.msg.(*packetEntities); ok && !handlers.AnyUser() {
 		p.handlePacketEntities(&entities.msg)
 
 		return
 	}
 
-	if !p.msgDispatcher.HasHandlersOf(m.typ.goType) {
+	if !handlers.Any() {
 		return
 	}
 
@@ -95,7 +111,7 @@ func (p *Parser) handleMsg(m *queuedMsg) {
 		panic(fmt.Errorf("failed to unmarshal %v: %w", m.typ.goType, err))
 	}
 
-	p.msgDispatcher.Dispatch(decoded)
+	handlers.Dispatch(decoded)
 }
 
 // packetEntities is a message with only the fields the parser uses. It's reused, and so are its bytes.
