@@ -12,12 +12,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/markus-wa/demoinfocs-golang/v6/internal/bitread"
+	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/internal/dispatch"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 )
 
 // allNetMsgTypes returns the types of all known net-messages.
 func allNetMsgTypes() (types []*msgType) {
-	p := &Parser{netMsgTypes: make(map[int32]*msgType)}
+	p := &Parser{msgDispatcher: new(dispatch.Dispatcher)}
 
 	for t := range int32(1000) {
 		if typ := p.netMsgType(t); typ != nil {
@@ -301,8 +302,12 @@ func TestNetMsgType_OnlyKeepsKnown(t *testing.T) {
 		assert.Nil(t, p.netMsgType(1_000_000))
 	}
 
-	assert.Len(t, p.netMsgTypes, 1)
-	assert.Contains(t, p.netMsgTypes, known)
+	require.Len(t, p.netMsgTypes, int(known)+1)
+	assert.NotNil(t, p.netMsgTypes[known])
+
+	for _, other := range p.netMsgTypes[:known] {
+		assert.Nil(t, other)
+	}
 }
 
 // read() copies the same bits as a bit by bit copy, also if the message ends the packet: reading past its end panics.

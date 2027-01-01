@@ -137,7 +137,35 @@ func TestDispatch_Concurrent(t *testing.T) {
 	}
 
 	wg.Wait()
-	assert.Empty(t, d.handlersOf(reflect.TypeFor[object]()))
+	assert.False(t, d.HandlersOf(reflect.TypeFor[object]()).Any())
+}
+
+// All goroutines get the same handlers of a type, or changes would only reach the last ones.
+func TestHandlersOf_Concurrent(t *testing.T) {
+	for range 200 {
+		var (
+			d     Dispatcher
+			wg    sync.WaitGroup
+			start = make(chan struct{})
+			got   [4]*Handlers
+		)
+
+		for i := range got {
+			wg.Go(func() {
+				<-start
+
+				got[i] = d.HandlersOf(reflect.TypeFor[object]())
+			})
+		}
+
+		close(start)
+		wg.Wait()
+		d.RegisterHandler(func(object) {})
+
+		for _, handlers := range got {
+			require.True(t, handlers.Any())
+		}
+	}
 }
 
 func BenchmarkDispatch(b *testing.B) {
