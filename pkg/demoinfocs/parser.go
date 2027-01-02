@@ -128,7 +128,7 @@ type Parser struct {
 	userCmdStates        map[int32]*userCmdState                                  // Per-player current command, see applyUserCmd()
 	userCmdsHandled      atomic.Bool                                              // Set once a net-message handler that receives CSVCMsg_UserCommands was registered, see queueUserCmdButtons()
 	hasUserCmdMessages   bool                                                     // True once a CSVCMsg_UserCommands message has been seen; replace the legacy m_nButtonDownMaskPrev prop
-	lastUniqueID         uint64                                                   // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
+	lastUniqueID         atomic.Uint64                                            // Backs nextUniqueID; ids for grenades/infernos/equipment created during this parse
 }
 
 // nextUniqueID returns the next monotonically increasing id for entities created during this parse
@@ -139,7 +139,7 @@ type Parser struct {
 // All construction happens on the message-handling goroutine, but the atomic keeps it
 // race-detector-clean if that ever changes.
 func (p *Parser) nextUniqueID() cs.UniqueID {
-	return cs.UniqueID(atomic.AddUint64(&p.lastUniqueID, 1))
+	return cs.UniqueID(p.lastUniqueID.Add(1))
 }
 
 // ServerClasses returns the server-classes of this demo.
